@@ -1,0 +1,101 @@
+// kernel.vl — bare-metal "Hello" kernel (Task 86.7).
+//
+// Written entirely in Velo against the freestanding runtime
+// (runtime/velo_freestanding.h): no std.* imports, no hosted libc, no OS
+// allocators. Hardware access uses the Task 86.4/86.5 primitives:
+//
+//   * COM1 (0x3F8) serial port I/O via inline asm(...) inb/outb
+//   * VGA text buffer (0xB8000) via volatile_write MMIO intrinsics
+//   * a caller-buffer zone(buf, size) arena over a static slab (Task 86.6)
+//
+// Entry point is `kmain`, called from `_start` in boot.S after the
+// bootloader (Multiboot2/Limine-compatible loader, or QEMU -kernel)
+// transfers control. Build with:
+//
+//   velo build examples/kernel_hello/kernel.vl --freestanding \
+//       --target x86_64-elf -T examples/kernel_hello/linker.ld -o kernel.elf
+//
+// (link boot.o assembled from boot.S first; see README.md in this folder).
+
+// --- Port I/O (inline asm, Task 86.5) --------------------------------------
+
+act outb(port: u16, val: u8) -> void {
+    asm("outb %0, %1": : "a" (val), "Nd" (port))
+}
+
+act inb(port: u16) -> u8 {
+    mut val: u8 = 0 as u8
+    asm("inb %1, %0": "=a" (val): "Nd" (port))
+    return val
+}
+
+// --- COM1 serial port (16550 UART at 0x3F8) --------------------------------
+
+act serial_init() -> void {
+    outb(0x3F9 as u16, 0x00 as u8) // disable all interrupts
+    outb(0x3FB as u16, 0x80 as u8) // enable DLAB (set baud rate divisor)
+    outb(0x3F8 as u16, 0x01 as u8) // divisor lo: 115200 baud
+    outb(0x3F9 as u16, 0x00 as u8) // divisor hi
+    outb(0x3FB as u16, 0x03 as u8) // 8 bits, no parity, 1 stop bit
+    outb(0x3FA as u16, 0xC7 as u8) // enable FIFO, clear RX/TX, 14-byte threshold
+    outb(0x3FC as u16, 0x0B as u8) // DTR + RTS + OUT2
+}
+
+act serial_putc(ch: u8) -> void {
+    // Poll Line Status Register THR-empty bit (0x20); volatile-free port
+    // polling is preserved because asm(...) is __asm__ __volatile__.
+    loop (inb(0x3FD as u16) & (0x20 as u8)) == (0 as u8) {
+    }
+    outb(0x3F8 as u16, ch)
+}
+
+act serial_write(msg: string) -> void {
+    mut i: i32 = 0
+    loop msg[i] != (0 as u8) {
+        serial_putc(msg[i])
+        i += 1
+    }
+}
+
+// --- VGA text mode (0xB8000, Task 86.4 MMIO) -------------------------------
+
+act vga_write(msg: string) -> void {
+    let vga: @u16 = 0xB8000 as @u16
+    mut i: i32 = 0
+    loop msg[i] != (0 as u8) {
+        // Cell = attribute (white on black, 0x0F) << 8 | character.
+        let cell: u16 = (msg[i] as u16) | ((0x0F as u16) << 8)
+        volatile_write(vga + i, cell)
+        i += 1
+    }
+}
+
+// --- Kernel entry -----------------------------------------------------------
+// Called by _start (boot.S) in long mode with a kernel-owned stack.
+
+act kmain() -> void {
+    asm("cli")
+
+    // Buffer-backed zone arena over caller-owned static storage (Task 86.6):
+    // O(1) bump allocation with watermark reset, zero OS allocator calls.
+    mut slab: [256]u8
+    mut arena_ok: bool = false
+    zone (@slab[0], 256) {
+        let scratch: @u16 = zone_alloc(@u16, 4)
+        scratch[0] = 0x4F4B as u16
+        if scratch[0] == (0x4F4B as u16) and scratch[3] == (0 as u16) {
+            arena_ok = true
+        }
+    }
+
+    serial_init()
+    serial_write("Hello from Velo kernel!\r\n")
+    vga_write("Hello from Velo kernel!")
+    if arena_ok {
+        serial_write("[zone arena ok]\r\n")
+    }
+
+    loop {
+        asm("hlt")
+    }
+}
