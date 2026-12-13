@@ -224,15 +224,6 @@ def test_kernel_elf_link_with_boot_stub(tmp_path):
 
 
 @pytest.mark.skipif(not ELF_CC, reason="x86_64-elf-gcc unavailable")
-@pytest.mark.xfail(
-    strict=False,
-    reason=(
-        "QEMU 11.0.2 (TCG and WHPX) faults at the canonical CR0.PG -> far-jump "
-        "long-mode transition in boot.S (first fetch after paging enable) "
-        "despite verified identity tables/GDT; proceeds under the GDB stub. "
-        "Tracked in gaps.md 86.7 residual; remove xfail when QEMU is fixed."
-    ),
-)
 def test_qemu_boot_smoke(tmp_path):
     qemu = shutil.which("qemu-system-x86_64")
     if not qemu:

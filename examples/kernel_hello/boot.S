@@ -73,7 +73,7 @@ _start:
 1:	mov %ecx, %eax
 	shl $21, %eax                     /* i * 2 MiB */
 	or $0x83, %eax                    /* present | writable | PS */
-	mov %eax, (%edi, %ecx, 4)
+	mov %eax, (%edi, %ecx, 8)
 	inc %ecx
 	cmp $512, %ecx
 	jb 1b
