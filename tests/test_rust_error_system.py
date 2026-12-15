@@ -272,3 +272,26 @@ def test_extended_registry_0036_to_0045(tmp_path):
         assert res.returncode != 0
         out = res.stdout + res.stderr
         assert f"[{code}]" in out, f"Expected [{code}] in:\n{out}"
+
+
+def test_monomorphize_preserves_file_and_std_provenance(tmp_path):
+    """Importing std.coll / std.io must preserve .file_path and module_path across
+    monomorphizer rewriting under --strict-safety without false stdlib errors."""
+    src = tmp_path / "strict_user.vl"
+    src.write_text(
+        """use std.io
+use std.coll
+
+act main() -> i32 {
+    let _x = undeclared_sym
+    return 0
+}
+""",
+        encoding="utf-8",
+    )
+    res = _run(["check", str(src), "--strict-safety"], cwd=tmp_path)
+    assert res.returncode != 0
+    out = res.stdout + res.stderr
+    assert f"{src.as_posix()}:5:14: error: [VELO-E0001]" in out
+    assert "std/io/print.vl" not in out
+    assert "Semantic analysis failed with 1 errors." in out

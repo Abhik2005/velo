@@ -31,6 +31,7 @@ act mono_instantiate_struct(m: @Monomorphizer, tmpl: @GenericTemplate, type_args
     inst_s.type_name = type_args
     inst_s.is_view = tmpl.node.is_view
     inst_s.file_path = tmpl.node.file_path
+    inst_s.module_path = tmpl.node.module_path
     return inst_s
 }
 
@@ -55,6 +56,7 @@ act mono_instantiate_kind(m: @Monomorphizer, tmpl: @GenericTemplate, type_args: 
     mut inst_k = make_kind_decl(mangled_name, first_v, count, tmpl.node.line, tmpl.node.col)
     inst_k.is_view = tmpl.node.is_view
     inst_k.file_path = tmpl.node.file_path
+    inst_k.module_path = tmpl.node.module_path
     return inst_k
 }
 
@@ -90,6 +92,7 @@ act mono_instantiate_func(m: @Monomorphizer, tmpl: @GenericTemplate, type_args: 
     inst_fn.type_name = type_args
     inst_fn.is_view = tmpl.node.is_view
     inst_fn.file_path = tmpl.node.file_path
+    inst_fn.module_path = tmpl.node.module_path
     return inst_fn
 }
 
@@ -173,15 +176,24 @@ act monomorphize_program(prog: @ProgramNode) -> @ProgramNode {
             mono_check_type(@m, r.return_type)
             let rt = mono_normalize_type(r.return_type)
             let new_body = mono_clone_stmt(@m, r.body, scope, null, null, rt)
-            let tr_fn = make_function_decl(r.name, first_p, r.param_count, rt, new_body, r.line, r.col)
+            mut tr_fn = make_function_decl(r.name, first_p, r.param_count, rt, new_body, r.line, r.col)
+            tr_fn.is_view = r.is_view
+            tr_fn.file_path = r.file_path
+            tr_fn.module_path = r.module_path
             if trans_first == null { trans_first = tr_fn; trans_last = tr_fn }
             else { trans_last.next = tr_fn; trans_last = tr_fn }
         } else if r.kind == DECL_TEST {
             let new_body = mono_clone_stmt(@m, r.body, null, null, null, "void")
-            let tr_t = make_test_decl(r.name, new_body, r.line, r.col)
+            mut tr_t = make_test_decl(r.name, new_body, r.line, r.col)
+            tr_t.is_view = r.is_view
+            tr_t.file_path = r.file_path
+            tr_t.module_path = r.module_path
             if trans_first == null { trans_first = tr_t; trans_last = tr_t } else { trans_last.next = tr_t; trans_last = tr_t }
         } else {
-            let tr_s = mono_clone_stmt(@m, r, null, null, null, null)
+            mut tr_s = mono_clone_stmt(@m, r, null, null, null, null)
+            tr_s.is_view = r.is_view
+            tr_s.file_path = r.file_path
+            tr_s.module_path = r.module_path
             if trans_first == null { trans_first = tr_s; trans_last = tr_s }
             else { trans_last.next = tr_s; trans_last = tr_s }
         }
