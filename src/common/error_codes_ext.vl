@@ -1,0 +1,57 @@
+// Extended registered error codes (VELO-E0024 through VELO-E0035).
+
+act error_code_message_ext(code: string) -> string {
+    if code == "VELO-E0024" { return "Type mismatch in variable declaration" }
+    if code == "VELO-E0025" { return "Type mismatch in assignment" }
+    if code == "VELO-E0026" { return "Cannot assign to immutable binding" }
+    if code == "VELO-E0027" { return "Missing return statement on control path" }
+    if code == "VELO-E0028" { return "Type mismatch in call argument" }
+    if code == "VELO-E0029" { return "Type mismatch in field initializer" }
+    if code == "VELO-E0030" { return "Call to undefined function" }
+    if code == "VELO-E0031" { return "Struct does not have member field" }
+    if code == "VELO-E0032" { return "Member access on non-struct type" }
+    if code == "VELO-E0033" { return "Invalid 'fail' statement or payload type mismatch" }
+    if code == "VELO-E0034" { return "Condition must be of type 'bool'" }
+    if code == "VELO-E0035" { return "Invalid dereference or index on non-pointer value" }
+    return ""
+}
+
+act error_code_explain_ext(norm: string) -> string {
+    if norm == "VELO-E0024" {
+        return "VELO-E0024: Type mismatch in variable declaration\nThe initializer expression type is not compatible with the variable's declared type annotation."
+    }
+    if norm == "VELO-E0025" {
+        return "VELO-E0025: Type mismatch in assignment\nThe right-hand value type is not compatible with the target variable, field, or element type."
+    }
+    if norm == "VELO-E0026" {
+        return "VELO-E0026: Cannot assign to immutable binding\nVariables declared with 'let' are immutable; declare the binding with 'mut' to allow reassignment or mutation."
+    }
+    if norm == "VELO-E0027" {
+        return "VELO-E0027: Missing return statement on control path\nA non-void function can reach the end of its body without returning a value or propagating 'fail'."
+    }
+    if norm == "VELO-E0028" {
+        return "VELO-E0028: Type mismatch in call argument\nAn argument passed to a function, method, or variant constructor does not match the declared parameter type."
+    }
+    if norm == "VELO-E0029" {
+        return "VELO-E0029: Type mismatch in field initializer\nA struct literal field initializer value does not match the field's declared type."
+    }
+    if norm == "VELO-E0030" {
+        return "VELO-E0030: Call to undefined function\nThe callee identifier could not be resolved to any function or callable binding in scope."
+    }
+    if norm == "VELO-E0031" {
+        return "VELO-E0031: Struct does not have member field\nThe accessed member name is not declared on the target struct type."
+    }
+    if norm == "VELO-E0032" {
+        return "VELO-E0032: Member access on non-struct type\nDot member syntax was used on a value whose type does not define fields or built-in members."
+    }
+    if norm == "VELO-E0033" {
+        return "VELO-E0033: Invalid 'fail' statement or payload type mismatch\n'fail <err>' can only be used inside a function returning 'T or E' and its payload must match 'E'."
+    }
+    if norm == "VELO-E0034" {
+        return "VELO-E0034: Condition must be of type 'bool'\nConditions in 'if' statements and expressions must evaluate to 'bool'."
+    }
+    if norm == "VELO-E0035" {
+        return "VELO-E0035: Invalid dereference or index on non-pointer value\nPointer dereference (.@) requires a pointer type '@T', and indexing ([i]) requires a pointer, array, slice/collection, or string."
+    }
+    return ""
+}

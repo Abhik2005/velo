@@ -1,0 +1,254 @@
+// Diagnostic source provenance registry and emitted row file tracking.
+use std.io
+use std.mem
+use "utils.vl"
+use "string_builder.vl"
+
+data DiagSourceEntry {
+    file_path: string
+    source: string
+    next: @DiagSourceEntry
+}
+
+data DiagRowFileEntry {
+    file_path: string
+    next: @DiagRowFileEntry
+}
+
+mut g_diag_sources: @DiagSourceEntry = null
+mut g_diag_current_file: string = ""
+mut g_diag_suppress_snippets: bool = false
+mut g_diag_emitted_head: @DiagRowFileEntry = null
+mut g_diag_emitted_tail: @DiagRowFileEntry = null
+mut g_diag_emitted_count: i32 = 0
+
+act diag_ctx_heap_copy(s: string) -> string {
+    if s == null { return null }
+    let n = str.len(s)
+    let buf: @u8 = mem.heap_alloc(@u8, n + 1)
+    mut i: usize = 0
+    loop i < n {
+        buf[i] = s[i]
+        i += 1
+    }
+    buf[n] = 0 as u8
+    return buf as string
+}
+
+act diag_paths_equal(a: string, b: string) -> bool {
+    if a == null or b == null { return false }
+    if a == b { return true }
+    let na = str.len(a)
+    let nb = str.len(b)
+    if na != nb { return false }
+    mut i: usize = 0
+    loop i < na {
+        mut ca = a[i]
+        mut cb = b[i]
+        if ca == '\\' { ca = '/' }
+        if cb == '\\' { cb = '/' }
+        if ca != cb { return false }
+        i += 1
+    }
+    return true
+}
+
+act diag_ctx_reset() {
+    mut cur = g_diag_sources
+    loop cur != null {
+        let nxt = cur.next
+        if cur.file_path != null { mem.free(cur.file_path as @u8) }
+        if cur.source != null { mem.free(cur.source as @u8) }
+        mem.free(cur as @u8)
+        cur = nxt
+    }
+    g_diag_sources = null
+    g_diag_current_file = ""
+
+    mut rcur = g_diag_emitted_head
+    loop rcur != null {
+        let rnxt = rcur.next
+        if rcur.file_path != null { mem.free(rcur.file_path as @u8) }
+        mem.free(rcur as @u8)
+        rcur = rnxt
+    }
+    g_diag_emitted_head = null
+    g_diag_emitted_tail = null
+    g_diag_emitted_count = 0
+}
+
+act diag_find_source_entry(file_path: string) -> @DiagSourceEntry {
+    if file_path == null or str.len(file_path) == 0 { return null }
+    mut cur = g_diag_sources
+    loop cur != null {
+        if diag_paths_equal(cur.file_path, file_path) {
+            return cur
+        }
+        cur = cur.next
+    }
+    return null
+}
+
+act diag_register_source(file_path: string, source: string) {
+    if file_path == null or str.len(file_path) == 0 { return }
+    if file_path == "<interpolated>" { return }
+    let existing = diag_find_source_entry(file_path)
+    if existing != null {
+        if existing.source == null and source != null {
+            existing.source = diag_ctx_heap_copy(source)
+        }
+        g_diag_current_file = existing.file_path
+        return
+    }
+    let node: @DiagSourceEntry = mem.heap_alloc(@DiagSourceEntry, 1)
+    node.file_path = diag_ctx_heap_copy(file_path)
+    if source != null {
+        node.source = diag_ctx_heap_copy(source)
+    } else {
+        node.source = null
+    }
+    node.next = g_diag_sources
+    g_diag_sources = node
+    g_diag_current_file = node.file_path
+}
+
+act diag_set_current_file(file_path: string) {
+    if file_path == null or str.len(file_path) == 0 { return }
+    let existing = diag_find_source_entry(file_path)
+    if existing != null {
+        g_diag_current_file = existing.file_path
+        return
+    }
+    diag_register_source(file_path, null)
+}
+
+act diag_get_current_file() -> string {
+    return g_diag_current_file
+}
+
+act diag_lookup_source(file_path: string) -> string {
+    let entry = diag_find_source_entry(file_path)
+    if entry != null {
+        return entry.source
+    }
+    return null
+}
+
+act diag_set_suppress_snippets(suppress: bool) {
+    g_diag_suppress_snippets = suppress
+}
+
+act diag_is_suppress_snippets() -> bool {
+    return g_diag_suppress_snippets
+}
+
+act diag_is_stage_label(name: string) -> bool {
+    if name == null { return false }
+    return name == "semantic" or name == "parser" or name == "parse" or name == "lexer"
+}
+
+act diag_resolve_file(filename: string) -> string {
+    if diag_is_stage_label(filename) {
+        if g_diag_current_file != null and str.len(g_diag_current_file) > 0 {
+            return g_diag_current_file
+        }
+    }
+    return filename
+}
+
+act diag_record_emitted_file(file_path: string) {
+    let node: @DiagRowFileEntry = mem.heap_alloc(@DiagRowFileEntry, 1)
+    if file_path != null {
+        node.file_path = diag_ctx_heap_copy(file_path)
+    } else {
+        node.file_path = diag_ctx_heap_copy("")
+    }
+    node.next = null
+    if g_diag_emitted_head == null {
+        g_diag_emitted_head = node
+        g_diag_emitted_tail = node
+    } else {
+        g_diag_emitted_tail.next = node
+        g_diag_emitted_tail = node
+    }
+    g_diag_emitted_count += 1
+}
+
+act diag_get_emitted_file(idx: i32) -> string {
+    if idx < 0 or idx >= g_diag_emitted_count { return "" }
+    mut cur = g_diag_emitted_head
+    mut i: i32 = 0
+    loop cur != null {
+        if i == idx {
+            return cur.file_path
+        }
+        i += 1
+        cur = cur.next
+    }
+    return ""
+}
+
+// Copies the wanted 1-based line's bytes: tabs flattened to one space, a
+// trailing \r stripped, and interior bytes kept verbatim (byte model).
+act pretty_line_text(source: string, want_line: i32) -> string {
+    let n = str.len(source)
+    // Advance to the first byte of the wanted line (or EOF for past-EOF rows).
+    mut start: usize = 0
+    mut line_no: i32 = 1
+    loop line_no < want_line and start < n {
+        if source[start] == '\n' {
+            line_no += 1
+        }
+        start += 1
+    }
+    // The line ends at the next newline (or EOF); strip one trailing \r.
+    mut end = start
+    loop end < n {
+        if source[end] == '\n' {
+            break
+        }
+        end += 1
+    }
+    if end > start and source[end - 1] == '\r' {
+        end -= 1
+    }
+    // Byte-copy with tabs flattened (deterministic; no width-dependent pad).
+    let raw_len = end - start
+    mut buf: @u8 = mem.alloc(@u8, raw_len + 1)
+    mut w: usize = 0
+    mut k = start
+    loop k < end {
+        if source[k] == '\t' {
+            buf[w] = ' '
+        } else {
+            buf[w] = source[k]
+        }
+        w += 1
+        k += 1
+    }
+    buf[w] = 0 as u8
+    return buf as string
+}
+
+// Counts the decimal digits of n — the gutter width (no min-width padding).
+act pretty_digit_count(n: i32) -> usize {
+    if n <= 0 {
+        return 1
+    }
+    mut v = n
+    mut c: usize = 1
+    loop v > 9 {
+        v /= 10
+        c += 1
+    }
+    return c
+}
+
+// Appends `count` spaces to sb — the alignment/caret pad construction helper.
+act pretty_pad_spaces(sb: @StringBuilder, count: usize) {
+    mut i: usize = 0
+    loop i < count {
+        sb_append_char(sb, ' ')
+        i += 1
+    }
+}

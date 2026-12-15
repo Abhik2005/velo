@@ -64,10 +64,10 @@ act check_act_call(st: @SymbolTable, expr: @ExprNode, act_type: string) -> strin
         let adapt_ok = try_adapt_int_literal(st, p_type, cur_a, cur_a.line, cur_a.col)
         let a_type = infer_expr_type(st, cur_a)
         if not types_are_compatible(p_type, a_type) {
-            if not adapt_ok { }
+            if not adapt_ok {}
             else if a_type != "unknown" or st.error_count == 0 {
                 mut msg_sb = create_sb(128)
-                sb_append_str(@msg_sb, "Type mismatch in call argument ")
+                sb_append_str(@msg_sb, "[VELO-E0028] Type mismatch in call argument ")
                 sb_append_int(@msg_sb, arg_idx)
                 sb_append_str(@msg_sb, ": expected '")
                 sb_append_str(@msg_sb, p_type)
@@ -96,7 +96,7 @@ act check_variant_constructor(st: @SymbolTable, expr: @ExprNode, k_sym: @KindSym
             let adapt_ok = try_adapt_int_literal(st, v_sym.payload_type, expr.first_arg, expr.line, expr.col)
             let a_type = infer_expr_type(st, expr.first_arg)
             if not types_are_compatible(v_sym.payload_type, a_type) {
-                if not adapt_ok { }
+                if not adapt_ok {}
                 else if a_type != "unknown" or st.error_count == 0 {
                     mut msg_sb = create_sb(128)
                     sb_append_str(@msg_sb, "Type mismatch in call argument 1: expected '")
@@ -121,10 +121,10 @@ act check_variant_constructor(st: @SymbolTable, expr: @ExprNode, k_sym: @KindSym
             let adapt_ok = try_adapt_int_literal(st, cur_f.type_name, cur_a, cur_a.line, cur_a.col)
             let a_type = infer_expr_type(st, cur_a)
             if not types_are_compatible(cur_f.type_name, a_type) {
-                if not adapt_ok { }
+                if not adapt_ok {}
                 else if a_type != "unknown" or st.error_count == 0 {
                     mut msg_sb = create_sb(128)
-                    sb_append_str(@msg_sb, "Type mismatch in call argument ")
+                    sb_append_str(@msg_sb, "[VELO-E0028] Type mismatch in call argument ")
                     sb_append_int(@msg_sb, arg_idx)
                     sb_append_str(@msg_sb, ": expected '")
                     sb_append_str(@msg_sb, cur_f.type_name)
@@ -161,4 +161,54 @@ act check_thread_call(st: @SymbolTable, expr: @ExprNode, member: string) -> bool
         report_error("semantic", expr.line, expr.col, sb_to_string(@msb)); st.error_count += 1; return false
     }
     return true
+}
+
+// Emits a secondary declaration location note for a mismatched function or method call.
+act report_fn_defined_note(fn_sym: @FunctionSym) {
+    if fn_sym == null or fn_sym.line <= 0 or fn_sym.file_path == null or str.len(fn_sym.file_path) == 0 {
+        return
+    }
+    mut sb = create_sb(96)
+    sb_append_str(@sb, "function '")
+    sb_append_str(@sb, fn_sym.name)
+    sb_append_str(@sb, "' defined here")
+    report_note(fn_sym.file_path, fn_sym.line, fn_sym.col, sb_to_string(@sb))
+}
+
+// Emits a secondary declaration location note for a mismatched struct literal.
+act report_struct_defined_note(st_sym: @StructSym) {
+    if st_sym == null or st_sym.line <= 0 or st_sym.file_path == null or str.len(st_sym.file_path) == 0 {
+        return
+    }
+    mut sb = create_sb(96)
+    sb_append_str(@sb, "data '")
+    sb_append_str(@sb, st_sym.name)
+    sb_append_str(@sb, "' defined here")
+    report_note(st_sym.file_path, st_sym.line, st_sym.col, sb_to_string(@sb))
+}
+
+// Validates call arity and argument types, emitting a secondary note on mismatch.
+act check_fn_call_mismatch(st: @SymbolTable, expr: @ExprNode, fn_sym: @FunctionSym) {
+    let prev_err = st.error_count
+    if expr.arg_count != fn_sym.param_count {
+        diag("VELO-E0002", expr.line, expr.col)
+        st.error_count += 1
+    }
+    adapt_and_check_call_args(st, expr, fn_sym.first_param)
+    if st.error_count > prev_err {
+        report_fn_defined_note(fn_sym)
+    }
+}
+
+// Validates method call arity and argument types, emitting a secondary note on mismatch.
+act check_method_call_mismatch(st: @SymbolTable, expr: @ExprNode, fn_sym: @FunctionSym, pcur: @ParamSym) {
+    let prev_err = st.error_count
+    if expr.arg_count + 1 != fn_sym.param_count {
+        report_error("semantic", expr.line, expr.col, "Mismatched argument count in method call")
+        st.error_count += 1
+    }
+    adapt_and_check_call_args(st, expr, pcur)
+    if st.error_count > prev_err {
+        report_fn_defined_note(fn_sym)
+    }
 }

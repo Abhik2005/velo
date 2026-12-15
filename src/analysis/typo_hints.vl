@@ -1,0 +1,252 @@
+// Bounded case-insensitive Levenshtein typo suggestions for compiler diagnostics.
+use std.mem
+use "symbol_table.vl"
+use "../common/diagnostics.vl"
+use "../common/string_builder.vl"
+
+act typo_to_lower(c: u8) -> u8 {
+    if c >= 'A' and c <= 'Z' {
+        return (c as i32 + 32) as u8
+    }
+    return c
+}
+
+act typo_min3(a: i32, b: i32, c: i32) -> i32 {
+    mut m = a
+    if b < m { m = b }
+    if c < m { m = c }
+    return m
+}
+
+act typo_edit_distance(a: string, b: string) -> i32 {
+    if a == null or b == null { return 99 }
+    let na = str.len(a)
+    let nb = str.len(b)
+    if na == 0 or nb == 0 or na > 64 or nb > 64 { return 99 }
+    mut diff: i32 = (na as i32) - (nb as i32)
+    if diff < 0 { diff = 0 - diff }
+    if diff > 3 { return 99 }
+
+    mut prev: @i32 = mem.alloc(@i32, nb + 1)
+    mut curr: @i32 = mem.alloc(@i32, nb + 1)
+    mut j: usize = 0
+    loop j <= nb {
+        prev[j] = j as i32
+        j += 1
+    }
+
+    mut i: usize = 1
+    loop i <= na {
+        curr[0] = i as i32
+        let ca = typo_to_lower(a[i - 1])
+        j = 1
+        loop j <= nb {
+            let cb = typo_to_lower(b[j - 1])
+            mut cost: i32 = 1
+            if ca == cb { cost = 0 }
+            let del_c = prev[j] + 1
+            let ins_c = curr[j - 1] + 1
+            let sub_c = prev[j - 1] + cost
+            curr[j] = typo_min3(del_c, ins_c, sub_c)
+            j += 1
+        }
+        j = 0
+        loop j <= nb {
+            prev[j] = curr[j]
+            j += 1
+        }
+        i += 1
+    }
+    return prev[nb]
+}
+
+act typo_max_dist(name: string) -> i32 {
+    let n = str.len(name)
+    if n <= 2 { return 1 }
+    if n <= 5 { return 2 }
+    return 3
+}
+
+act format_did_you_mean(best: string) -> string {
+    mut sb = create_sb(str.len(best) + 20)
+    sb_append_str(@sb, "did you mean '")
+    sb_append_str(@sb, best)
+    sb_append_str(@sb, "'?")
+    return sb_to_string(@sb)
+}
+
+act suggest_ident_name(st: @SymbolTable, name: string) -> string {
+    if st == null or name == null or str.len(name) < 2 { return "" }
+    let limit = typo_max_dist(name)
+    mut best_dist: i32 = limit + 1
+    mut best_name = ""
+
+    mut sc = st.current_scope
+    loop sc != null {
+        mut sym = sc.first_sym
+        loop sym != null {
+            let d = typo_edit_distance(name, sym.name)
+            if d < best_dist {
+                best_dist = d
+                best_name = sym.name
+            }
+            sym = sym.next
+        }
+        sc = sc.parent
+    }
+
+    mut fn_s = st.first_function
+    loop fn_s != null {
+        let d = typo_edit_distance(name, fn_s.name)
+        if d < best_dist {
+            best_dist = d
+            best_name = fn_s.name
+        }
+        fn_s = fn_s.next
+    }
+    return best_name
+}
+
+act suggest_function_name(st: @SymbolTable, name: string) -> string {
+    if st == null or name == null or str.len(name) < 2 { return "" }
+    mut best_dist: i32 = typo_max_dist(name) + 1
+    mut best_name = ""
+    mut fn_s = st.first_function
+    loop fn_s != null {
+        let d = typo_edit_distance(name, fn_s.name)
+        if d < best_dist {
+            best_dist = d
+            best_name = fn_s.name
+        }
+        fn_s = fn_s.next
+    }
+    return best_name
+}
+
+act suggest_struct_name(st: @SymbolTable, name: string) -> string {
+    if st == null or name == null or str.len(name) < 2 { return "" }
+    mut best_dist: i32 = typo_max_dist(name) + 1
+    mut best_name = ""
+    mut s = st.first_struct
+    loop s != null {
+        let d = typo_edit_distance(name, s.name)
+        if d < best_dist {
+            best_dist = d
+            best_name = s.name
+        }
+        s = s.next
+    }
+    return best_name
+}
+
+act suggest_field_name(st_sym: @StructSym, name: string) -> string {
+    if st_sym == null or name == null or str.len(name) < 2 { return "" }
+    mut best_dist: i32 = typo_max_dist(name) + 1
+    mut best_name = ""
+    mut f = st_sym.first_field
+    loop f != null {
+        let d = typo_edit_distance(name, f.name)
+        if d < best_dist {
+            best_dist = d
+            best_name = f.name
+        }
+        f = f.next
+    }
+    return best_name
+}
+
+act suggest_variant_in_kind(k_sym: @KindSym, name: string) -> string {
+    if k_sym == null or name == null or str.len(name) < 2 { return "" }
+    mut best_dist: i32 = typo_max_dist(name) + 1
+    mut best_name = ""
+    mut v = k_sym.first_variant
+    loop v != null {
+        let d = typo_edit_distance(name, v.name)
+        if d < best_dist {
+            best_dist = d
+            best_name = v.name
+        }
+        v = v.next
+    }
+    return best_name
+}
+
+act suggest_any_variant_name(st: @SymbolTable, name: string) -> string {
+    if st == null or name == null or str.len(name) < 2 { return "" }
+    mut best_dist: i32 = typo_max_dist(name) + 1
+    mut best_name = ""
+    mut k = st.first_kind
+    loop k != null {
+        mut v = k.first_variant
+        loop v != null {
+            let d = typo_edit_distance(name, v.name)
+            if d < best_dist {
+                best_dist = d
+                best_name = v.name
+            }
+            v = v.next
+        }
+        k = k.next
+    }
+    return best_name
+}
+
+act diag_with_ident_hint(st: @SymbolTable, line: i32, col: i32, name: string) {
+    let hint = suggest_ident_name(st, name)
+    if str.len(hint) > 0 {
+        diag_arg("VELO-E0001", line, col, format_did_you_mean(hint))
+    } else {
+        diag("VELO-E0001", line, col)
+    }
+}
+
+act diag_with_fn_hint(st: @SymbolTable, line: i32, col: i32, name: string) {
+    let hint = suggest_function_name(st, name)
+    if str.len(hint) > 0 {
+        diag_arg("VELO-E0030", line, col, format_did_you_mean(hint))
+    } else {
+        diag("VELO-E0030", line, col)
+    }
+}
+
+act diag_with_struct_hint(st: @SymbolTable, line: i32, col: i32, name: string) {
+    let hint = suggest_struct_name(st, name)
+    if str.len(hint) > 0 {
+        diag_arg("VELO-E0007", line, col, format_did_you_mean(hint))
+    } else {
+        diag("VELO-E0007", line, col)
+    }
+}
+
+act diag_with_field_hint(st_sym: @StructSym, line: i32, col: i32, code: string, name: string) {
+    let hint = suggest_field_name(st_sym, name)
+    if str.len(hint) > 0 {
+        diag_arg(code, line, col, format_did_you_mean(hint))
+    } else {
+        diag(code, line, col)
+    }
+}
+
+act diag_with_variant_hint(st: @SymbolTable, line: i32, col: i32, name: string) {
+    let hint = suggest_any_variant_name(st, name)
+    if str.len(hint) > 0 {
+        diag_arg("VELO-E0011", line, col, format_did_you_mean(hint))
+    } else {
+        diag("VELO-E0011", line, col)
+    }
+}
+
+act report_unknown_kind_variant(k_sym: @KindSym, line: i32, col: i32, vname: string) {
+    mut sb = create_sb(96)
+    sb_append_str(@sb, "Unknown variant '")
+    sb_append_str(@sb, vname)
+    sb_append_str(@sb, "' on kind '")
+    sb_append_str(@sb, k_sym.name)
+    sb_append_char(@sb, '\'')
+    let hint = suggest_variant_in_kind(k_sym, vname)
+    if str.len(hint) > 0 {
+        sb_append_str(@sb, "; ")
+        sb_append_str(@sb, format_did_you_mean(hint))
+    }
+    report_error("semantic", line, col, sb_to_string(@sb))
+}

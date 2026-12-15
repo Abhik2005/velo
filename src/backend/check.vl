@@ -128,7 +128,7 @@ act check_json_escape(sb: @StringBuilder, s: string) {
 //
 // Positioned form: [Velo Error] <file>:<line>:<col> - <msg>
 // Unpositioned:    [Velo Error] <message text>
-act check_diag_to_json(sb: @StringBuilder, line_text: string, src_path: string) {
+act check_diag_to_json(sb: @StringBuilder, line_text: string, src_path: string, diag_idx: i32) {
     let n = str.len(line_text)
     mut name: string = "error"
     mut rest: string = line_text
@@ -165,6 +165,10 @@ act check_diag_to_json(sb: @StringBuilder, line_text: string, src_path: string) 
                 mut fname: string = ffile
                 if ffile == "semantic" or ffile == "parser" or ffile == "parse" {
                     fname = src_path
+                    let real_f = diag_get_emitted_file(diag_idx)
+                    if real_f != null and str.len(real_f) > 0 and not diag_is_stage_label(real_f) and not diag_paths_equal(real_f, src_path) {
+                        fname = real_f
+                    }
                 }
 
                 sb_append_str(sb, "{\"file\": \"")
@@ -257,6 +261,7 @@ act check_build_json(captured: string, src_path: string, ok: bool) -> string {
     let n = str.len(captured)
     mut body = create_sb(n + 256)
     mut have_diag: bool = false
+    mut diag_idx: i32 = 0
 
     let stop: usize = n
     mut line_start: usize = 0
@@ -273,8 +278,9 @@ act check_build_json(captured: string, src_path: string, ok: bool) -> string {
                     if have_diag {
                         sb_append_str(@body, ", ")
                     }
-                    check_diag_to_json(@body, line_text, src_path)
+                    check_diag_to_json(@body, line_text, src_path, diag_idx)
                     have_diag = true
+                    diag_idx += 1
                 }
             }
             line_start = i + 1
@@ -321,7 +327,9 @@ act run_check_json_mode(src_path: string, unsafe_index: bool, strict_safety: boo
     // codegen expands `f(x) != null` into a null-guarded ternary that
     // re-evaluates f(x) (a known defect recorded in gaps.md 6.7), which would
     // run the pipeline twice and duplicate captured diagnostics.
+    diag_set_suppress_snippets(true)
     let c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding)
+    diag_set_suppress_snippets(false)
     let ok: bool = c_code != null
     velo_capture_end()
     io_print_cleanup()
@@ -348,13 +356,8 @@ act run_check_json_mode(src_path: string, unsafe_index: bool, strict_safety: boo
     return 1
 }
 
-act run_check_json_opts(src_path: string, unsafe_index: bool, strict_safety: bool) -> i32 {
-    return run_check_json_mode(src_path, unsafe_index, strict_safety, false)
-}
-
-act run_check_json(src_path: string, unsafe_index: bool) -> i32 {
-    return run_check_json_opts(src_path, unsafe_index, false)
-}
+act run_check_json_opts(src_path: string, unsafe_index: bool, strict_safety: bool) -> i32 { return run_check_json_mode(src_path, unsafe_index, strict_safety, false) }
+act run_check_json(src_path: string, unsafe_index: bool) -> i32 { return run_check_json_opts(src_path, unsafe_index, false) }
 
 // Runs 'velo check' in pretty mode. The compile stage's own success verdict
 // ignores recovered parse errors, so the captured stream is echoed and ANDed
@@ -362,7 +365,6 @@ act run_check_json(src_path: string, unsafe_index: bool) -> i32 {
 act run_check_pretty_mode(src_path: string, unsafe_index: bool, strict_safety: bool, is_freestanding: bool) -> bool {
     let tmp = check_capture_path()
     if velo_capture_begin(tmp) != 0 {
-        // Capture unavailable: degrade to the compiler's own verdict.
         let c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding)
         return c_code != null
     }
@@ -381,10 +383,5 @@ act run_check_pretty_mode(src_path: string, unsafe_index: bool, strict_safety: b
     return ok and check_count_errors(captured) == 0
 }
 
-act run_check_pretty_opts(src_path: string, unsafe_index: bool, strict_safety: bool) -> bool {
-    return run_check_pretty_mode(src_path, unsafe_index, strict_safety, false)
-}
-
-act run_check_pretty(src_path: string, unsafe_index: bool) -> bool {
-    return run_check_pretty_opts(src_path, unsafe_index, false)
-}
+act run_check_pretty_opts(src_path: string, unsafe_index: bool, strict_safety: bool) -> bool { return run_check_pretty_mode(src_path, unsafe_index, strict_safety, false) }
+act run_check_pretty(src_path: string, unsafe_index: bool) -> bool { return run_check_pretty_opts(src_path, unsafe_index, false) }

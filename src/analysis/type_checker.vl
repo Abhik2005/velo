@@ -30,6 +30,7 @@ use "scope.vl"
 use "narrow_flow.vl"
 use "literal_check.vl"
 use "privacy_checks.vl"
+use "typo_hints.vl"
 
 act widen_if_branch_types(t1: string, t2: string) -> string {
     if t1 == t2 { return t1 }
@@ -58,7 +59,7 @@ act infer_expr_type(st: @SymbolTable, expr: @ExprNode) -> string {
     if expr.kind == EXPR_VARIANT {
         if expr.type_name != null and str.len(expr.type_name) > 0 { return expr.type_name }
         let k_sym = find_kind_by_variant(st, expr.member_name); if k_sym != null { check_kind_privacy(st, k_sym, k_sym.name, expr.line, expr.col); expr.type_name = k_sym.name; return k_sym.name }
-        diag("VELO-E0011", expr.line, expr.col); st.error_count += 1
+        diag_with_variant_hint(st, expr.line, expr.col, expr.member_name); st.error_count += 1
         return "unknown"
     }
 
@@ -82,7 +83,7 @@ act infer_expr_type(st: @SymbolTable, expr: @ExprNode) -> string {
             if is_known_type(st, ren_name) { check_type_privacy(st, ren_name, expr.line, expr.col); return ren_name }
             if expr.str_val == "assert" { return "act(bool, string) -> void" }
             if expr.str_val == "io" or expr.str_val == "mem" or expr.str_val == "fs" or expr.str_val == "str" or expr.str_val == "sys" or expr.str_val == "thread" or expr.str_val == "math" or expr.str_val == "time" or expr.str_val == "os" or expr.str_val == "simd" or expr.str_val == "shelf" or expr.str_val == "map" { return expr.str_val }
-            diag("VELO-E0001", expr.line, expr.col); st.error_count += 1
+            diag_with_ident_hint(st, expr.line, expr.col, expr.str_val); st.error_count += 1
             return "unknown"
         }
         check_global_privacy(st, sym, expr.str_val, expr.line, expr.col)
@@ -99,6 +100,7 @@ act infer_expr_type(st: @SymbolTable, expr: @ExprNode) -> string {
                 check_kind_privacy(st, k_sym, expr.target.str_val, expr.line, expr.col)
                 let v_sym = find_variant(k_sym, expr.member_name)
                 if v_sym != null { return k_sym.name }
+                report_unknown_kind_variant(k_sym, expr.line, expr.col, expr.member_name); st.error_count += 1; return "unknown"
             }
         }
         let target_type = infer_expr_type(st, expr.target)
@@ -130,9 +132,9 @@ act infer_expr_type(st: @SymbolTable, expr: @ExprNode) -> string {
         if is_fixed_array_type(clean_type) { return check_array_member_access(st, expr, clean_type) }
         if is_tuple_type(clean_type) { return check_tuple_member_access(st, expr, clean_type) }
         let st_sym = find_struct(st, clean_type)
-        if st_sym == null { report_error("semantic", expr.line, expr.col, "Member access on non-struct type"); st.error_count += 1; return "unknown" }
+        if st_sym == null { report_error("semantic", expr.line, expr.col, "[VELO-E0032] Member access on non-struct type"); st.error_count += 1; return "unknown" }
         let f_sym = find_struct_field(st_sym, expr.member_name)
-        if f_sym == null { report_error("semantic", expr.line, expr.col, "Struct does not have member field"); st.error_count += 1; return "unknown" }
+        if f_sym == null { diag_with_field_hint(st_sym, expr.line, expr.col, "VELO-E0031", expr.member_name); st.error_count += 1; return "unknown" }
         if str.len(target_type) > 0 and target_type[0] == '@' and st.strict_safety and st.current_unsafe_depth <= 0 {
             diag("VELO-E0020", expr.line, expr.col); st.error_count += 1
         }
@@ -153,7 +155,7 @@ act infer_expr_type(st: @SymbolTable, expr: @ExprNode) -> string {
             }
             return strip_pointer_prefix(target_type)
         }
-        report_error("semantic", expr.line, expr.col, "Cannot index non-pointer / non-string type"); st.error_count += 1; return "unknown"
+        report_error("semantic", expr.line, expr.col, "[VELO-E0035] Cannot index non-pointer / non-string type"); st.error_count += 1; return "unknown"
     }
 
     if expr.kind == EXPR_DEREF {
@@ -164,7 +166,7 @@ act infer_expr_type(st: @SymbolTable, expr: @ExprNode) -> string {
             }
             return strip_pointer_prefix(sub_type)
         }
-        report_error("semantic", expr.line, expr.col, "Cannot dereference non-pointer value"); st.error_count += 1; return "unknown"
+        report_error("semantic", expr.line, expr.col, "[VELO-E0035] Cannot dereference non-pointer value"); st.error_count += 1; return "unknown"
     }
 
     if expr.kind == EXPR_ADDRESS_OF { return prepend_pointer_prefix(infer_expr_type(st, expr.operand)) }
@@ -214,11 +216,10 @@ act infer_expr_type(st: @SymbolTable, expr: @ExprNode) -> string {
             let fn_sym = find_function(st, expr.callee.member_name)
             if fn_sym != null {
                 check_fn_privacy(st, fn_sym, expr.callee.member_name, expr.line, expr.col)
-                if expr.arg_count + 1 != fn_sym.param_count { report_error("semantic", expr.line, expr.col, "Mismatched argument count in method call"); st.error_count += 1 }
                 if fn_sym.first_param != null { check_method_receiver(st, expr.callee.target, target_type, fn_sym.first_param.type_name) }
                 mut pcur = fn_sym.first_param
                 if pcur != null { pcur = pcur.next }
-                adapt_and_check_call_args(st, expr, pcur)
+                check_method_call_mismatch(st, expr, fn_sym, pcur)
                 return fn_sym.return_type
             }
         }
@@ -243,15 +244,14 @@ act infer_expr_type(st: @SymbolTable, expr: @ExprNode) -> string {
                 if fn_sym.is_extern and st.strict_safety and st.current_unsafe_depth <= 0 {
                     report_error("semantic", expr.line, expr.col, "Call to foreign 'extern act' requires an 'unsafe { ... }' block when compiling with --strict-safety."); st.error_count += 1
                 }
-                if expr.arg_count != fn_sym.param_count { diag("VELO-E0002", expr.line, expr.col); st.error_count += 1 }
-                adapt_and_check_call_args(st, expr, fn_sym.first_param)
+                check_fn_call_mismatch(st, expr, fn_sym)
                 check_shelf_call_args(st, expr, fn_sym) // 5.2: shelf elems must string-match
                 check_map_call_args(st, expr, fn_sym) // 5.2 slice 6: maps match BOTH slots
                 return fn_sym.return_type
             }
             let var_sym = resolve_variable(st, expr.callee.str_val)
             if var_sym != null and is_act_type(var_sym.type_name) { return check_act_call(st, expr, var_sym.type_name) }
-            report_error("semantic", expr.line, expr.col, "Call to undefined function")
+            diag_with_fn_hint(st, expr.line, expr.col, expr.callee.str_val)
             st.error_count += 1
             return "unknown"
         }
@@ -388,7 +388,7 @@ act require_bool_condition(st: @SymbolTable, expr: @ExprNode) -> bool {
     if cond_t == "bool" { return true }
     if cond_t != "unknown" or st.error_count == 0 {
         mut sb = create_sb(96)
-        sb_append_str(@sb, "Condition must be of type 'bool', got '")
+        sb_append_str(@sb, "[VELO-E0034] Condition must be of type 'bool', got '")
         sb_append_str(@sb, cond_t)
         sb_append_char(@sb, '\'')
         report_error("semantic", expr.line, expr.col, sb_to_string(@sb))

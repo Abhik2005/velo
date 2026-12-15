@@ -539,7 +539,17 @@ act start_server(port_str: string) -> bool or string {
     return true
 }
 
-// 3. Explicit inspection via .ok, .val, .err
+// 3. Fallback defaults and outcome chaining ('or <fallback>')
+let port_or_default = parse_port(port_str) or 8080
+let chained = parse_port("bad") or parse_port("443") or 80
+
+// 4. Inline error catch/transform ('or |err| { ... }' / 'or |err| <expr>')
+let recovered = parse_port(port_str) or |err| {
+    io.println("fallback after: {err}")
+    0
+}
+
+// 5. Explicit inspection via .ok, .val, .err
 let outcome = parse_port("8080")
 if outcome.ok {
     io.println("Valid port: {outcome.val}")
@@ -550,7 +560,11 @@ if outcome.ok {
 
 #### Semantic Rules:
 * **`fail <expr>` Statement**: Can only be used inside a function whose return type is an outcome `T or E`. Constructs an error variant with the given error payload and immediately exits the function.
-* **`or return` Operator**: Evaluates an outcome expression. If `outcome.ok` is `true`, it evaluates to `outcome.val`. If `outcome.ok` is `false`, it propagates `fail outcome.err` out of the calling function.
+* **`or return` Operator**: Evaluates an outcome expression. If `outcome.ok` is `true`, it evaluates to `outcome.val`. If `outcome.ok` is `false`, it propagates `fail outcome.err` out of the calling function (running active `defer` cleanups).
+* **`or <fallback>` Operator**: Evaluates its left operand once; `<fallback>` is strictly short-circuited and evaluated only when `.ok == false`. Supports outcome chaining (`a or b or default`) and integer literal adaptation.
+* **`or |err| { ... }` Catch Handler**: Binds an immutable `err: E` variable scoped to the handler. Supports diverging (`fail`, `return`, `break`, `continue`), inline expression recovery (`or |err| <expr>`), and trailing block result expressions of type `T`.
+* **Unused Outcomes (`VELO-E0023`)**: Bare statement calls returning `T or E` emit compiler warning `VELO-E0023` by default and fail compilation under `--strict-safety`. Explicit `let _ = expr` suppresses the warning without creating a runtime binding.
+* **Standard Composable Errors (`std.error`)**: Provides `ErrorKind`, `Error` (`code`, `kind`, `message`, `context`, `cause: @Error`), constructors (`error_new`, `error_with_kind`, `error_with_context`), and arena-backed cause chains (`error_alloc`, `error_wrap`, `error_root`, `error_format_chain`).
 * **Combined Destructuring**: Seamlessly integrates with tuples: `let (data, bytes) = read_socket() or return`.
 
 ### 2.14 Integer Literals & Unsuffixed Literal Type Ladder

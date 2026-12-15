@@ -25,6 +25,7 @@ data Parser {
 
 // Initializes a Parser instance.
 act init_parser(p: @Parser, filename: string, source: string, tokens: @Token, count: usize) {
+    diag_register_source(filename, source)
     p.filename = filename
     p.source = source
     p.tokens = tokens

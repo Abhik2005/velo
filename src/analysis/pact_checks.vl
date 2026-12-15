@@ -153,6 +153,7 @@ act check_pact_bounds(st: @SymbolTable, prog: @ProgramNode) {
     loop cur != null {
         if (cur.kind == DECL_FUNCTION or cur.kind == DECL_DATA) and cur.type_params != null and cur.type_name != null {
             st.current_file = cur.file_path
+            diag_set_current_file(cur.file_path)
             verify_type_pact_constraints(st, cur.type_params, cur.type_name, cur.line, cur.col)
         }
         cur = cur.next

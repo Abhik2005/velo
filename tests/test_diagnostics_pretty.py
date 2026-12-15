@@ -291,16 +291,68 @@ def test_semantic_multi_row_blocks_native(tmp_path):
     assert "[Velo Error] Semantic analysis failed with 2 errors." in err
 
 
-def test_semantic_multi_file_block_less_native(tmp_path):
-    _write(tmp_path, "sub.vl", MULTI_FILE_SUB)
+def test_semantic_multi_file_snippets_and_json_native(tmp_path):
+    """88.5: Multi-file semantic diagnostics emit snippets for the actual file
+    (both imported modules and root files) and keep JSON file attribution accurate."""
+    sub_broken = """view act helper() -> i32 {
+    let bad = sub_missing + 1
+    return 42
+}
+"""
+    sub_path = _write(tmp_path, "sub.vl", sub_broken)
     path = _write(tmp_path, "main.vl", MULTI_FILE_MAIN)
     result = _run_native(["check", path])
     assert result.returncode == 1
     err = result.stdout + result.stderr
+    assert "[Velo Error] semantic:2:15 - [VELO-E0001] Undeclared identifier" in err
+    assert f"{sub_path}:2:15: error: [VELO-E0001] Undeclared identifier" in err
+    assert "2 |     let bad = sub_missing + 1" in err
     assert "[Velo Error] semantic:5:13 - [VELO-E0001] Undeclared identifier" in err
-    assert f"{path}:5:13: error: Undeclared identifier" not in err
-    assert "5 |     let x = foo + 10" not in err
-    assert "[Velo Error] Semantic analysis failed with 1 errors." in err
+    assert f"{path}:5:13: error: [VELO-E0001] Undeclared identifier" in err
+    assert "5 |     let x = foo + 10" in err
+    assert "[Velo Error] Semantic analysis failed with 2 errors." in err
+
+    jres = _run_native(["check", path, "--json"])
+    assert jres.returncode == 1
+    report = json.loads(jres.stdout)
+    assert report["ok"] is False
+    assert "^" not in jres.stdout
+    files_by_line = {d["line"]: d["file"] for d in report["diagnostics"]}
+    assert files_by_line[2].replace("\\", "/") == sub_path
+    assert files_by_line[5].replace("\\", "/") == path
+
+
+def test_semantic_build_run_and_notes_native(tmp_path):
+    """88.5: build/run/test emit semantic snippets and call/struct note: locations."""
+    defs = _write(tmp_path, "defs.vl", """view data Pair {
+    a: i32
+    b: i32
+}
+
+view act add_nums(x: i32, y: i32) -> i32 {
+    return x + y
+}
+""")
+    main = _write(tmp_path, "main.vl", """use "defs.vl"
+
+act main() -> i32 {
+    let p = Pair { a: 1 }
+    return add_nums(1)
+}
+""")
+    for subcmd in ["build", "run", "test"]:
+        res = _run_native([subcmd, main])
+        assert res.returncode == 1
+        out = res.stdout + res.stderr
+        assert f"{main}:4:13: error: [VELO-E0009]" in out
+        assert "4 |     let p = Pair { a: 1 }" in out
+        assert f"{defs}:1:" in out
+        assert ": note: data 'Pair' defined here" in out
+        assert f"{main}:5:" in out
+        assert "error: [VELO-E0002]" in out
+        assert "5 |     return add_nums(1)" in out
+        assert f"{defs}:6:" in out
+        assert ": note: function 'add_nums' defined here" in out
 
 
 def test_semantic_json_lane_block_free_native(tmp_path):

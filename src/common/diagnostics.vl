@@ -2,6 +2,8 @@ use std.io
 use std.mem
 use std.str
 use "string_builder.vl"
+use "diag_context.vl"
+use "error_codes_ext.vl"
 
 // In-memory diagnostic record for LSP and language tooling.
 data InMemDiag {
@@ -22,6 +24,7 @@ mut g_max_errors: i32 = 50
 
 act reset_diagnostic_counts() {
     g_total_error_count = 0
+    diag_ctx_reset()
 }
 
 // Activates the in-memory diagnostic collector.
@@ -53,16 +56,7 @@ act diag_collector_clear() {
 
 // Duplicates a null-terminated string to persistent heap memory.
 act diag_heap_copy(s: string) -> string {
-    if s == null { return null }
-    let n = str.len(s)
-    let buf: @u8 = mem.heap_alloc(@u8, n + 1)
-    mut i: usize = 0
-    loop i < n {
-        buf[i] = s[i]
-        i += 1
-    }
-    buf[n] = 0 as u8
-    return buf as string
+    return diag_ctx_heap_copy(s)
 }
 
 // Appends an in-memory diagnostic record to the active collector.
@@ -110,6 +104,27 @@ act report_error(filename: string, line: i32, col: i32, message: string) {
         return
     }
     println_str("[Velo Error] {filename}:{line}:{col} - {message}")
+    let actual_file = diag_resolve_file(filename)
+    diag_record_emitted_file(actual_file)
+    if not diag_is_suppress_snippets() and line > 0 and filename == "semantic" {
+        let src = diag_lookup_source(actual_file)
+        if src != null {
+            pretty_render_block(actual_file, line, col, 1, message, "error", src)
+        }
+    }
+}
+
+// Emits an additive secondary diagnostic note with source snippet when available.
+act report_note(file_path: string, line: i32, col: i32, message: string) {
+    if g_diag_collector_active or diag_is_suppress_snippets() { return }
+    if g_total_error_count > g_max_errors { return }
+    if line <= 0 or file_path == null or str.len(file_path) == 0 { return }
+    let src = diag_lookup_source(file_path)
+    if src != null {
+        pretty_render_block(file_path, line, col, 1, message, "note", src)
+    } else {
+        println_str("{file_path}:{line}:{col}: note: {message}")
+    }
 }
 
 // Formats and reports a compiler warning at a specific source location.
@@ -119,6 +134,7 @@ act report_warning(filename: string, line: i32, col: i32, message: string) {
         return
     }
     println_str("[Velo Warning] {filename}:{line}:{col} - {message}")
+    diag_record_emitted_file(diag_resolve_file(filename))
 }
 
 // Reports a general compiler error not bound to a specific source line.
@@ -171,6 +187,8 @@ act error_code_message(code: string) -> string {
     if code == "VELO-E0021" { return "Recursion depth limit exceeded" }
     if code == "VELO-E0022" { return "Resource limit exceeded" }
     if code == "VELO-E0023" { return "Unused outcome value of type 'T or E'" }
+    let ext = error_code_message_ext(code)
+    if str.len(ext) > 0 { return ext }
     return "Unknown compiler diagnostic"
 }
 
@@ -227,6 +245,8 @@ act error_code_explain(code: string) -> string {
     if norm == "VELO-E0021" { return "VELO-E0021: Recursion depth limit exceeded\nThe compiler encountered nesting (in lexer tokens, parser AST, or type checker analysis) that exceeded the maximum recursion depth limit." }
     if norm == "VELO-E0022" { return "VELO-E0022: Resource limit exceeded\nThe input exceeded resource ceilings (source file size > 16 MB, token count > 500,000, AST depth > 256, or error count > 50)." }
     if norm == "VELO-E0023" { return "VELO-E0023: Unused outcome value\nAn expression returning 'T or E' was evaluated as a statement without handling or propagating the error (handle with 'or return', 'or <fallback>', 'or |err| { ... }', or 'let _ = ...')." }
+    let ext = error_code_explain_ext(norm)
+    if str.len(ext) > 0 { return ext }
     return "Unknown error code. See docs/ERRORS.md for the full error registry."
 }
 
@@ -264,71 +284,6 @@ act diag_stage_arg(stage: string, code: string, line: i32, col: i32, arg: string
 // points; identical for all ASCII house fixtures — documented residue).
 // ---------------------------------------------------------------------------
 
-// Copies the wanted 1-based line's bytes: tabs flattened to one space, a
-// trailing \r stripped, and interior bytes kept verbatim (byte model).
-act pretty_line_text(source: string, want_line: i32) -> string {
-    let n = str.len(source)
-    // Advance to the first byte of the wanted line (or EOF for past-EOF rows).
-    mut start: usize = 0
-    mut line_no: i32 = 1
-    loop line_no < want_line and start < n {
-        if source[start] == '\n' {
-            line_no += 1
-        }
-        start += 1
-    }
-    // The line ends at the next newline (or EOF); strip one trailing \r.
-    mut end = start
-    loop end < n {
-        if source[end] == '\n' {
-            break
-        }
-        end += 1
-    }
-    if end > start and source[end - 1] == '\r' {
-        end -= 1
-    }
-    // Byte-copy with tabs flattened (deterministic; no width-dependent pad).
-    let raw_len = end - start
-    mut buf: @u8 = mem.alloc(@u8, raw_len + 1)
-    mut w: usize = 0
-    mut k = start
-    loop k < end {
-        if source[k] == '\t' {
-            buf[w] = ' '
-        } else {
-            buf[w] = source[k]
-        }
-        w += 1
-        k += 1
-    }
-    buf[w] = 0 as u8
-    return buf as string
-}
-
-// Counts the decimal digits of n — the gutter width (no min-width padding).
-act pretty_digit_count(n: i32) -> usize {
-    if n <= 0 {
-        return 1
-    }
-    mut v = n
-    mut c: usize = 1
-    loop v > 9 {
-        v /= 10
-        c += 1
-    }
-    return c
-}
-
-// Appends `count` spaces to sb — the alignment/caret pad construction helper.
-act pretty_pad_spaces(sb: @StringBuilder, count: usize) {
-    mut i: usize = 0
-    loop i < count {
-        sb_append_char(sb, ' ')
-        i += 1
-    }
-}
-
 // 6.3 S4: Color state for diagnostic snippet blocks.
 mut g_pretty_color: bool = false
 
@@ -344,7 +299,7 @@ act pretty_get_color() -> bool {
 // it via report_parse for parse rows; Stage 1 mirrors the exact bytes in
 // velo/pretty_diag.py.
 act pretty_render_block(file: string, line: i32, col: i32, length: usize, message: string, sev: string, source: string) {
-    if g_diag_collector_active {
+    if g_diag_collector_active or diag_is_suppress_snippets() {
         return
     }
     if g_pretty_color {
@@ -352,6 +307,8 @@ act pretty_render_block(file: string, line: i32, col: i32, length: usize, messag
             println_str("{file}:{line}:{col}: \x1b[31merror\x1b[0m: {message}")
         } else if sev == "warning" {
             println_str("{file}:{line}:{col}: \x1b[33mwarning\x1b[0m: {message}")
+        } else if sev == "note" {
+            println_str("{file}:{line}:{col}: \x1b[36mnote\x1b[0m: {message}")
         } else {
             println_str("{file}:{line}:{col}: {sev}: {message}")
         }

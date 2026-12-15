@@ -8,6 +8,7 @@ use "../common/string_builder.vl"
 use "../common/utils.vl"
 use "../frontend/token.vl"
 use "privacy_checks.vl"
+use "typo_hints.vl"
 
 // Parses an unsigned 64-bit integer from decimal, hex, binary, or octal text, checking for arithmetic overflow.
 act parse_u64_checked(s: string, out_overflow: @bool) -> u64 {
@@ -283,7 +284,7 @@ act check_struct_literal(st: @SymbolTable, expr: @ExprNode) -> string {
     let resolved_name = resolve_import_rename(st, st.current_file, expr.type_name)
     let st_sym = find_struct(st, resolved_name)
     if st_sym == null {
-        diag("VELO-E0007", expr.line, expr.col)
+        diag_with_struct_hint(st, expr.line, expr.col, resolved_name)
         st.error_count += 1
         return "unknown"
     }
@@ -292,13 +293,14 @@ act check_struct_literal(st: @SymbolTable, expr: @ExprNode) -> string {
     loop cur_init != null {
         let f_sym = find_struct_field(st_sym, cur_init.name)
         if f_sym == null {
-            diag("VELO-E0008", cur_init.line, cur_init.col)
+            diag_with_field_hint(st_sym, cur_init.line, cur_init.col, "VELO-E0008", cur_init.name)
             st.error_count += 1
+            report_struct_defined_note(st_sym)
         } else {
             let adapt_ok = try_adapt_int_literal(st, f_sym.type_name, cur_init.value, cur_init.line, cur_init.col)
             let val_type = infer_expr_type(st, cur_init.value)
             if not types_are_compatible(f_sym.type_name, val_type) {
-                if not adapt_ok { }
+                if not adapt_ok {}
                 else if is_int_type(f_sym.type_name) and is_int_type(val_type) {
                     report_error("semantic", cur_init.line, cur_init.col, int_conversion_error_msg(f_sym.type_name, val_type))
                     st.error_count += 1
@@ -306,7 +308,7 @@ act check_struct_literal(st: @SymbolTable, expr: @ExprNode) -> string {
                     report_error("semantic", cur_init.line, cur_init.col, float_conversion_error_msg(f_sym.type_name, val_type))
                     st.error_count += 1
                 } else {
-                    report_error("semantic", cur_init.line, cur_init.col, "Type mismatch in field initializer")
+                    report_error("semantic", cur_init.line, cur_init.col, "[VELO-E0029] Type mismatch in field initializer")
                     st.error_count += 1
                 }
             }
@@ -324,6 +326,7 @@ act check_struct_literal(st: @SymbolTable, expr: @ExprNode) -> string {
         if not covered and not sf.has_default {
             diag("VELO-E0009", expr.line, expr.col)
             st.error_count += 1
+            report_struct_defined_note(st_sym)
         }
         sf = sf.next
     }
@@ -342,7 +345,7 @@ act adapt_and_check_call_args(st: @SymbolTable, expr: @ExprNode, first_param: @P
         let adapt_ok = try_adapt_int_literal(st, cur_p.type_name, cur_a, cur_a.line, cur_a.col)
         let a_type = infer_expr_type(st, cur_a)
         if not types_are_compatible(cur_p.type_name, a_type) {
-            if not adapt_ok { }
+            if not adapt_ok {}
             else if is_int_type(cur_p.type_name) and is_int_type(a_type) {
                 report_error("semantic", cur_a.line, cur_a.col, int_conversion_error_msg(cur_p.type_name, a_type))
                 st.error_count += 1
@@ -351,7 +354,7 @@ act adapt_and_check_call_args(st: @SymbolTable, expr: @ExprNode, first_param: @P
                 st.error_count += 1
             } else if a_type != "unknown" or st.error_count == 0 {
                 mut msg_sb = create_sb(128)
-                sb_append_str(@msg_sb, "Type mismatch in call argument ")
+                sb_append_str(@msg_sb, "[VELO-E0028] Type mismatch in call argument ")
                 sb_append_int(@msg_sb, arg_idx)
                 sb_append_str(@msg_sb, ": expected '")
                 sb_append_str(@msg_sb, cur_p.type_name)

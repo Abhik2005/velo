@@ -612,3 +612,243 @@ act main() {
 }
 ```
 
+---
+
+### VELO-E0024: Type mismatch in variable declaration
+
+The initializer expression type is not compatible with the variable's declared type annotation.
+
+#### Erroneous Code
+```velo
+act main() {
+    let x: i32 = "hello"
+}
+```
+
+#### Corrected Code
+```velo
+act main() {
+    let x: i32 = 42
+}
+```
+
+---
+
+### VELO-E0025: Type mismatch in assignment
+
+The assigned right-hand expression type is incompatible with the target binding, field, or element type.
+
+#### Erroneous Code
+```velo
+act main() {
+    mut x: i32 = 1
+    x = "bad"
+}
+```
+
+#### Corrected Code
+```velo
+act main() {
+    mut x: i32 = 1
+    x = 2
+}
+```
+
+---
+
+### VELO-E0026: Cannot assign to immutable binding
+
+Variables introduced with `let` are immutable and cannot be mutated directly, through struct fields, or via array element assignment.
+
+#### Erroneous Code
+```velo
+act main() {
+    let x = 10
+    x = 20
+}
+```
+
+#### Corrected Code
+```velo
+act main() {
+    mut x = 10
+    x = 20
+}
+```
+
+---
+
+### VELO-E0027: Missing return statement on control path
+
+A function with a non-void return type can exit at the end of its body without executing `return` or `fail`.
+
+#### Erroneous Code
+```velo
+act pick(flag: bool) -> i32 {
+    if flag { return 1 }
+}
+```
+
+#### Corrected Code
+```velo
+act pick(flag: bool) -> i32 {
+    if flag { return 1 }
+    return 0
+}
+```
+
+---
+
+### VELO-E0028: Type mismatch in call argument
+
+An argument supplied to a function, method, or variant constructor is not compatible with the corresponding parameter type.
+
+#### Erroneous Code
+```velo
+act take(x: i32) -> i32 { return x }
+act main() -> i32 { return take("bad") }
+```
+
+#### Corrected Code
+```velo
+act take(x: i32) -> i32 { return x }
+act main() -> i32 { return take(42) }
+```
+
+---
+
+### VELO-E0029: Type mismatch in field initializer
+
+A struct literal field initializer value does not match the field's declared type.
+
+#### Erroneous Code
+```velo
+data Pt { x: i32 }
+act main() { let p = Pt { x: "bad" } }
+```
+
+#### Corrected Code
+```velo
+data Pt { x: i32 }
+act main() { let p = Pt { x: 10 } }
+```
+
+---
+
+### VELO-E0030: Call to undefined function
+
+The callee identifier does not resolve to any declared function or callable binding in scope.
+
+#### Erroneous Code
+```velo
+act helper() -> i32 { return 1 }
+act main() -> i32 { return helpr() }
+```
+
+#### Corrected Code
+```velo
+act helper() -> i32 { return 1 }
+act main() -> i32 { return helper() }
+```
+
+---
+
+### VELO-E0031: Struct does not have member field
+
+The member name accessed with dot syntax is not a declared field on the target struct type.
+
+#### Erroneous Code
+```velo
+data Box { width: i32 }
+act main() -> i32 {
+    let b = Box { width: 10 }
+    return b.widht
+}
+```
+
+#### Corrected Code
+```velo
+data Box { width: i32 }
+act main() -> i32 {
+    let b = Box { width: 10 }
+    return b.width
+}
+```
+
+---
+
+### VELO-E0032: Member access on non-struct type
+
+Dot member syntax was applied to a type without fields or valid built-in member properties.
+
+#### Erroneous Code
+```velo
+act main() -> i32 {
+    let n: i32 = 5
+    return n.field
+}
+```
+
+#### Corrected Code
+Access fields only on `data` struct values or built-in container/outcome properties.
+
+---
+
+### VELO-E0033: Invalid 'fail' statement or payload type mismatch
+
+`fail <expr>` is only valid inside a function returning `T or E`, requires an error payload, and must match `E`.
+
+#### Erroneous Code
+```velo
+act bad() -> i32 {
+    fail "not an outcome"
+}
+```
+
+#### Corrected Code
+```velo
+act good() -> i32 or string {
+    fail "error payload"
+}
+```
+
+---
+
+### VELO-E0034: Condition must be of type 'bool'
+
+Conditions in `if` statements and `if` expressions must have type `bool`.
+
+#### Erroneous Code
+```velo
+act main() -> i32 {
+    if 1 { return 1 }
+    return 0
+}
+```
+
+#### Corrected Code
+```velo
+act main() -> i32 {
+    if true { return 1 }
+    return 0
+}
+```
+
+---
+
+### VELO-E0035: Invalid dereference or index on non-pointer value
+
+Pointer dereference (`.@`) requires a pointer type `@T`, and subscript indexing (`[i]`) requires a pointer, fixed-size array, collection, or `string`.
+
+#### Erroneous Code
+```velo
+act main() -> i32 {
+    let n: i32 = 5
+    return n.@
+}
+```
+
+#### Corrected Code
+Use `.@` only on pointer values (`@T`), or index supported arrays, pointers, collections, or strings.
+
+

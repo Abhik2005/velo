@@ -4007,7 +4007,7 @@ While Velo supported `velo pkg check/lock/install/update/tree/verify/publish/bui
 
 ---
 
-# Phase 88: Mature Error Handling & Compiler Diagnostics (P1) - OPEN
+# Phase 88: Mature Error Handling & Compiler Diagnostics (P1) - COMPLETED ✅
 
 ## Defect
 
@@ -4067,16 +4067,33 @@ While Velo has algebraic outcome types (`T or E` with `fail` and `or return`) an
   - Verification:
     - `bin/velo.exe fmt std/error.vl`, `bin/velo.exe check std/error.vl`, and `tests/test_outcome_maturity.py::test_std_error_composable_and_chained` (plus full 79-test targeted suite and `57 passed` fast lane) passed.
 
-**88.5 [ ]** Upgrade compiler diagnostics to carry real file provenance and emit source-line snippets + carets (`^^^`) across single-file and multi-file `check`/`build`/`run`/`test` pipelines plus secondary `note:` locations on call/declaration mismatches (keeping `--json` clean).
+**88.5 [COMPLETED] ✅** Upgrade compiler diagnostics to carry real file provenance and emit source-line snippets + carets (`^^^`) across single-file and multi-file `check`/`build`/`run`/`test` pipelines plus secondary `note:` locations on call/declaration mismatches (keeping `--json` clean).
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: Semantic diagnostics hardcoded `"semantic"` without per-file source provenance, omitting snippets during `build`/`run`/`test` and multi-file `check`, attributing `--json` diagnostics across imported files to the root path, and omitting declaration locations on mismatched calls or struct literals.
+  - Fix Applied:
+    - Added `src/common/diag_context.vl` maintaining a heap-managed source registry (`diag_register_source`, `diag_lookup_source`), active file tracking (`diag_set_current_file`, `diag_resolve_file`), emitted-row file attribution (`diag_record_emitted_file`, `diag_get_emitted_file`), and `--json` snippet suppression (`diag_set_suppress_snippets`).
+    - Wired `init_parser` (`src/frontend/parser_core.vl`), `check_program` (`src/analysis/type_check_program.vl`), and `check_pact_bounds` (`src/analysis/pact_checks.vl`) to register sources and track active file paths across passes; updated `src/common/diagnostics.vl` (`report_error`, `report_note`, `pretty_render_block`) to render source snippets + carets across `check`/`build`/`run`/`test` while preserving `[Velo Error] semantic:line:col - ...` wire rows and block-free `check --json` output with accurate multi-file attribution in `src/backend/check.vl`.
+    - Added secondary `note:` location blocks (`data '...' defined here`, `function '...' defined here`) in `src/analysis/call_checks.vl`, `src/analysis/type_checker.vl`, and `src/analysis/literal_check.vl`.
+  - Verification:
+    - `tests/test_diagnostics_pretty.py` (including updated `test_semantic_multi_file_snippets_and_json_native` and `test_semantic_build_run_and_notes_native`): **23 passed**; `tests/test_loop_context.py` and `tests/test_resource_ceilings.py` passed.
 
-**88.6 [ ]** Expand the `VELO-E####` error registry (`VELO-E0024`–`VELO-E0035`) with `velo explain` coverage, add bounded Levenshtein "did you mean '...'?" typo hints on undeclared identifiers/fields/variants/members, and update `docs/ERRORS.md` + `docs/SPECIFICATION.md`.
+**88.6 [COMPLETED] ✅** Expand the `VELO-E####` error registry (`VELO-E0024`–`VELO-E0035`) with `velo explain` coverage, add bounded Levenshtein "did you mean '...'?" typo hints on undeclared identifiers/fields/variants/members, and update `docs/ERRORS.md` + `docs/SPECIFICATION.md`.
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: Errors beyond `VELO-E0023` lacked registered `VELO-E####` codes and `velo explain` docs, and undeclared identifiers, structs, fields, functions, and kind variants emitted no similarity suggestions.
+  - Fix Applied:
+    - Added `src/common/error_codes_ext.vl` registering `VELO-E0024`–`VELO-E0035` in `error_code_message` / `error_code_explain` (`src/common/diagnostics.vl`) and wired code emission in `type_checker_stmt.vl`, `type_check_program.vl`, `type_checker.vl`, `literal_check.vl`, and `call_checks.vl`.
+    - Added `src/analysis/typo_hints.vl` implementing bounded case-insensitive Levenshtein matching (`did you mean '...'?`) for undeclared identifiers (`VELO-E0001`), undefined calls (`VELO-E0030`), unknown struct literals (`VELO-E0007`), unknown struct literal/member fields (`VELO-E0008`, `VELO-E0031`), unknown bare variants (`VELO-E0011`), and invalid `Kind.Variant` accesses (`report_unknown_kind_variant`).
+    - Documented `VELO-E0024`–`VELO-E0035` in `docs/ERRORS.md` and updated `docs/SPECIFICATION.md` §2.13 with fallback defaults, outcome chaining, `or |err| { ... }` handlers, `VELO-E0023`/`let _ = ...`, and `std.error`.
+  - Verification:
+    - `tests/test_error_diagnostics_v2.py` + 15 regression suites: **272 passed, 2 skipped**; `-m fast`: **57 passed, 1 xfailed**.
+    - Rebuilt 3-stage compiler (`Gen2 == Gen3` SHA-256 identical), synced `bootstrap.c` + `website/public/bootstrap.c`, and passed `scripts/count_lines.py` (`<= 399`) and `scripts/check_formatting.py --changed`.
 
 ## Phase Exit Criteria
 
-- `expr or <fallback>` short-circuits lazily, outcome chaining (`a or b or fallback`) and `expr or |err| { ... }` work across scalars, structs, tuples, generics, and `defer` scopes.
-- Ignored `T or E` outcomes warn by default and error under `--strict-safety` (`VELO-E0023`).
-- `std.error` compiles cleanly and passes unit tests.
-- Compiler diagnostics emit real file snippets across multi-file builds/checks, secondary notes, typo suggestions, and expanded `velo explain VELO-E0001..E0035` codes, while `Gen2 == Gen3` SHA-256 determinism, 400-line ceiling, and test suites pass.
+- `[x]` `expr or <fallback>` short-circuits lazily, outcome chaining (`a or b or fallback`) and `expr or |err| { ... }` work across scalars, structs, tuples, generics, and `defer` scopes.
+- `[x]` Ignored `T or E` outcomes warn by default and error under `--strict-safety` (`VELO-E0023`).
+- `[x]` `std.error` compiles cleanly and passes unit tests.
+- `[x]` Compiler diagnostics emit real file snippets across multi-file builds/checks, secondary notes, typo suggestions, and expanded `velo explain VELO-E0001..E0035` codes, while `Gen2 == Gen3` SHA-256 determinism, 400-line ceiling, and test suites pass.
 
 ---
 

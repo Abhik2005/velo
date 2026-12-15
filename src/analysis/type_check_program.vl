@@ -20,7 +20,7 @@ act check_struct_default_field(st: @SymbolTable, cur_f: @FieldNode) {
     let adapt_ok = try_adapt_int_literal(st, cur_f.type_name, cur_f.default_value, cur_f.line, cur_f.col)
     let def_t = infer_expr_type(st, cur_f.default_value)
     if not types_are_compatible(cur_f.type_name, def_t) {
-        if not adapt_ok { }
+        if not adapt_ok {}
         else if is_int_type(cur_f.type_name) and is_int_type(def_t) {
             report_error("semantic", cur_f.line, cur_f.col, int_conversion_error_msg(cur_f.type_name, def_t))
             st.error_count += 1
@@ -129,6 +129,7 @@ act check_program(st: @SymbolTable, prog: @ProgramNode) -> bool {
     loop cur != null {
         if cur.kind == DECL_DATA {
             st.current_file = cur.file_path
+            diag_set_current_file(cur.file_path)
             let st_sym = register_struct(st, cur.name, cur.line, cur.col)
             st_sym.is_view = cur.is_view
             st_sym.file_path = cur.file_path
@@ -141,6 +142,8 @@ act check_program(st: @SymbolTable, prog: @ProgramNode) -> bool {
                 cur_f = cur_f.next
             }
         } else if cur.kind == DECL_KIND {
+            st.current_file = cur.file_path
+            diag_set_current_file(cur.file_path)
             mut is_tu = false; mut v = cur.first_variant
             loop v != null { if v.payload_type != null or v.field_count > 0 { is_tu = true }; v = v.next }
             let k_sym = register_kind(st, cur.name, is_tu, cur.line, cur.col)
@@ -160,6 +163,8 @@ act check_program(st: @SymbolTable, prog: @ProgramNode) -> bool {
                 cv = cv.next
             }
         } else if cur.kind == DECL_PACT {
+            st.current_file = cur.file_path
+            diag_set_current_file(cur.file_path)
             let p_sym = register_pact(st, cur.name, cur.first_stmt, cur.stmt_count, cur.line, cur.col)
             p_sym.is_view = cur.is_view
             p_sym.file_path = cur.file_path
@@ -172,8 +177,9 @@ act check_program(st: @SymbolTable, prog: @ProgramNode) -> bool {
     loop cur != null {
         if cur.kind == STMT_VAR_DECL {
             st.current_file = cur.file_path
-            check_shelf_annotation(st, cur.type_name, cur.val_expr, cur.line, cur.col)  // 5.2: pin/reject
-            check_map_annotation(st, cur.type_name, cur.val_expr, cur.line, cur.col)    // 5.2 slice 6: pin/reject
+            diag_set_current_file(cur.file_path)
+            check_shelf_annotation(st, cur.type_name, cur.val_expr, cur.line, cur.col) // 5.2: pin/reject
+            check_map_annotation(st, cur.type_name, cur.val_expr, cur.line, cur.col) // 5.2 slice 6: pin/reject
             mut inf_type = cur.type_name
             if inf_type == null or str.len(inf_type) == 0 {
                 if cur.val_expr != null { inf_type = infer_expr_type(st, cur.val_expr) } else { inf_type = "i32" }
@@ -192,6 +198,7 @@ act check_program(st: @SymbolTable, prog: @ProgramNode) -> bool {
     loop cur != null {
         if cur.kind == DECL_FUNCTION or cur.kind == DECL_EXTERN {
             st.current_file = cur.file_path
+            diag_set_current_file(cur.file_path)
             check_type_privacy(st, cur.return_type, cur.line, cur.col)
             cur.return_type = normalize_type_rename(st, cur.file_path, cur.return_type)
             let fn_sym = register_function(st, cur.name, cur.return_type, cur.kind == DECL_EXTERN, cur.line, cur.col)
@@ -217,6 +224,8 @@ act check_program(st: @SymbolTable, prog: @ProgramNode) -> bool {
         cur = prog.first_decl
         loop cur != null {
             if cur.kind == DECL_FUNCTION and cur.return_type != null and cur.return_type == "auto" and cur.body != null {
+                st.current_file = cur.file_path
+                diag_set_current_file(cur.file_path)
                 enter_scope(st)
                 mut cur_p = cur.first_param
                 loop cur_p != null { define_parameter(st, cur_p.name, cur_p.type_name, cur_p.line, cur_p.col); cur_p = cur_p.next }
@@ -253,6 +262,7 @@ act check_program(st: @SymbolTable, prog: @ProgramNode) -> bool {
     loop cur != null {
         if cur.kind == DECL_FUNCTION and cur.body != null {
             st.current_file = cur.file_path
+            diag_set_current_file(cur.file_path)
             st.current_func_ret_type = cur.return_type
             st.current_func_name = cur.name
             st.current_zone_depth = 0
@@ -274,7 +284,7 @@ act check_program(st: @SymbolTable, prog: @ProgramNode) -> bool {
             if cur.name != "main" and cur.return_type != null and cur.return_type != "void" and str.len(cur.return_type) > 0 {
                 if not stmt_always_returns(st, cur.body) {
                     mut msb = create_sb(96)
-                    sb_append_str(@msb, "missing return statement on control path in function '")
+                    sb_append_str(@msb, "[VELO-E0027] missing return statement on control path in function '")
                     sb_append_str(@msb, cur.name)
                     sb_append_char(@msb, '\'')
                     report_error("semantic", cur.line, cur.col, sb_to_string(@msb))
@@ -284,6 +294,7 @@ act check_program(st: @SymbolTable, prog: @ProgramNode) -> bool {
         }
         if cur.kind == DECL_TEST and cur.body != null {
             st.current_file = cur.file_path
+            diag_set_current_file(cur.file_path)
             st.current_func_ret_type = "void"
             st.current_func_name = cur.name
             st.current_zone_depth = 0

@@ -29,7 +29,7 @@ act check_assign_mutability(st: @SymbolTable, target: @ExprNode, line: i32, col:
         let sym = resolve_variable(st, target.str_val)
         if sym != null and not sym.is_mut {
             mut msg = create_sb(str.len(target.str_val) * 2 + 80)
-            sb_append_str(@msg, "cannot assign to immutable variable '")
+            sb_append_str(@msg, "[VELO-E0026] cannot assign to immutable variable '")
             sb_append_str(@msg, target.str_val)
             sb_append_str(@msg, "'. Declare with 'mut ")
             sb_append_str(@msg, target.str_val)
@@ -44,7 +44,7 @@ act check_assign_mutability(st: @SymbolTable, target: @ExprNode, line: i32, col:
                 let sym = resolve_variable(st, target.target.str_val)
                 if sym != null and not sym.is_mut {
                     mut msg = create_sb(str.len(target.target.str_val) * 2 + 88)
-                    sb_append_str(@msg, "cannot assign to field of immutable variable '")
+                    sb_append_str(@msg, "[VELO-E0026] cannot assign to field of immutable variable '")
                     sb_append_str(@msg, target.target.str_val)
                     sb_append_str(@msg, "'. Declare with 'mut ")
                     sb_append_str(@msg, target.target.str_val)
@@ -61,7 +61,7 @@ act check_assign_mutability(st: @SymbolTable, target: @ExprNode, line: i32, col:
                 let sym = resolve_variable(st, target.target.str_val)
                 if sym != null and not sym.is_mut {
                     mut msg = create_sb(str.len(target.target.str_val) * 2 + 88)
-                    sb_append_str(@msg, "cannot assign to element of immutable variable '")
+                    sb_append_str(@msg, "[VELO-E0026] cannot assign to element of immutable variable '")
                     sb_append_str(@msg, target.target.str_val)
                     sb_append_str(@msg, "'. Declare with 'mut ")
                     sb_append_str(@msg, target.target.str_val)
@@ -157,7 +157,7 @@ act check_statement(st: @SymbolTable, expected_ret_type: string, stmt: @StmtNode
                     else if is_split_retire_pair(stmt.type_name, val_type) { report_error("semantic", stmt.line, stmt.col, split_retire_message(stmt.type_name)); st.error_count += 1 }
                     else if is_int_type(stmt.type_name) and is_int_type(val_type) { report_error("semantic", stmt.line, stmt.col, int_conversion_error_msg(stmt.type_name, val_type)); st.error_count += 1 }
                     else if is_float_type(stmt.type_name) and is_float_type(val_type) { report_error("semantic", stmt.line, stmt.col, float_conversion_error_msg(stmt.type_name, val_type)); st.error_count += 1 }
-                    else { report_error("semantic", stmt.line, stmt.col, "Type mismatch in variable declaration"); st.error_count += 1 }
+                    else { report_error("semantic", stmt.line, stmt.col, "[VELO-E0024] Type mismatch in variable declaration"); st.error_count += 1 }
                 }
             } else {
                 stmt.type_name = val_type
@@ -203,7 +203,7 @@ act check_statement(st: @SymbolTable, expected_ret_type: string, stmt: @StmtNode
                 else if is_split_retire_pair(target_type, val_type) { report_error("semantic", stmt.line, stmt.col, split_retire_message(target_type)); st.error_count += 1 }
                 else if is_int_type(target_type) and is_int_type(val_type) { report_error("semantic", stmt.line, stmt.col, int_conversion_error_msg(target_type, val_type)); st.error_count += 1 }
                 else if is_float_type(target_type) and is_float_type(val_type) { report_error("semantic", stmt.line, stmt.col, float_conversion_error_msg(target_type, val_type)); st.error_count += 1 }
-                else { report_error("semantic", stmt.line, stmt.col, "Type mismatch in assignment"); st.error_count += 1 }
+                else { report_error("semantic", stmt.line, stmt.col, "[VELO-E0025] Type mismatch in assignment"); st.error_count += 1 }
             }
         }
     } else if stmt.kind == STMT_IF {
@@ -296,7 +296,7 @@ act check_statement(st: @SymbolTable, expected_ret_type: string, stmt: @StmtNode
         }
     } else if stmt.kind == STMT_FAIL {
         if not is_or_type(expected_ret_type) {
-            report_error("semantic", stmt.line, stmt.col, "'fail' can only be used in a function returning an 'or' type")
+            report_error("semantic", stmt.line, stmt.col, "[VELO-E0033] 'fail' can only be used in a function returning an 'or' type")
             st.error_count += 1
         } else if stmt.val_expr != null {
             check_escape_fail(st, stmt.val_expr, expected_ret_type, stmt.line, stmt.col)
@@ -305,10 +305,10 @@ act check_statement(st: @SymbolTable, expected_ret_type: string, stmt: @StmtNode
             let val_t = infer_expr_type(st, stmt.val_expr)
             if not types_are_compatible(err_t, val_t) {
                 if is_int_type(err_t) and is_int_type(val_t) { report_error("semantic", stmt.line, stmt.col, int_conversion_error_msg(err_t, val_t)); st.error_count += 1 }
-                else { report_error("semantic", stmt.line, stmt.col, "Fail payload type mismatch"); st.error_count += 1 }
+                else { report_error("semantic", stmt.line, stmt.col, "[VELO-E0033] Fail payload type mismatch"); st.error_count += 1 }
             }
         } else {
-            report_error("semantic", stmt.line, stmt.col, "'fail' statement requires an error value")
+            report_error("semantic", stmt.line, stmt.col, "[VELO-E0033] 'fail' statement requires an error value")
             st.error_count += 1
         }
     } else if stmt.kind == STMT_BREAK or stmt.kind == STMT_CONTINUE {

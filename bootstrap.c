@@ -18,6 +18,8 @@ typedef struct SlabPool SlabPool;
 typedef struct Token Token;
 typedef struct IntLiteral IntLiteral;
 typedef struct StringBuilder StringBuilder;
+typedef struct DiagSourceEntry DiagSourceEntry;
+typedef struct DiagRowFileEntry DiagRowFileEntry;
 typedef struct InMemDiag InMemDiag;
 typedef struct Lexer Lexer;
 typedef struct TypeNode TypeNode;
@@ -246,6 +248,17 @@ struct StringBuilder {
     uint8_t* buffer;
     size_t len;
     size_t cap;
+};
+
+struct DiagSourceEntry {
+    const char* file_path;
+    const char* source;
+    DiagSourceEntry* next;
+};
+
+struct DiagRowFileEntry {
+    const char* file_path;
+    DiagRowFileEntry* next;
 };
 
 struct InMemDiag {
@@ -1245,19 +1258,31 @@ int32_t TOK_DOUBLE_QUESTION = 94;
 int32_t TOK_BANG = 95;
 #line 102 "src/main.vl"
 int32_t TOK_COLON_GT = 96;
-#line 16 "src/main.vl"
-bool g_diag_collector_active = false;
-#line 17 "src/main.vl"
-InMemDiag* g_diag_head = NULL;
 #line 18 "src/main.vl"
-InMemDiag* g_diag_tail = NULL;
+DiagSourceEntry* g_diag_sources = NULL;
 #line 19 "src/main.vl"
-int32_t g_diag_count = 0;
+const char* g_diag_current_file = "";
 #line 20 "src/main.vl"
-int32_t g_total_error_count = 0;
+bool g_diag_suppress_snippets = false;
 #line 21 "src/main.vl"
+DiagRowFileEntry* g_diag_emitted_head = NULL;
+#line 22 "src/main.vl"
+DiagRowFileEntry* g_diag_emitted_tail = NULL;
+#line 23 "src/main.vl"
+int32_t g_diag_emitted_count = 0;
+#line 18 "src/main.vl"
+bool g_diag_collector_active = false;
+#line 19 "src/main.vl"
+InMemDiag* g_diag_head = NULL;
+#line 20 "src/main.vl"
+InMemDiag* g_diag_tail = NULL;
+#line 21 "src/main.vl"
+int32_t g_diag_count = 0;
+#line 22 "src/main.vl"
+int32_t g_total_error_count = 0;
+#line 23 "src/main.vl"
 int32_t g_max_errors = 50;
-#line 333 "src/main.vl"
+#line 288 "src/main.vl"
 bool g_pretty_color = false;
 #line 8 "src/main.vl"
 int32_t TYPE_KIND_PRIMITIVE = 1;
@@ -1849,6 +1874,25 @@ void sb_append_float(StringBuilder* sb, float val);
 void sb_append_indent(StringBuilder* sb, int32_t indent);
 void sb_append_line(StringBuilder* sb, const char* s, int32_t indent);
 const char* sb_to_string(StringBuilder* sb);
+const char* diag_ctx_heap_copy(const char* s);
+bool diag_paths_equal(const char* a, const char* b);
+void diag_ctx_reset(void);
+DiagSourceEntry* diag_find_source_entry(const char* file_path);
+void diag_register_source(const char* file_path, const char* source);
+void diag_set_current_file(const char* file_path);
+const char* diag_get_current_file(void);
+const char* diag_lookup_source(const char* file_path);
+void diag_set_suppress_snippets(bool suppress);
+bool diag_is_suppress_snippets(void);
+bool diag_is_stage_label(const char* name);
+const char* diag_resolve_file(const char* filename);
+void diag_record_emitted_file(const char* file_path);
+const char* diag_get_emitted_file(int32_t idx);
+const char* pretty_line_text(const char* source, int32_t want_line);
+size_t pretty_digit_count(int32_t n);
+void pretty_pad_spaces(StringBuilder* sb, size_t count);
+const char* error_code_message_ext(const char* code);
+const char* error_code_explain_ext(const char* norm);
 void reset_diagnostic_counts(void);
 void diag_collector_start(void);
 void diag_collector_stop(void);
@@ -1856,6 +1900,7 @@ void diag_collector_clear(void);
 const char* diag_heap_copy(const char* s);
 void diag_collector_add(const char* filename, int32_t line, int32_t col, int32_t severity, const char* message);
 void report_error(const char* filename, int32_t line, int32_t col, const char* message);
+void report_note(const char* file_path, int32_t line, int32_t col, const char* message);
 void report_warning(const char* filename, int32_t line, int32_t col, const char* message);
 void report_simple_error(const char* message);
 const char* error_code_message(const char* code);
@@ -1865,9 +1910,6 @@ void diag(const char* code, int32_t line, int32_t col);
 void diag_stage(const char* stage, const char* code, int32_t line, int32_t col);
 void diag_arg(const char* code, int32_t line, int32_t col, const char* arg);
 void diag_stage_arg(const char* stage, const char* code, int32_t line, int32_t col, const char* arg);
-const char* pretty_line_text(const char* source, int32_t want_line);
-size_t pretty_digit_count(int32_t n);
-void pretty_pad_spaces(StringBuilder* sb, size_t count);
 void pretty_set_color(bool enabled);
 bool pretty_get_color(void);
 void pretty_render_block(const char* file, int32_t line, int32_t col, size_t length, const char* message, const char* sev, const char* source);
@@ -2219,6 +2261,23 @@ bool check_kind_privacy(SymbolTable* st, KindSym* k_sym, const char* access_name
 bool check_pact_privacy(SymbolTable* st, PactSym* p_sym, const char* access_name, int32_t line, int32_t col);
 bool check_global_privacy(SymbolTable* st, Symbol* sym, const char* access_name, int32_t line, int32_t col);
 bool check_type_privacy(SymbolTable* st, const char* type_name, int32_t line, int32_t col);
+uint8_t typo_to_lower(uint8_t c);
+int32_t typo_min3(int32_t a, int32_t b, int32_t c);
+int32_t typo_edit_distance(const char* a, const char* b);
+int32_t typo_max_dist(const char* name);
+const char* format_did_you_mean(const char* best);
+const char* suggest_ident_name(SymbolTable* st, const char* name);
+const char* suggest_function_name(SymbolTable* st, const char* name);
+const char* suggest_struct_name(SymbolTable* st, const char* name);
+const char* suggest_field_name(StructSym* st_sym, const char* name);
+const char* suggest_variant_in_kind(KindSym* k_sym, const char* name);
+const char* suggest_any_variant_name(SymbolTable* st, const char* name);
+void diag_with_ident_hint(SymbolTable* st, int32_t line, int32_t col, const char* name);
+void diag_with_fn_hint(SymbolTable* st, int32_t line, int32_t col, const char* name);
+void diag_with_struct_hint(SymbolTable* st, int32_t line, int32_t col, const char* name);
+void diag_with_field_hint(StructSym* st_sym, int32_t line, int32_t col, const char* code, const char* name);
+void diag_with_variant_hint(SymbolTable* st, int32_t line, int32_t col, const char* name);
+void report_unknown_kind_variant(KindSym* k_sym, int32_t line, int32_t col, const char* vname);
 uint64_t parse_u64_checked(const char* s, bool* out_overflow);
 const char* infer_unsuffixed_int_type(ExprNode* expr);
 const char* infer_unsuffixed_neg_int_type(ExprNode* operand);
@@ -2346,6 +2405,10 @@ void check_method_receiver(SymbolTable* st, ExprNode* target, const char* target
 const char* check_act_call(SymbolTable* st, ExprNode* expr, const char* act_type);
 const char* check_variant_constructor(SymbolTable* st, ExprNode* expr, KindSym* k_sym, VariantSym* v_sym);
 bool check_thread_call(SymbolTable* st, ExprNode* expr, const char* member);
+void report_fn_defined_note(FunctionSym* fn_sym);
+void report_struct_defined_note(StructSym* st_sym);
+void check_fn_call_mismatch(SymbolTable* st, ExprNode* expr, FunctionSym* fn_sym);
+void check_method_call_mismatch(SymbolTable* st, ExprNode* expr, FunctionSym* fn_sym, ParamSym* pcur);
 const char* infer_array_lit(SymbolTable* st, ExprNode* expr);
 bool is_proven_in_bounds_const(ExprNode* expr, int64_t arr_len);
 const char* check_array_index(SymbolTable* st, ExprNode* expr, const char* clean_type);
@@ -2903,7 +2966,7 @@ bool check_starts_with(const char* s, const char* prefix);
 int32_t check_rfind(const char* s, const char* needle);
 bool check_match_at(const char* s, const char* needle, size_t start);
 void check_json_escape(StringBuilder* sb, const char* s);
-void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* src_path);
+void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* src_path, int32_t diag_idx);
 bool check_is_noise(const char* line_text);
 int32_t check_count_errors(const char* captured);
 const char* check_build_json(const char* captured, const char* src_path, bool ok);
@@ -11797,720 +11860,1238 @@ const char* sb_to_string(StringBuilder* sb) {
     return ((const char*)(sb->buffer));
 }
 
-#line 23 "src/main.vl"
-void reset_diagnostic_counts(void) {
-#line 24 "src/main.vl"
-    g_total_error_count = 0;
-}
-
+#line 25 "src/main.vl"
+const char* diag_ctx_heap_copy(const char* s) {
+#line 26 "src/main.vl"
+    if ((s == NULL)) {
+#line 26 "src/main.vl"
+        return NULL;
+    }
+#line 27 "src/main.vl"
+    size_t n = ((usize)strlen(s));
 #line 28 "src/main.vl"
-void diag_collector_start(void) {
+    uint8_t* buf = ((uint8_t*)velo_heap_alloc(sizeof(uint8_t), (size_t)((n + 1))));
 #line 29 "src/main.vl"
-    diag_collector_clear();
+    size_t i = 0;
 #line 30 "src/main.vl"
-    g_diag_collector_active = true;
-}
-
-#line 34 "src/main.vl"
-void diag_collector_stop(void) {
-#line 35 "src/main.vl"
-    g_diag_collector_active = false;
-}
-
-#line 39 "src/main.vl"
-void diag_collector_clear(void) {
-#line 40 "src/main.vl"
-    InMemDiag* cur = g_diag_head;
-#line 41 "src/main.vl"
-    for (int32_t it = 0; ((cur != NULL)); it++) {
-#line 42 "src/main.vl"
-        InMemDiag* nxt = cur->next;
-#line 43 "src/main.vl"
-        if ((cur->filename != NULL)) {
-#line 43 "src/main.vl"
-            velo_heap_free((void*)(((uint8_t*)(cur->filename))));
-        }
-#line 44 "src/main.vl"
-        if ((cur->message != NULL)) {
-#line 44 "src/main.vl"
-            velo_heap_free((void*)(((uint8_t*)(cur->message))));
-        }
-#line 45 "src/main.vl"
-        velo_heap_free((void*)(((uint8_t*)(cur))));
-#line 46 "src/main.vl"
-        cur = nxt;
+    for (int32_t it = 0; ((i < n)); it++) {
+#line 31 "src/main.vl"
+        buf[i] = s[i];
+#line 32 "src/main.vl"
+        i += 1;
         __loop_cont_98: __attribute__((unused));
     }
     __loop_break_98: __attribute__((unused));
-#line 48 "src/main.vl"
-    g_diag_head = NULL;
-#line 49 "src/main.vl"
-    g_diag_tail = NULL;
-#line 50 "src/main.vl"
-    g_diag_count = 0;
-#line 51 "src/main.vl"
-    g_total_error_count = 0;
+#line 34 "src/main.vl"
+    buf[n] = ((uint8_t)(0));
+#line 35 "src/main.vl"
+    return ((const char*)(buf));
 }
 
-#line 55 "src/main.vl"
-const char* diag_heap_copy(const char* s) {
-#line 56 "src/main.vl"
-    if ((s == NULL)) {
-#line 56 "src/main.vl"
-        return NULL;
+#line 38 "src/main.vl"
+bool diag_paths_equal(const char* a, const char* b) {
+#line 39 "src/main.vl"
+    if (((a == NULL) || (b == NULL))) {
+#line 39 "src/main.vl"
+        return false;
     }
-#line 57 "src/main.vl"
-    size_t n = ((usize)strlen(s));
-#line 58 "src/main.vl"
-    uint8_t* buf = ((uint8_t*)velo_heap_alloc(sizeof(uint8_t), (size_t)((n + 1))));
-#line 59 "src/main.vl"
+#line 40 "src/main.vl"
+    if (((a != NULL && b != NULL) ? (strcmp(a, b) == 0) : (a == b))) {
+#line 40 "src/main.vl"
+        return true;
+    }
+#line 41 "src/main.vl"
+    size_t na = ((usize)strlen(a));
+#line 42 "src/main.vl"
+    size_t nb = ((usize)strlen(b));
+#line 43 "src/main.vl"
+    if ((na != nb)) {
+#line 43 "src/main.vl"
+        return false;
+    }
+#line 44 "src/main.vl"
     size_t i = 0;
-#line 60 "src/main.vl"
-    for (int32_t it = 0; ((i < n)); it++) {
-#line 61 "src/main.vl"
-        buf[i] = s[i];
-#line 62 "src/main.vl"
+#line 45 "src/main.vl"
+    for (int32_t it = 0; ((i < na)); it++) {
+#line 46 "src/main.vl"
+        uint8_t ca = a[i];
+#line 47 "src/main.vl"
+        uint8_t cb = b[i];
+#line 48 "src/main.vl"
+        if (velo_cmp_eq_u_s(ca, '\\')) {
+#line 48 "src/main.vl"
+            ca = '/';
+        }
+#line 49 "src/main.vl"
+        if (velo_cmp_eq_u_s(cb, '\\')) {
+#line 49 "src/main.vl"
+            cb = '/';
+        }
+#line 50 "src/main.vl"
+        if ((ca != cb)) {
+#line 50 "src/main.vl"
+            return false;
+        }
+#line 51 "src/main.vl"
         i += 1;
         __loop_cont_99: __attribute__((unused));
     }
     __loop_break_99: __attribute__((unused));
-#line 64 "src/main.vl"
-    buf[n] = ((uint8_t)(0));
+#line 53 "src/main.vl"
+    return true;
+}
+
+#line 56 "src/main.vl"
+void diag_ctx_reset(void) {
+#line 57 "src/main.vl"
+    DiagSourceEntry* cur = g_diag_sources;
+#line 58 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 59 "src/main.vl"
+        DiagSourceEntry* nxt = cur->next;
+#line 60 "src/main.vl"
+        if ((cur->file_path != NULL)) {
+#line 60 "src/main.vl"
+            velo_heap_free((void*)(((uint8_t*)(cur->file_path))));
+        }
+#line 61 "src/main.vl"
+        if ((cur->source != NULL)) {
+#line 61 "src/main.vl"
+            velo_heap_free((void*)(((uint8_t*)(cur->source))));
+        }
+#line 62 "src/main.vl"
+        velo_heap_free((void*)(((uint8_t*)(cur))));
+#line 63 "src/main.vl"
+        cur = nxt;
+        __loop_cont_100: __attribute__((unused));
+    }
+    __loop_break_100: __attribute__((unused));
 #line 65 "src/main.vl"
-    return ((const char*)(buf));
-}
-
+    g_diag_sources = NULL;
+#line 66 "src/main.vl"
+    g_diag_current_file = "";
+#line 68 "src/main.vl"
+    DiagRowFileEntry* rcur = g_diag_emitted_head;
 #line 69 "src/main.vl"
-void diag_collector_add(const char* filename, int32_t line, int32_t col, int32_t severity, const char* message) {
+    for (int32_t it = 0; ((rcur != NULL)); it++) {
 #line 70 "src/main.vl"
-    InMemDiag* node = ((InMemDiag*)velo_heap_alloc(sizeof(InMemDiag), (size_t)(1)));
+        DiagRowFileEntry* rnxt = rcur->next;
 #line 71 "src/main.vl"
-    node->filename = diag_heap_copy(filename);
+        if ((rcur->file_path != NULL)) {
+#line 71 "src/main.vl"
+            velo_heap_free((void*)(((uint8_t*)(rcur->file_path))));
+        }
 #line 72 "src/main.vl"
-    node->line = line;
+        velo_heap_free((void*)(((uint8_t*)(rcur))));
 #line 73 "src/main.vl"
-    node->col = col;
-#line 74 "src/main.vl"
-    node->severity = severity;
-#line 75 "src/main.vl"
-    node->message = diag_heap_copy(message);
-#line 76 "src/main.vl"
-    node->next = NULL;
-#line 78 "src/main.vl"
-    if ((g_diag_head == NULL)) {
-#line 79 "src/main.vl"
-        g_diag_head = node;
-#line 80 "src/main.vl"
-        g_diag_tail = node;
-    } else {
-#line 82 "src/main.vl"
-        g_diag_tail->next = node;
-#line 83 "src/main.vl"
-        g_diag_tail = node;
-    }
-#line 85 "src/main.vl"
-    g_diag_count += 1;
-}
-
-#line 95 "src/main.vl"
-void report_error(const char* filename, int32_t line, int32_t col, const char* message) {
-#line 96 "src/main.vl"
-    if ((g_total_error_count >= g_max_errors)) {
-#line 97 "src/main.vl"
-        if ((g_total_error_count == g_max_errors)) {
-#line 98 "src/main.vl"
-            g_total_error_count += 1;
-#line 99 "src/main.vl"
-            if (g_diag_collector_active) {
-#line 100 "src/main.vl"
-                diag_collector_add(filename, line, col, 1, "too many errors emitted; stopping now");
-            } else {
-#line 102 "src/main.vl"
-                println_str("[Velo Error] too many errors emitted; stopping now");
-            }
-        }
-#line 105 "src/main.vl"
-        return;
-    }
-#line 107 "src/main.vl"
-    g_total_error_count += 1;
-#line 108 "src/main.vl"
-    if (g_diag_collector_active) {
-#line 109 "src/main.vl"
-        diag_collector_add(filename, line, col, 1, message);
-#line 110 "src/main.vl"
-        return;
-    }
-#line 112 "src/main.vl"
-    println_str(velo_str_format("[Velo Error] %s:%lld:%lld - %s", (const char*)(filename), (long long)(line), (long long)(col), (const char*)(message)));
-}
-
-#line 116 "src/main.vl"
-void report_warning(const char* filename, int32_t line, int32_t col, const char* message) {
-#line 117 "src/main.vl"
-    if (g_diag_collector_active) {
-#line 118 "src/main.vl"
-        diag_collector_add(filename, line, col, 2, message);
-#line 119 "src/main.vl"
-        return;
-    }
-#line 121 "src/main.vl"
-    println_str(velo_str_format("[Velo Warning] %s:%lld:%lld - %s", (const char*)(filename), (long long)(line), (long long)(col), (const char*)(message)));
-}
-
-#line 125 "src/main.vl"
-void report_simple_error(const char* message) {
-#line 126 "src/main.vl"
-    if ((g_total_error_count >= g_max_errors)) {
-#line 127 "src/main.vl"
-        if ((g_total_error_count == g_max_errors)) {
-#line 128 "src/main.vl"
-            g_total_error_count += 1;
-#line 129 "src/main.vl"
-            if (g_diag_collector_active) {
-#line 130 "src/main.vl"
-                diag_collector_add("", 0, 0, 1, "too many errors emitted; stopping now");
-            } else {
-#line 132 "src/main.vl"
-                println_str("[Velo Error] too many errors emitted; stopping now");
-            }
-        }
-#line 135 "src/main.vl"
-        return;
-    }
-#line 137 "src/main.vl"
-    g_total_error_count += 1;
-#line 138 "src/main.vl"
-    if (g_diag_collector_active) {
-#line 139 "src/main.vl"
-        diag_collector_add("", 0, 0, 1, message);
-#line 140 "src/main.vl"
-        return;
-    }
-#line 142 "src/main.vl"
-    println_str(velo_str_format("[Velo Error] %s", (const char*)(message)));
-}
-
-#line 150 "src/main.vl"
-const char* error_code_message(const char* code) {
-#line 151 "src/main.vl"
-    if (((code != NULL && "VELO-E0001" != NULL) ? (strcmp(code, "VELO-E0001") == 0) : (code == "VELO-E0001"))) {
-#line 151 "src/main.vl"
-        return "Undeclared identifier";
-    }
-#line 152 "src/main.vl"
-    if (((code != NULL && "VELO-E0002" != NULL) ? (strcmp(code, "VELO-E0002") == 0) : (code == "VELO-E0002"))) {
-#line 152 "src/main.vl"
-        return "Mismatched argument count in function call";
-    }
-#line 153 "src/main.vl"
-    if (((code != NULL && "VELO-E0003" != NULL) ? (strcmp(code, "VELO-E0003") == 0) : (code == "VELO-E0003"))) {
-#line 153 "src/main.vl"
-        return "Array index out of bounds";
-    }
-#line 154 "src/main.vl"
-    if (((code != NULL && "VELO-E0004" != NULL) ? (strcmp(code, "VELO-E0004") == 0) : (code == "VELO-E0004"))) {
-#line 154 "src/main.vl"
-        return "Array index must be an integer";
-    }
-#line 155 "src/main.vl"
-    if (((code != NULL && "VELO-E0005" != NULL) ? (strcmp(code, "VELO-E0005") == 0) : (code == "VELO-E0005"))) {
-#line 155 "src/main.vl"
-        return "Division by zero";
-    }
-#line 156 "src/main.vl"
-    if (((code != NULL && "VELO-E0006" != NULL) ? (strcmp(code, "VELO-E0006") == 0) : (code == "VELO-E0006"))) {
-#line 156 "src/main.vl"
-        return "Modulo by zero";
-    }
-#line 157 "src/main.vl"
-    if (((code != NULL && "VELO-E0007" != NULL) ? (strcmp(code, "VELO-E0007") == 0) : (code == "VELO-E0007"))) {
-#line 157 "src/main.vl"
-        return "Instantiating unknown struct type";
-    }
-#line 158 "src/main.vl"
-    if (((code != NULL && "VELO-E0008" != NULL) ? (strcmp(code, "VELO-E0008") == 0) : (code == "VELO-E0008"))) {
-#line 158 "src/main.vl"
-        return "Unknown field in struct literal";
-    }
-#line 159 "src/main.vl"
-    if (((code != NULL && "VELO-E0009" != NULL) ? (strcmp(code, "VELO-E0009") == 0) : (code == "VELO-E0009"))) {
-#line 159 "src/main.vl"
-        return "Struct literal is missing field with no default";
-    }
-#line 160 "src/main.vl"
-    if (((code != NULL && "VELO-E0010" != NULL) ? (strcmp(code, "VELO-E0010") == 0) : (code == "VELO-E0010"))) {
-#line 160 "src/main.vl"
-        return "Mismatched element type in array literal";
-    }
-#line 161 "src/main.vl"
-    if (((code != NULL && "VELO-E0011" != NULL) ? (strcmp(code, "VELO-E0011") == 0) : (code == "VELO-E0011"))) {
-#line 161 "src/main.vl"
-        return "Cannot infer kind type for variant";
-    }
-#line 162 "src/main.vl"
-    if (((code != NULL && "VELO-E0012" != NULL) ? (strcmp(code, "VELO-E0012") == 0) : (code == "VELO-E0012"))) {
-#line 162 "src/main.vl"
-        return "Mismatched argument count in variant constructor";
-    }
-#line 163 "src/main.vl"
-    if (((code != NULL && "VELO-E0013" != NULL) ? (strcmp(code, "VELO-E0013") == 0) : (code == "VELO-E0013"))) {
-#line 163 "src/main.vl"
-        return "Tuple index out of bounds";
-    }
-#line 164 "src/main.vl"
-    if (((code != NULL && "VELO-E0014" != NULL) ? (strcmp(code, "VELO-E0014") == 0) : (code == "VELO-E0014"))) {
-#line 164 "src/main.vl"
-        return "Range loop step must be greater than zero";
-    }
-#line 165 "src/main.vl"
-    if (((code != NULL && "VELO-E0015" != NULL) ? (strcmp(code, "VELO-E0015") == 0) : (code == "VELO-E0015"))) {
-#line 165 "src/main.vl"
-        return "shelf elements cannot be null (use a @T pointer element)";
-    }
-#line 166 "src/main.vl"
-    if (((code != NULL && "VELO-E0016" != NULL) ? (strcmp(code, "VELO-E0016") == 0) : (code == "VELO-E0016"))) {
-#line 166 "src/main.vl"
-        return "shelf[dyn] put: cannot box a void value";
-    }
-#line 167 "src/main.vl"
-    if (((code != NULL && "VELO-E0017" != NULL) ? (strcmp(code, "VELO-E0017") == 0) : (code == "VELO-E0017"))) {
-#line 167 "src/main.vl"
-        return "map values cannot be null (use a @T pointer value)";
-    }
-#line 168 "src/main.vl"
-    if (((code != NULL && "VELO-E0018" != NULL) ? (strcmp(code, "VELO-E0018") == 0) : (code == "VELO-E0018"))) {
-#line 168 "src/main.vl"
-        return "cannot infer element type of empty shelf literal — annotate it (e.g. let e: shelf[i32] = shelf[])";
-    }
-#line 169 "src/main.vl"
-    if (((code != NULL && "VELO-E0019" != NULL) ? (strcmp(code, "VELO-E0019") == 0) : (code == "VELO-E0019"))) {
-#line 169 "src/main.vl"
-        return "cannot infer element type of empty ring literal — annotate it (e.g. let r: ring[i32] = ring[])";
-    }
-#line 170 "src/main.vl"
-    if (((code != NULL && "VELO-E0020" != NULL) ? (strcmp(code, "VELO-E0020") == 0) : (code == "VELO-E0020"))) {
-#line 170 "src/main.vl"
-        return "Raw pointer dereference requires an 'unsafe { ... }' block when compiling with --strict-safety.";
-    }
-#line 171 "src/main.vl"
-    if (((code != NULL && "VELO-E0021" != NULL) ? (strcmp(code, "VELO-E0021") == 0) : (code == "VELO-E0021"))) {
-#line 171 "src/main.vl"
-        return "Recursion depth limit exceeded";
-    }
-#line 172 "src/main.vl"
-    if (((code != NULL && "VELO-E0022" != NULL) ? (strcmp(code, "VELO-E0022") == 0) : (code == "VELO-E0022"))) {
-#line 172 "src/main.vl"
-        return "Resource limit exceeded";
-    }
-#line 173 "src/main.vl"
-    if (((code != NULL && "VELO-E0023" != NULL) ? (strcmp(code, "VELO-E0023") == 0) : (code == "VELO-E0023"))) {
-#line 173 "src/main.vl"
-        return "Unused outcome value of type 'T or E'";
-    }
-#line 174 "src/main.vl"
-    return "Unknown compiler diagnostic";
-}
-
-#line 178 "src/main.vl"
-const char* normalize_error_code(const char* raw) {
-#line 179 "src/main.vl"
-    if ((raw == NULL)) {
-#line 179 "src/main.vl"
-        return "";
-    }
-#line 180 "src/main.vl"
-    size_t n = ((usize)strlen(raw));
-#line 181 "src/main.vl"
-    if (((((velo_cmp_eq_u_s(n, 10) && velo_cmp_eq_u_s(raw[0], 'V')) && velo_cmp_eq_u_s(raw[1], 'E')) && velo_cmp_eq_u_s(raw[2], 'L')) && velo_cmp_eq_u_s(raw[3], 'O'))) {
-#line 182 "src/main.vl"
-        return raw;
-    }
-#line 184 "src/main.vl"
-    if ((velo_cmp_eq_u_s(n, 5) && (velo_cmp_eq_u_s(raw[0], 'E') || velo_cmp_eq_u_s(raw[0], 'e')))) {
-#line 185 "src/main.vl"
-        StringBuilder sb = create_sb(16);
-#line 186 "src/main.vl"
-        sb_append_str((&(sb)), "VELO-");
-#line 187 "src/main.vl"
-        sb_append_char((&(sb)), 'E');
-#line 188 "src/main.vl"
-        size_t i = 1;
-#line 189 "src/main.vl"
-        for (int32_t it = 0; ((i < n)); it++) {
-#line 190 "src/main.vl"
-            sb_append_char((&(sb)), raw[i]);
-#line 191 "src/main.vl"
-            i += 1;
-            __loop_cont_100: __attribute__((unused));
-        }
-        __loop_break_100: __attribute__((unused));
-#line 193 "src/main.vl"
-        return sb_to_string((&(sb)));
-    }
-#line 195 "src/main.vl"
-    if (velo_cmp_eq_u_s(n, 4)) {
-#line 196 "src/main.vl"
-        StringBuilder sb = create_sb(16);
-#line 197 "src/main.vl"
-        sb_append_str((&(sb)), "VELO-E");
-#line 198 "src/main.vl"
-        sb_append_str((&(sb)), raw);
-#line 199 "src/main.vl"
-        return sb_to_string((&(sb)));
-    }
-#line 201 "src/main.vl"
-    return raw;
-}
-
-#line 205 "src/main.vl"
-const char* error_code_explain(const char* code) {
-#line 206 "src/main.vl"
-    const char* norm = normalize_error_code(code);
-#line 207 "src/main.vl"
-    if (((norm != NULL && "VELO-E0001" != NULL) ? (strcmp(norm, "VELO-E0001") == 0) : (norm == "VELO-E0001"))) {
-#line 207 "src/main.vl"
-        return "VELO-E0001: Undeclared identifier\nAn identifier was referenced in an expression, but no symbol with that name exists in the current scope.";
-    }
-#line 208 "src/main.vl"
-    if (((norm != NULL && "VELO-E0002" != NULL) ? (strcmp(norm, "VELO-E0002") == 0) : (norm == "VELO-E0002"))) {
-#line 208 "src/main.vl"
-        return "VELO-E0002: Mismatched argument count in function call\nA function or method call passed a different number of arguments than expected by its signature.";
-    }
-#line 209 "src/main.vl"
-    if (((norm != NULL && "VELO-E0003" != NULL) ? (strcmp(norm, "VELO-E0003") == 0) : (norm == "VELO-E0003"))) {
-#line 209 "src/main.vl"
-        return "VELO-E0003: Array index out of bounds\nA fixed-size array was accessed with a constant index >= array length, or negative.";
-    }
-#line 210 "src/main.vl"
-    if (((norm != NULL && "VELO-E0004" != NULL) ? (strcmp(norm, "VELO-E0004") == 0) : (norm == "VELO-E0004"))) {
-#line 210 "src/main.vl"
-        return "VELO-E0004: Array index must be an integer\nAn array subscript expression was provided with a non-integer index type.";
-    }
-#line 211 "src/main.vl"
-    if (((norm != NULL && "VELO-E0005" != NULL) ? (strcmp(norm, "VELO-E0005") == 0) : (norm == "VELO-E0005"))) {
-#line 211 "src/main.vl"
-        return "VELO-E0005: Division by zero\nA division expression has a constant zero divisor.";
-    }
-#line 212 "src/main.vl"
-    if (((norm != NULL && "VELO-E0006" != NULL) ? (strcmp(norm, "VELO-E0006") == 0) : (norm == "VELO-E0006"))) {
-#line 212 "src/main.vl"
-        return "VELO-E0006: Modulo by zero\nA modulo expression has a constant zero divisor.";
-    }
-#line 213 "src/main.vl"
-    if (((norm != NULL && "VELO-E0007" != NULL) ? (strcmp(norm, "VELO-E0007") == 0) : (norm == "VELO-E0007"))) {
-#line 213 "src/main.vl"
-        return "VELO-E0007: Instantiating unknown struct type\nA struct literal refers to a struct type that has not been defined.";
-    }
-#line 214 "src/main.vl"
-    if (((norm != NULL && "VELO-E0008" != NULL) ? (strcmp(norm, "VELO-E0008") == 0) : (norm == "VELO-E0008"))) {
-#line 214 "src/main.vl"
-        return "VELO-E0008: Unknown field in struct literal\nA struct literal specifies a field name not present in the struct definition.";
-    }
-#line 215 "src/main.vl"
-    if (((norm != NULL && "VELO-E0009" != NULL) ? (strcmp(norm, "VELO-E0009") == 0) : (norm == "VELO-E0009"))) {
-#line 215 "src/main.vl"
-        return "VELO-E0009: Struct literal is missing field with no default\nA struct literal omitted a required field without a default value.";
-    }
-#line 216 "src/main.vl"
-    if (((norm != NULL && "VELO-E0010" != NULL) ? (strcmp(norm, "VELO-E0010") == 0) : (norm == "VELO-E0010"))) {
-#line 216 "src/main.vl"
-        return "VELO-E0010: Mismatched element type in array literal\nElements of an array literal evaluate to incompatible types without an explicit annotation.";
-    }
-#line 217 "src/main.vl"
-    if (((norm != NULL && "VELO-E0011" != NULL) ? (strcmp(norm, "VELO-E0011") == 0) : (norm == "VELO-E0011"))) {
-#line 217 "src/main.vl"
-        return "VELO-E0011: Cannot infer kind type for variant\nA bare variant literal cannot be resolved to an unambiguous kind type.";
-    }
-#line 218 "src/main.vl"
-    if (((norm != NULL && "VELO-E0012" != NULL) ? (strcmp(norm, "VELO-E0012") == 0) : (norm == "VELO-E0012"))) {
-#line 218 "src/main.vl"
-        return "VELO-E0012: Mismatched argument count in variant constructor\nA variant constructor was called with an incorrect number of arguments.";
-    }
-#line 219 "src/main.vl"
-    if (((norm != NULL && "VELO-E0013" != NULL) ? (strcmp(norm, "VELO-E0013") == 0) : (norm == "VELO-E0013"))) {
-#line 219 "src/main.vl"
-        return "VELO-E0013: Tuple index out of bounds\nA tuple index exceeds the number of elements in the tuple.";
-    }
-#line 220 "src/main.vl"
-    if (((norm != NULL && "VELO-E0014" != NULL) ? (strcmp(norm, "VELO-E0014") == 0) : (norm == "VELO-E0014"))) {
-#line 220 "src/main.vl"
-        return "VELO-E0014: Range loop step must be greater than zero\nA range loop step was zero or negative.";
-    }
-#line 221 "src/main.vl"
-    if (((norm != NULL && "VELO-E0015" != NULL) ? (strcmp(norm, "VELO-E0015") == 0) : (norm == "VELO-E0015"))) {
-#line 221 "src/main.vl"
-        return "VELO-E0015: shelf elements cannot be null (use a @T pointer element)\nA shelf literal cannot store bare untyped null.";
-    }
-#line 222 "src/main.vl"
-    if (((norm != NULL && "VELO-E0016" != NULL) ? (strcmp(norm, "VELO-E0016") == 0) : (norm == "VELO-E0016"))) {
-#line 222 "src/main.vl"
-        return "VELO-E0016: shelf[dyn] put: cannot box a void value\nCannot box an expression that evaluates to void.";
-    }
-#line 223 "src/main.vl"
-    if (((norm != NULL && "VELO-E0017" != NULL) ? (strcmp(norm, "VELO-E0017") == 0) : (norm == "VELO-E0017"))) {
-#line 223 "src/main.vl"
-        return "VELO-E0017: map values cannot be null (use a @T pointer value)\nA map literal cannot store bare untyped null values.";
-    }
-#line 224 "src/main.vl"
-    if (((norm != NULL && "VELO-E0018" != NULL) ? (strcmp(norm, "VELO-E0018") == 0) : (norm == "VELO-E0018"))) {
-#line 224 "src/main.vl"
-        return "VELO-E0018: cannot infer element type of empty shelf literal — annotate it\nAn empty shelf literal requires a type annotation.";
-    }
-#line 225 "src/main.vl"
-    if (((norm != NULL && "VELO-E0019" != NULL) ? (strcmp(norm, "VELO-E0019") == 0) : (norm == "VELO-E0019"))) {
-#line 225 "src/main.vl"
-        return "VELO-E0019: cannot infer element type of empty ring literal — annotate it\nAn empty ring literal requires a type annotation.";
-    }
-#line 226 "src/main.vl"
-    if (((norm != NULL && "VELO-E0020" != NULL) ? (strcmp(norm, "VELO-E0020") == 0) : (norm == "VELO-E0020"))) {
-#line 226 "src/main.vl"
-        return "VELO-E0020: Raw pointer dereference requires an 'unsafe { ... }' block\nWith --strict-safety, raw pointer dereferences must be enclosed in unsafe blocks.";
-    }
-#line 227 "src/main.vl"
-    if (((norm != NULL && "VELO-E0021" != NULL) ? (strcmp(norm, "VELO-E0021") == 0) : (norm == "VELO-E0021"))) {
-#line 227 "src/main.vl"
-        return "VELO-E0021: Recursion depth limit exceeded\nThe compiler encountered nesting (in lexer tokens, parser AST, or type checker analysis) that exceeded the maximum recursion depth limit.";
-    }
-#line 228 "src/main.vl"
-    if (((norm != NULL && "VELO-E0022" != NULL) ? (strcmp(norm, "VELO-E0022") == 0) : (norm == "VELO-E0022"))) {
-#line 228 "src/main.vl"
-        return "VELO-E0022: Resource limit exceeded\nThe input exceeded resource ceilings (source file size > 16 MB, token count > 500,000, AST depth > 256, or error count > 50).";
-    }
-#line 229 "src/main.vl"
-    if (((norm != NULL && "VELO-E0023" != NULL) ? (strcmp(norm, "VELO-E0023") == 0) : (norm == "VELO-E0023"))) {
-#line 229 "src/main.vl"
-        return "VELO-E0023: Unused outcome value\nAn expression returning 'T or E' was evaluated as a statement without handling or propagating the error (handle with 'or return', 'or <fallback>', 'or |err| { ... }', or 'let _ = ...').";
-    }
-#line 230 "src/main.vl"
-    return "Unknown error code. See docs/ERRORS.md for the full error registry.";
-}
-
-#line 234 "src/main.vl"
-void diag(const char* code, int32_t line, int32_t col) {
-#line 235 "src/main.vl"
-    diag_stage("semantic", code, line, col);
-}
-
-#line 239 "src/main.vl"
-void diag_stage(const char* stage, const char* code, int32_t line, int32_t col) {
-#line 240 "src/main.vl"
-    const char* msg = error_code_message(code);
-#line 241 "src/main.vl"
-    report_error(stage, line, col, velo_str_format("[%s] %s", (const char*)(code), (const char*)(msg)));
-}
-
-#line 245 "src/main.vl"
-void diag_arg(const char* code, int32_t line, int32_t col, const char* arg) {
-#line 246 "src/main.vl"
-    diag_stage_arg("semantic", code, line, col, arg);
-}
-
-#line 249 "src/main.vl"
-void diag_stage_arg(const char* stage, const char* code, int32_t line, int32_t col, const char* arg) {
-#line 250 "src/main.vl"
-    const char* msg = error_code_message(code);
-#line 251 "src/main.vl"
-    report_error(stage, line, col, velo_str_format("[%s] %s: %s", (const char*)(code), (const char*)(msg), (const char*)(arg)));
-}
-
-#line 269 "src/main.vl"
-const char* pretty_line_text(const char* source, int32_t want_line) {
-#line 270 "src/main.vl"
-    size_t n = ((usize)strlen(source));
-#line 272 "src/main.vl"
-    size_t start = 0;
-#line 273 "src/main.vl"
-    int32_t line_no = 1;
-#line 274 "src/main.vl"
-    for (int32_t it = 0; (((line_no < want_line) && (start < n))); it++) {
-#line 275 "src/main.vl"
-        if (velo_cmp_eq_u_s(source[start], '\n')) {
-#line 276 "src/main.vl"
-            line_no += 1;
-        }
-#line 278 "src/main.vl"
-        start += 1;
+        rcur = rnxt;
         __loop_cont_101: __attribute__((unused));
     }
     __loop_break_101: __attribute__((unused));
-#line 281 "src/main.vl"
-    size_t end = start;
-#line 282 "src/main.vl"
-    for (int32_t it = 0; ((end < n)); it++) {
-#line 283 "src/main.vl"
-        if (velo_cmp_eq_u_s(source[end], '\n')) {
-#line 284 "src/main.vl"
-            goto __loop_break_102;
+#line 75 "src/main.vl"
+    g_diag_emitted_head = NULL;
+#line 76 "src/main.vl"
+    g_diag_emitted_tail = NULL;
+#line 77 "src/main.vl"
+    g_diag_emitted_count = 0;
+}
+
+#line 80 "src/main.vl"
+DiagSourceEntry* diag_find_source_entry(const char* file_path) {
+#line 81 "src/main.vl"
+    if (((file_path == NULL) || velo_cmp_eq_u_s(((usize)strlen(file_path)), 0))) {
+#line 81 "src/main.vl"
+        return NULL;
+    }
+#line 82 "src/main.vl"
+    DiagSourceEntry* cur = g_diag_sources;
+#line 83 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 84 "src/main.vl"
+        if (diag_paths_equal(cur->file_path, file_path)) {
+#line 85 "src/main.vl"
+            return cur;
         }
-#line 286 "src/main.vl"
-        end += 1;
+#line 87 "src/main.vl"
+        cur = cur->next;
         __loop_cont_102: __attribute__((unused));
     }
     __loop_break_102: __attribute__((unused));
-#line 288 "src/main.vl"
-    if (((end > start) && velo_cmp_eq_u_s(source[(end - 1)], '\r'))) {
-#line 289 "src/main.vl"
-        end -= 1;
+#line 89 "src/main.vl"
+    return NULL;
+}
+
+#line 92 "src/main.vl"
+void diag_register_source(const char* file_path, const char* source) {
+#line 93 "src/main.vl"
+    if (((file_path == NULL) || velo_cmp_eq_u_s(((usize)strlen(file_path)), 0))) {
+#line 93 "src/main.vl"
+        return;
     }
-#line 292 "src/main.vl"
-    size_t raw_len = (end - start);
-#line 293 "src/main.vl"
-    uint8_t* buf = ((uint8_t*)velo_mem_alloc(sizeof(uint8_t), (size_t)((raw_len + 1))));
-#line 294 "src/main.vl"
-    size_t w = 0;
-#line 295 "src/main.vl"
-    size_t k = start;
-#line 296 "src/main.vl"
-    for (int32_t it = 0; ((k < end)); it++) {
-#line 297 "src/main.vl"
-        if (velo_cmp_eq_u_s(source[k], '\t')) {
-#line 298 "src/main.vl"
-            buf[w] = ' ';
-        } else {
-#line 300 "src/main.vl"
-            buf[w] = source[k];
+#line 94 "src/main.vl"
+    if (((file_path != NULL && "<interpolated>" != NULL) ? (strcmp(file_path, "<interpolated>") == 0) : (file_path == "<interpolated>"))) {
+#line 94 "src/main.vl"
+        return;
+    }
+#line 95 "src/main.vl"
+    DiagSourceEntry* existing = diag_find_source_entry(file_path);
+#line 96 "src/main.vl"
+    if ((existing != NULL)) {
+#line 97 "src/main.vl"
+        if (((existing->source == NULL) && (source != NULL))) {
+#line 98 "src/main.vl"
+            existing->source = diag_ctx_heap_copy(source);
         }
-#line 302 "src/main.vl"
-        w += 1;
-#line 303 "src/main.vl"
-        k += 1;
+#line 100 "src/main.vl"
+        g_diag_current_file = existing->file_path;
+#line 101 "src/main.vl"
+        return;
+    }
+#line 103 "src/main.vl"
+    DiagSourceEntry* node = ((DiagSourceEntry*)velo_heap_alloc(sizeof(DiagSourceEntry), (size_t)(1)));
+#line 104 "src/main.vl"
+    node->file_path = diag_ctx_heap_copy(file_path);
+#line 105 "src/main.vl"
+    if ((source != NULL)) {
+#line 106 "src/main.vl"
+        node->source = diag_ctx_heap_copy(source);
+    } else {
+#line 108 "src/main.vl"
+        node->source = NULL;
+    }
+#line 110 "src/main.vl"
+    node->next = g_diag_sources;
+#line 111 "src/main.vl"
+    g_diag_sources = node;
+#line 112 "src/main.vl"
+    g_diag_current_file = node->file_path;
+}
+
+#line 115 "src/main.vl"
+void diag_set_current_file(const char* file_path) {
+#line 116 "src/main.vl"
+    if (((file_path == NULL) || velo_cmp_eq_u_s(((usize)strlen(file_path)), 0))) {
+#line 116 "src/main.vl"
+        return;
+    }
+#line 117 "src/main.vl"
+    DiagSourceEntry* existing = diag_find_source_entry(file_path);
+#line 118 "src/main.vl"
+    if ((existing != NULL)) {
+#line 119 "src/main.vl"
+        g_diag_current_file = existing->file_path;
+#line 120 "src/main.vl"
+        return;
+    }
+#line 122 "src/main.vl"
+    diag_register_source(file_path, NULL);
+}
+
+#line 125 "src/main.vl"
+const char* diag_get_current_file(void) {
+#line 126 "src/main.vl"
+    return g_diag_current_file;
+}
+
+#line 129 "src/main.vl"
+const char* diag_lookup_source(const char* file_path) {
+#line 130 "src/main.vl"
+    DiagSourceEntry* entry = diag_find_source_entry(file_path);
+#line 131 "src/main.vl"
+    if ((entry != NULL)) {
+#line 132 "src/main.vl"
+        return entry->source;
+    }
+#line 134 "src/main.vl"
+    return NULL;
+}
+
+#line 137 "src/main.vl"
+void diag_set_suppress_snippets(bool suppress) {
+#line 138 "src/main.vl"
+    g_diag_suppress_snippets = suppress;
+}
+
+#line 141 "src/main.vl"
+bool diag_is_suppress_snippets(void) {
+#line 142 "src/main.vl"
+    return g_diag_suppress_snippets;
+}
+
+#line 145 "src/main.vl"
+bool diag_is_stage_label(const char* name) {
+#line 146 "src/main.vl"
+    if ((name == NULL)) {
+#line 146 "src/main.vl"
+        return false;
+    }
+#line 147 "src/main.vl"
+    return (((((name != NULL && "semantic" != NULL) ? (strcmp(name, "semantic") == 0) : (name == "semantic")) || ((name != NULL && "parser" != NULL) ? (strcmp(name, "parser") == 0) : (name == "parser"))) || ((name != NULL && "parse" != NULL) ? (strcmp(name, "parse") == 0) : (name == "parse"))) || ((name != NULL && "lexer" != NULL) ? (strcmp(name, "lexer") == 0) : (name == "lexer")));
+}
+
+#line 150 "src/main.vl"
+const char* diag_resolve_file(const char* filename) {
+#line 151 "src/main.vl"
+    if (diag_is_stage_label(filename)) {
+#line 152 "src/main.vl"
+        if (((g_diag_current_file != NULL) && velo_cmp_gt_u_s(((usize)strlen(g_diag_current_file)), 0))) {
+#line 153 "src/main.vl"
+            return g_diag_current_file;
+        }
+    }
+#line 156 "src/main.vl"
+    return filename;
+}
+
+#line 159 "src/main.vl"
+void diag_record_emitted_file(const char* file_path) {
+#line 160 "src/main.vl"
+    DiagRowFileEntry* node = ((DiagRowFileEntry*)velo_heap_alloc(sizeof(DiagRowFileEntry), (size_t)(1)));
+#line 161 "src/main.vl"
+    if ((file_path != NULL)) {
+#line 162 "src/main.vl"
+        node->file_path = diag_ctx_heap_copy(file_path);
+    } else {
+#line 164 "src/main.vl"
+        node->file_path = diag_ctx_heap_copy("");
+    }
+#line 166 "src/main.vl"
+    node->next = NULL;
+#line 167 "src/main.vl"
+    if ((g_diag_emitted_head == NULL)) {
+#line 168 "src/main.vl"
+        g_diag_emitted_head = node;
+#line 169 "src/main.vl"
+        g_diag_emitted_tail = node;
+    } else {
+#line 171 "src/main.vl"
+        g_diag_emitted_tail->next = node;
+#line 172 "src/main.vl"
+        g_diag_emitted_tail = node;
+    }
+#line 174 "src/main.vl"
+    g_diag_emitted_count += 1;
+}
+
+#line 177 "src/main.vl"
+const char* diag_get_emitted_file(int32_t idx) {
+#line 178 "src/main.vl"
+    if (((idx < 0) || (idx >= g_diag_emitted_count))) {
+#line 178 "src/main.vl"
+        return "";
+    }
+#line 179 "src/main.vl"
+    DiagRowFileEntry* cur = g_diag_emitted_head;
+#line 180 "src/main.vl"
+    int32_t i = 0;
+#line 181 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 182 "src/main.vl"
+        if ((i == idx)) {
+#line 183 "src/main.vl"
+            return cur->file_path;
+        }
+#line 185 "src/main.vl"
+        i += 1;
+#line 186 "src/main.vl"
+        cur = cur->next;
         __loop_cont_103: __attribute__((unused));
     }
     __loop_break_103: __attribute__((unused));
-#line 305 "src/main.vl"
-    buf[w] = ((uint8_t)(0));
-#line 306 "src/main.vl"
-    return ((const char*)(buf));
+#line 188 "src/main.vl"
+    return "";
 }
 
-#line 310 "src/main.vl"
-size_t pretty_digit_count(int32_t n) {
-#line 311 "src/main.vl"
-    if ((n <= 0)) {
-#line 312 "src/main.vl"
-        return 1;
-    }
-#line 314 "src/main.vl"
-    int32_t v = n;
-#line 315 "src/main.vl"
-    size_t c = 1;
-#line 316 "src/main.vl"
-    for (int32_t it = 0; ((v > 9)); it++) {
-#line 317 "src/main.vl"
-        v /= 10;
-#line 318 "src/main.vl"
-        c += 1;
+#line 193 "src/main.vl"
+const char* pretty_line_text(const char* source, int32_t want_line) {
+#line 194 "src/main.vl"
+    size_t n = ((usize)strlen(source));
+#line 196 "src/main.vl"
+    size_t start = 0;
+#line 197 "src/main.vl"
+    int32_t line_no = 1;
+#line 198 "src/main.vl"
+    for (int32_t it = 0; (((line_no < want_line) && (start < n))); it++) {
+#line 199 "src/main.vl"
+        if (velo_cmp_eq_u_s(source[start], '\n')) {
+#line 200 "src/main.vl"
+            line_no += 1;
+        }
+#line 202 "src/main.vl"
+        start += 1;
         __loop_cont_104: __attribute__((unused));
     }
     __loop_break_104: __attribute__((unused));
-#line 320 "src/main.vl"
-    return c;
-}
-
-#line 324 "src/main.vl"
-void pretty_pad_spaces(StringBuilder* sb, size_t count) {
-#line 325 "src/main.vl"
-    size_t i = 0;
-#line 326 "src/main.vl"
-    for (int32_t it = 0; ((i < count)); it++) {
-#line 327 "src/main.vl"
-        sb_append_char(sb, ' ');
-#line 328 "src/main.vl"
-        i += 1;
+#line 205 "src/main.vl"
+    size_t end = start;
+#line 206 "src/main.vl"
+    for (int32_t it = 0; ((end < n)); it++) {
+#line 207 "src/main.vl"
+        if (velo_cmp_eq_u_s(source[end], '\n')) {
+#line 208 "src/main.vl"
+            goto __loop_break_105;
+        }
+#line 210 "src/main.vl"
+        end += 1;
         __loop_cont_105: __attribute__((unused));
     }
     __loop_break_105: __attribute__((unused));
-}
-
-#line 335 "src/main.vl"
-void pretty_set_color(bool enabled) {
-#line 336 "src/main.vl"
-    g_pretty_color = enabled;
-}
-
-#line 339 "src/main.vl"
-bool pretty_get_color(void) {
-#line 340 "src/main.vl"
-    return g_pretty_color;
-}
-
-#line 346 "src/main.vl"
-void pretty_render_block(const char* file, int32_t line, int32_t col, size_t length, const char* message, const char* sev, const char* source) {
-#line 347 "src/main.vl"
-    if (g_diag_collector_active) {
-#line 348 "src/main.vl"
-        return;
+#line 212 "src/main.vl"
+    if (((end > start) && velo_cmp_eq_u_s(source[(end - 1)], '\r'))) {
+#line 213 "src/main.vl"
+        end -= 1;
     }
-#line 350 "src/main.vl"
-    if (g_pretty_color) {
-#line 351 "src/main.vl"
-        if (((sev != NULL && "error" != NULL) ? (strcmp(sev, "error") == 0) : (sev == "error"))) {
-#line 352 "src/main.vl"
-            println_str(velo_str_format("%s:%lld:%lld: [31merror[0m: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(message)));
-        } else
-#line 353 "src/main.vl"
-        if (((sev != NULL && "warning" != NULL) ? (strcmp(sev, "warning") == 0) : (sev == "warning"))) {
-#line 354 "src/main.vl"
-            println_str(velo_str_format("%s:%lld:%lld: [33mwarning[0m: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(message)));
+#line 216 "src/main.vl"
+    size_t raw_len = (end - start);
+#line 217 "src/main.vl"
+    uint8_t* buf = ((uint8_t*)velo_mem_alloc(sizeof(uint8_t), (size_t)((raw_len + 1))));
+#line 218 "src/main.vl"
+    size_t w = 0;
+#line 219 "src/main.vl"
+    size_t k = start;
+#line 220 "src/main.vl"
+    for (int32_t it = 0; ((k < end)); it++) {
+#line 221 "src/main.vl"
+        if (velo_cmp_eq_u_s(source[k], '\t')) {
+#line 222 "src/main.vl"
+            buf[w] = ' ';
         } else {
-#line 356 "src/main.vl"
-            println_str(velo_str_format("%s:%lld:%lld: %s: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(sev), (const char*)(message)));
+#line 224 "src/main.vl"
+            buf[w] = source[k];
         }
-    } else {
-#line 359 "src/main.vl"
-        println_str(velo_str_format("%s:%lld:%lld: %s: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(sev), (const char*)(message)));
-    }
-#line 361 "src/main.vl"
-    const char* src_line = pretty_line_text(source, line);
-#line 362 "src/main.vl"
-    println_str(velo_str_format("%lld | %s", (long long)(line), (const char*)(src_line)));
-#line 363 "src/main.vl"
-    size_t w = pretty_digit_count(line);
-#line 364 "src/main.vl"
-    size_t span_len = 1;
-#line 365 "src/main.vl"
-    if (velo_cmp_gt_u_s(length, 1)) {
-#line 366 "src/main.vl"
-        span_len = length;
-    }
-#line 368 "src/main.vl"
-    StringBuilder pad = create_sb((((w + ((size_t)(col))) + span_len) + 16));
-#line 369 "src/main.vl"
-    pretty_pad_spaces((&(pad)), (w + 1));
-#line 370 "src/main.vl"
-    sb_append_str((&(pad)), "| ");
-#line 371 "src/main.vl"
-    size_t caret_pad = 0;
-#line 372 "src/main.vl"
-    if ((col > 1)) {
-#line 373 "src/main.vl"
-        caret_pad = ((size_t)((col - 1)));
-    }
-#line 375 "src/main.vl"
-    pretty_pad_spaces((&(pad)), caret_pad);
-#line 376 "src/main.vl"
-    if (g_pretty_color) {
-#line 377 "src/main.vl"
-        sb_append_str((&(pad)), "[1m");
-    }
-#line 379 "src/main.vl"
-    size_t s = 0;
-#line 380 "src/main.vl"
-    for (int32_t it = 0; ((s < span_len)); it++) {
-#line 381 "src/main.vl"
-        sb_append_char((&(pad)), '^');
-#line 382 "src/main.vl"
-        s += 1;
+#line 226 "src/main.vl"
+        w += 1;
+#line 227 "src/main.vl"
+        k += 1;
         __loop_cont_106: __attribute__((unused));
     }
     __loop_break_106: __attribute__((unused));
-#line 384 "src/main.vl"
+#line 229 "src/main.vl"
+    buf[w] = ((uint8_t)(0));
+#line 230 "src/main.vl"
+    return ((const char*)(buf));
+}
+
+#line 234 "src/main.vl"
+size_t pretty_digit_count(int32_t n) {
+#line 235 "src/main.vl"
+    if ((n <= 0)) {
+#line 236 "src/main.vl"
+        return 1;
+    }
+#line 238 "src/main.vl"
+    int32_t v = n;
+#line 239 "src/main.vl"
+    size_t c = 1;
+#line 240 "src/main.vl"
+    for (int32_t it = 0; ((v > 9)); it++) {
+#line 241 "src/main.vl"
+        v /= 10;
+#line 242 "src/main.vl"
+        c += 1;
+        __loop_cont_107: __attribute__((unused));
+    }
+    __loop_break_107: __attribute__((unused));
+#line 244 "src/main.vl"
+    return c;
+}
+
+#line 248 "src/main.vl"
+void pretty_pad_spaces(StringBuilder* sb, size_t count) {
+#line 249 "src/main.vl"
+    size_t i = 0;
+#line 250 "src/main.vl"
+    for (int32_t it = 0; ((i < count)); it++) {
+#line 251 "src/main.vl"
+        sb_append_char(sb, ' ');
+#line 252 "src/main.vl"
+        i += 1;
+        __loop_cont_108: __attribute__((unused));
+    }
+    __loop_break_108: __attribute__((unused));
+}
+
+#line 3 "src/main.vl"
+const char* error_code_message_ext(const char* code) {
+#line 4 "src/main.vl"
+    if (((code != NULL && "VELO-E0024" != NULL) ? (strcmp(code, "VELO-E0024") == 0) : (code == "VELO-E0024"))) {
+#line 4 "src/main.vl"
+        return "Type mismatch in variable declaration";
+    }
+#line 5 "src/main.vl"
+    if (((code != NULL && "VELO-E0025" != NULL) ? (strcmp(code, "VELO-E0025") == 0) : (code == "VELO-E0025"))) {
+#line 5 "src/main.vl"
+        return "Type mismatch in assignment";
+    }
+#line 6 "src/main.vl"
+    if (((code != NULL && "VELO-E0026" != NULL) ? (strcmp(code, "VELO-E0026") == 0) : (code == "VELO-E0026"))) {
+#line 6 "src/main.vl"
+        return "Cannot assign to immutable binding";
+    }
+#line 7 "src/main.vl"
+    if (((code != NULL && "VELO-E0027" != NULL) ? (strcmp(code, "VELO-E0027") == 0) : (code == "VELO-E0027"))) {
+#line 7 "src/main.vl"
+        return "Missing return statement on control path";
+    }
+#line 8 "src/main.vl"
+    if (((code != NULL && "VELO-E0028" != NULL) ? (strcmp(code, "VELO-E0028") == 0) : (code == "VELO-E0028"))) {
+#line 8 "src/main.vl"
+        return "Type mismatch in call argument";
+    }
+#line 9 "src/main.vl"
+    if (((code != NULL && "VELO-E0029" != NULL) ? (strcmp(code, "VELO-E0029") == 0) : (code == "VELO-E0029"))) {
+#line 9 "src/main.vl"
+        return "Type mismatch in field initializer";
+    }
+#line 10 "src/main.vl"
+    if (((code != NULL && "VELO-E0030" != NULL) ? (strcmp(code, "VELO-E0030") == 0) : (code == "VELO-E0030"))) {
+#line 10 "src/main.vl"
+        return "Call to undefined function";
+    }
+#line 11 "src/main.vl"
+    if (((code != NULL && "VELO-E0031" != NULL) ? (strcmp(code, "VELO-E0031") == 0) : (code == "VELO-E0031"))) {
+#line 11 "src/main.vl"
+        return "Struct does not have member field";
+    }
+#line 12 "src/main.vl"
+    if (((code != NULL && "VELO-E0032" != NULL) ? (strcmp(code, "VELO-E0032") == 0) : (code == "VELO-E0032"))) {
+#line 12 "src/main.vl"
+        return "Member access on non-struct type";
+    }
+#line 13 "src/main.vl"
+    if (((code != NULL && "VELO-E0033" != NULL) ? (strcmp(code, "VELO-E0033") == 0) : (code == "VELO-E0033"))) {
+#line 13 "src/main.vl"
+        return "Invalid 'fail' statement or payload type mismatch";
+    }
+#line 14 "src/main.vl"
+    if (((code != NULL && "VELO-E0034" != NULL) ? (strcmp(code, "VELO-E0034") == 0) : (code == "VELO-E0034"))) {
+#line 14 "src/main.vl"
+        return "Condition must be of type 'bool'";
+    }
+#line 15 "src/main.vl"
+    if (((code != NULL && "VELO-E0035" != NULL) ? (strcmp(code, "VELO-E0035") == 0) : (code == "VELO-E0035"))) {
+#line 15 "src/main.vl"
+        return "Invalid dereference or index on non-pointer value";
+    }
+#line 16 "src/main.vl"
+    return "";
+}
+
+#line 19 "src/main.vl"
+const char* error_code_explain_ext(const char* norm) {
+#line 20 "src/main.vl"
+    if (((norm != NULL && "VELO-E0024" != NULL) ? (strcmp(norm, "VELO-E0024") == 0) : (norm == "VELO-E0024"))) {
+#line 21 "src/main.vl"
+        return "VELO-E0024: Type mismatch in variable declaration\nThe initializer expression type is not compatible with the variable's declared type annotation.";
+    }
+#line 23 "src/main.vl"
+    if (((norm != NULL && "VELO-E0025" != NULL) ? (strcmp(norm, "VELO-E0025") == 0) : (norm == "VELO-E0025"))) {
+#line 24 "src/main.vl"
+        return "VELO-E0025: Type mismatch in assignment\nThe right-hand value type is not compatible with the target variable, field, or element type.";
+    }
+#line 26 "src/main.vl"
+    if (((norm != NULL && "VELO-E0026" != NULL) ? (strcmp(norm, "VELO-E0026") == 0) : (norm == "VELO-E0026"))) {
+#line 27 "src/main.vl"
+        return "VELO-E0026: Cannot assign to immutable binding\nVariables declared with 'let' are immutable; declare the binding with 'mut' to allow reassignment or mutation.";
+    }
+#line 29 "src/main.vl"
+    if (((norm != NULL && "VELO-E0027" != NULL) ? (strcmp(norm, "VELO-E0027") == 0) : (norm == "VELO-E0027"))) {
+#line 30 "src/main.vl"
+        return "VELO-E0027: Missing return statement on control path\nA non-void function can reach the end of its body without returning a value or propagating 'fail'.";
+    }
+#line 32 "src/main.vl"
+    if (((norm != NULL && "VELO-E0028" != NULL) ? (strcmp(norm, "VELO-E0028") == 0) : (norm == "VELO-E0028"))) {
+#line 33 "src/main.vl"
+        return "VELO-E0028: Type mismatch in call argument\nAn argument passed to a function, method, or variant constructor does not match the declared parameter type.";
+    }
+#line 35 "src/main.vl"
+    if (((norm != NULL && "VELO-E0029" != NULL) ? (strcmp(norm, "VELO-E0029") == 0) : (norm == "VELO-E0029"))) {
+#line 36 "src/main.vl"
+        return "VELO-E0029: Type mismatch in field initializer\nA struct literal field initializer value does not match the field's declared type.";
+    }
+#line 38 "src/main.vl"
+    if (((norm != NULL && "VELO-E0030" != NULL) ? (strcmp(norm, "VELO-E0030") == 0) : (norm == "VELO-E0030"))) {
+#line 39 "src/main.vl"
+        return "VELO-E0030: Call to undefined function\nThe callee identifier could not be resolved to any function or callable binding in scope.";
+    }
+#line 41 "src/main.vl"
+    if (((norm != NULL && "VELO-E0031" != NULL) ? (strcmp(norm, "VELO-E0031") == 0) : (norm == "VELO-E0031"))) {
+#line 42 "src/main.vl"
+        return "VELO-E0031: Struct does not have member field\nThe accessed member name is not declared on the target struct type.";
+    }
+#line 44 "src/main.vl"
+    if (((norm != NULL && "VELO-E0032" != NULL) ? (strcmp(norm, "VELO-E0032") == 0) : (norm == "VELO-E0032"))) {
+#line 45 "src/main.vl"
+        return "VELO-E0032: Member access on non-struct type\nDot member syntax was used on a value whose type does not define fields or built-in members.";
+    }
+#line 47 "src/main.vl"
+    if (((norm != NULL && "VELO-E0033" != NULL) ? (strcmp(norm, "VELO-E0033") == 0) : (norm == "VELO-E0033"))) {
+#line 48 "src/main.vl"
+        return "VELO-E0033: Invalid 'fail' statement or payload type mismatch\n'fail <err>' can only be used inside a function returning 'T or E' and its payload must match 'E'.";
+    }
+#line 50 "src/main.vl"
+    if (((norm != NULL && "VELO-E0034" != NULL) ? (strcmp(norm, "VELO-E0034") == 0) : (norm == "VELO-E0034"))) {
+#line 51 "src/main.vl"
+        return "VELO-E0034: Condition must be of type 'bool'\nConditions in 'if' statements and expressions must evaluate to 'bool'.";
+    }
+#line 53 "src/main.vl"
+    if (((norm != NULL && "VELO-E0035" != NULL) ? (strcmp(norm, "VELO-E0035") == 0) : (norm == "VELO-E0035"))) {
+#line 54 "src/main.vl"
+        return "VELO-E0035: Invalid dereference or index on non-pointer value\nPointer dereference (.@) requires a pointer type '@T', and indexing ([i]) requires a pointer, array, slice/collection, or string.";
+    }
+#line 56 "src/main.vl"
+    return "";
+}
+
+#line 25 "src/main.vl"
+void reset_diagnostic_counts(void) {
+#line 26 "src/main.vl"
+    g_total_error_count = 0;
+#line 27 "src/main.vl"
+    diag_ctx_reset();
+}
+
+#line 31 "src/main.vl"
+void diag_collector_start(void) {
+#line 32 "src/main.vl"
+    diag_collector_clear();
+#line 33 "src/main.vl"
+    g_diag_collector_active = true;
+}
+
+#line 37 "src/main.vl"
+void diag_collector_stop(void) {
+#line 38 "src/main.vl"
+    g_diag_collector_active = false;
+}
+
+#line 42 "src/main.vl"
+void diag_collector_clear(void) {
+#line 43 "src/main.vl"
+    InMemDiag* cur = g_diag_head;
+#line 44 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 45 "src/main.vl"
+        InMemDiag* nxt = cur->next;
+#line 46 "src/main.vl"
+        if ((cur->filename != NULL)) {
+#line 46 "src/main.vl"
+            velo_heap_free((void*)(((uint8_t*)(cur->filename))));
+        }
+#line 47 "src/main.vl"
+        if ((cur->message != NULL)) {
+#line 47 "src/main.vl"
+            velo_heap_free((void*)(((uint8_t*)(cur->message))));
+        }
+#line 48 "src/main.vl"
+        velo_heap_free((void*)(((uint8_t*)(cur))));
+#line 49 "src/main.vl"
+        cur = nxt;
+        __loop_cont_109: __attribute__((unused));
+    }
+    __loop_break_109: __attribute__((unused));
+#line 51 "src/main.vl"
+    g_diag_head = NULL;
+#line 52 "src/main.vl"
+    g_diag_tail = NULL;
+#line 53 "src/main.vl"
+    g_diag_count = 0;
+#line 54 "src/main.vl"
+    g_total_error_count = 0;
+}
+
+#line 58 "src/main.vl"
+const char* diag_heap_copy(const char* s) {
+#line 59 "src/main.vl"
+    return diag_ctx_heap_copy(s);
+}
+
+#line 63 "src/main.vl"
+void diag_collector_add(const char* filename, int32_t line, int32_t col, int32_t severity, const char* message) {
+#line 64 "src/main.vl"
+    InMemDiag* node = ((InMemDiag*)velo_heap_alloc(sizeof(InMemDiag), (size_t)(1)));
+#line 65 "src/main.vl"
+    node->filename = diag_heap_copy(filename);
+#line 66 "src/main.vl"
+    node->line = line;
+#line 67 "src/main.vl"
+    node->col = col;
+#line 68 "src/main.vl"
+    node->severity = severity;
+#line 69 "src/main.vl"
+    node->message = diag_heap_copy(message);
+#line 70 "src/main.vl"
+    node->next = NULL;
+#line 72 "src/main.vl"
+    if ((g_diag_head == NULL)) {
+#line 73 "src/main.vl"
+        g_diag_head = node;
+#line 74 "src/main.vl"
+        g_diag_tail = node;
+    } else {
+#line 76 "src/main.vl"
+        g_diag_tail->next = node;
+#line 77 "src/main.vl"
+        g_diag_tail = node;
+    }
+#line 79 "src/main.vl"
+    g_diag_count += 1;
+}
+
+#line 89 "src/main.vl"
+void report_error(const char* filename, int32_t line, int32_t col, const char* message) {
+#line 90 "src/main.vl"
+    if ((g_total_error_count >= g_max_errors)) {
+#line 91 "src/main.vl"
+        if ((g_total_error_count == g_max_errors)) {
+#line 92 "src/main.vl"
+            g_total_error_count += 1;
+#line 93 "src/main.vl"
+            if (g_diag_collector_active) {
+#line 94 "src/main.vl"
+                diag_collector_add(filename, line, col, 1, "too many errors emitted; stopping now");
+            } else {
+#line 96 "src/main.vl"
+                println_str("[Velo Error] too many errors emitted; stopping now");
+            }
+        }
+#line 99 "src/main.vl"
+        return;
+    }
+#line 101 "src/main.vl"
+    g_total_error_count += 1;
+#line 102 "src/main.vl"
+    if (g_diag_collector_active) {
+#line 103 "src/main.vl"
+        diag_collector_add(filename, line, col, 1, message);
+#line 104 "src/main.vl"
+        return;
+    }
+#line 106 "src/main.vl"
+    println_str(velo_str_format("[Velo Error] %s:%lld:%lld - %s", (const char*)(filename), (long long)(line), (long long)(col), (const char*)(message)));
+#line 107 "src/main.vl"
+    const char* actual_file = diag_resolve_file(filename);
+#line 108 "src/main.vl"
+    diag_record_emitted_file(actual_file);
+#line 109 "src/main.vl"
+    if ((((!diag_is_suppress_snippets()) && (line > 0)) && ((filename != NULL && "semantic" != NULL) ? (strcmp(filename, "semantic") == 0) : (filename == "semantic")))) {
+#line 110 "src/main.vl"
+        const char* src = diag_lookup_source(actual_file);
+#line 111 "src/main.vl"
+        if ((src != NULL)) {
+#line 112 "src/main.vl"
+            pretty_render_block(actual_file, line, col, 1, message, "error", src);
+        }
+    }
+}
+
+#line 118 "src/main.vl"
+void report_note(const char* file_path, int32_t line, int32_t col, const char* message) {
+#line 119 "src/main.vl"
+    if ((g_diag_collector_active || diag_is_suppress_snippets())) {
+#line 119 "src/main.vl"
+        return;
+    }
+#line 120 "src/main.vl"
+    if ((g_total_error_count > g_max_errors)) {
+#line 120 "src/main.vl"
+        return;
+    }
+#line 121 "src/main.vl"
+    if ((((line <= 0) || (file_path == NULL)) || velo_cmp_eq_u_s(((usize)strlen(file_path)), 0))) {
+#line 121 "src/main.vl"
+        return;
+    }
+#line 122 "src/main.vl"
+    const char* src = diag_lookup_source(file_path);
+#line 123 "src/main.vl"
+    if ((src != NULL)) {
+#line 124 "src/main.vl"
+        pretty_render_block(file_path, line, col, 1, message, "note", src);
+    } else {
+#line 126 "src/main.vl"
+        println_str(velo_str_format("%s:%lld:%lld: note: %s", (const char*)(file_path), (long long)(line), (long long)(col), (const char*)(message)));
+    }
+}
+
+#line 131 "src/main.vl"
+void report_warning(const char* filename, int32_t line, int32_t col, const char* message) {
+#line 132 "src/main.vl"
+    if (g_diag_collector_active) {
+#line 133 "src/main.vl"
+        diag_collector_add(filename, line, col, 2, message);
+#line 134 "src/main.vl"
+        return;
+    }
+#line 136 "src/main.vl"
+    println_str(velo_str_format("[Velo Warning] %s:%lld:%lld - %s", (const char*)(filename), (long long)(line), (long long)(col), (const char*)(message)));
+#line 137 "src/main.vl"
+    diag_record_emitted_file(diag_resolve_file(filename));
+}
+
+#line 141 "src/main.vl"
+void report_simple_error(const char* message) {
+#line 142 "src/main.vl"
+    if ((g_total_error_count >= g_max_errors)) {
+#line 143 "src/main.vl"
+        if ((g_total_error_count == g_max_errors)) {
+#line 144 "src/main.vl"
+            g_total_error_count += 1;
+#line 145 "src/main.vl"
+            if (g_diag_collector_active) {
+#line 146 "src/main.vl"
+                diag_collector_add("", 0, 0, 1, "too many errors emitted; stopping now");
+            } else {
+#line 148 "src/main.vl"
+                println_str("[Velo Error] too many errors emitted; stopping now");
+            }
+        }
+#line 151 "src/main.vl"
+        return;
+    }
+#line 153 "src/main.vl"
+    g_total_error_count += 1;
+#line 154 "src/main.vl"
+    if (g_diag_collector_active) {
+#line 155 "src/main.vl"
+        diag_collector_add("", 0, 0, 1, message);
+#line 156 "src/main.vl"
+        return;
+    }
+#line 158 "src/main.vl"
+    println_str(velo_str_format("[Velo Error] %s", (const char*)(message)));
+}
+
+#line 166 "src/main.vl"
+const char* error_code_message(const char* code) {
+#line 167 "src/main.vl"
+    if (((code != NULL && "VELO-E0001" != NULL) ? (strcmp(code, "VELO-E0001") == 0) : (code == "VELO-E0001"))) {
+#line 167 "src/main.vl"
+        return "Undeclared identifier";
+    }
+#line 168 "src/main.vl"
+    if (((code != NULL && "VELO-E0002" != NULL) ? (strcmp(code, "VELO-E0002") == 0) : (code == "VELO-E0002"))) {
+#line 168 "src/main.vl"
+        return "Mismatched argument count in function call";
+    }
+#line 169 "src/main.vl"
+    if (((code != NULL && "VELO-E0003" != NULL) ? (strcmp(code, "VELO-E0003") == 0) : (code == "VELO-E0003"))) {
+#line 169 "src/main.vl"
+        return "Array index out of bounds";
+    }
+#line 170 "src/main.vl"
+    if (((code != NULL && "VELO-E0004" != NULL) ? (strcmp(code, "VELO-E0004") == 0) : (code == "VELO-E0004"))) {
+#line 170 "src/main.vl"
+        return "Array index must be an integer";
+    }
+#line 171 "src/main.vl"
+    if (((code != NULL && "VELO-E0005" != NULL) ? (strcmp(code, "VELO-E0005") == 0) : (code == "VELO-E0005"))) {
+#line 171 "src/main.vl"
+        return "Division by zero";
+    }
+#line 172 "src/main.vl"
+    if (((code != NULL && "VELO-E0006" != NULL) ? (strcmp(code, "VELO-E0006") == 0) : (code == "VELO-E0006"))) {
+#line 172 "src/main.vl"
+        return "Modulo by zero";
+    }
+#line 173 "src/main.vl"
+    if (((code != NULL && "VELO-E0007" != NULL) ? (strcmp(code, "VELO-E0007") == 0) : (code == "VELO-E0007"))) {
+#line 173 "src/main.vl"
+        return "Instantiating unknown struct type";
+    }
+#line 174 "src/main.vl"
+    if (((code != NULL && "VELO-E0008" != NULL) ? (strcmp(code, "VELO-E0008") == 0) : (code == "VELO-E0008"))) {
+#line 174 "src/main.vl"
+        return "Unknown field in struct literal";
+    }
+#line 175 "src/main.vl"
+    if (((code != NULL && "VELO-E0009" != NULL) ? (strcmp(code, "VELO-E0009") == 0) : (code == "VELO-E0009"))) {
+#line 175 "src/main.vl"
+        return "Struct literal is missing field with no default";
+    }
+#line 176 "src/main.vl"
+    if (((code != NULL && "VELO-E0010" != NULL) ? (strcmp(code, "VELO-E0010") == 0) : (code == "VELO-E0010"))) {
+#line 176 "src/main.vl"
+        return "Mismatched element type in array literal";
+    }
+#line 177 "src/main.vl"
+    if (((code != NULL && "VELO-E0011" != NULL) ? (strcmp(code, "VELO-E0011") == 0) : (code == "VELO-E0011"))) {
+#line 177 "src/main.vl"
+        return "Cannot infer kind type for variant";
+    }
+#line 178 "src/main.vl"
+    if (((code != NULL && "VELO-E0012" != NULL) ? (strcmp(code, "VELO-E0012") == 0) : (code == "VELO-E0012"))) {
+#line 178 "src/main.vl"
+        return "Mismatched argument count in variant constructor";
+    }
+#line 179 "src/main.vl"
+    if (((code != NULL && "VELO-E0013" != NULL) ? (strcmp(code, "VELO-E0013") == 0) : (code == "VELO-E0013"))) {
+#line 179 "src/main.vl"
+        return "Tuple index out of bounds";
+    }
+#line 180 "src/main.vl"
+    if (((code != NULL && "VELO-E0014" != NULL) ? (strcmp(code, "VELO-E0014") == 0) : (code == "VELO-E0014"))) {
+#line 180 "src/main.vl"
+        return "Range loop step must be greater than zero";
+    }
+#line 181 "src/main.vl"
+    if (((code != NULL && "VELO-E0015" != NULL) ? (strcmp(code, "VELO-E0015") == 0) : (code == "VELO-E0015"))) {
+#line 181 "src/main.vl"
+        return "shelf elements cannot be null (use a @T pointer element)";
+    }
+#line 182 "src/main.vl"
+    if (((code != NULL && "VELO-E0016" != NULL) ? (strcmp(code, "VELO-E0016") == 0) : (code == "VELO-E0016"))) {
+#line 182 "src/main.vl"
+        return "shelf[dyn] put: cannot box a void value";
+    }
+#line 183 "src/main.vl"
+    if (((code != NULL && "VELO-E0017" != NULL) ? (strcmp(code, "VELO-E0017") == 0) : (code == "VELO-E0017"))) {
+#line 183 "src/main.vl"
+        return "map values cannot be null (use a @T pointer value)";
+    }
+#line 184 "src/main.vl"
+    if (((code != NULL && "VELO-E0018" != NULL) ? (strcmp(code, "VELO-E0018") == 0) : (code == "VELO-E0018"))) {
+#line 184 "src/main.vl"
+        return "cannot infer element type of empty shelf literal — annotate it (e.g. let e: shelf[i32] = shelf[])";
+    }
+#line 185 "src/main.vl"
+    if (((code != NULL && "VELO-E0019" != NULL) ? (strcmp(code, "VELO-E0019") == 0) : (code == "VELO-E0019"))) {
+#line 185 "src/main.vl"
+        return "cannot infer element type of empty ring literal — annotate it (e.g. let r: ring[i32] = ring[])";
+    }
+#line 186 "src/main.vl"
+    if (((code != NULL && "VELO-E0020" != NULL) ? (strcmp(code, "VELO-E0020") == 0) : (code == "VELO-E0020"))) {
+#line 186 "src/main.vl"
+        return "Raw pointer dereference requires an 'unsafe { ... }' block when compiling with --strict-safety.";
+    }
+#line 187 "src/main.vl"
+    if (((code != NULL && "VELO-E0021" != NULL) ? (strcmp(code, "VELO-E0021") == 0) : (code == "VELO-E0021"))) {
+#line 187 "src/main.vl"
+        return "Recursion depth limit exceeded";
+    }
+#line 188 "src/main.vl"
+    if (((code != NULL && "VELO-E0022" != NULL) ? (strcmp(code, "VELO-E0022") == 0) : (code == "VELO-E0022"))) {
+#line 188 "src/main.vl"
+        return "Resource limit exceeded";
+    }
+#line 189 "src/main.vl"
+    if (((code != NULL && "VELO-E0023" != NULL) ? (strcmp(code, "VELO-E0023") == 0) : (code == "VELO-E0023"))) {
+#line 189 "src/main.vl"
+        return "Unused outcome value of type 'T or E'";
+    }
+#line 190 "src/main.vl"
+    const char* ext = error_code_message_ext(code);
+#line 191 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(ext)), 0)) {
+#line 191 "src/main.vl"
+        return ext;
+    }
+#line 192 "src/main.vl"
+    return "Unknown compiler diagnostic";
+}
+
+#line 196 "src/main.vl"
+const char* normalize_error_code(const char* raw) {
+#line 197 "src/main.vl"
+    if ((raw == NULL)) {
+#line 197 "src/main.vl"
+        return "";
+    }
+#line 198 "src/main.vl"
+    size_t n = ((usize)strlen(raw));
+#line 199 "src/main.vl"
+    if (((((velo_cmp_eq_u_s(n, 10) && velo_cmp_eq_u_s(raw[0], 'V')) && velo_cmp_eq_u_s(raw[1], 'E')) && velo_cmp_eq_u_s(raw[2], 'L')) && velo_cmp_eq_u_s(raw[3], 'O'))) {
+#line 200 "src/main.vl"
+        return raw;
+    }
+#line 202 "src/main.vl"
+    if ((velo_cmp_eq_u_s(n, 5) && (velo_cmp_eq_u_s(raw[0], 'E') || velo_cmp_eq_u_s(raw[0], 'e')))) {
+#line 203 "src/main.vl"
+        StringBuilder sb = create_sb(16);
+#line 204 "src/main.vl"
+        sb_append_str((&(sb)), "VELO-");
+#line 205 "src/main.vl"
+        sb_append_char((&(sb)), 'E');
+#line 206 "src/main.vl"
+        size_t i = 1;
+#line 207 "src/main.vl"
+        for (int32_t it = 0; ((i < n)); it++) {
+#line 208 "src/main.vl"
+            sb_append_char((&(sb)), raw[i]);
+#line 209 "src/main.vl"
+            i += 1;
+            __loop_cont_110: __attribute__((unused));
+        }
+        __loop_break_110: __attribute__((unused));
+#line 211 "src/main.vl"
+        return sb_to_string((&(sb)));
+    }
+#line 213 "src/main.vl"
+    if (velo_cmp_eq_u_s(n, 4)) {
+#line 214 "src/main.vl"
+        StringBuilder sb = create_sb(16);
+#line 215 "src/main.vl"
+        sb_append_str((&(sb)), "VELO-E");
+#line 216 "src/main.vl"
+        sb_append_str((&(sb)), raw);
+#line 217 "src/main.vl"
+        return sb_to_string((&(sb)));
+    }
+#line 219 "src/main.vl"
+    return raw;
+}
+
+#line 223 "src/main.vl"
+const char* error_code_explain(const char* code) {
+#line 224 "src/main.vl"
+    const char* norm = normalize_error_code(code);
+#line 225 "src/main.vl"
+    if (((norm != NULL && "VELO-E0001" != NULL) ? (strcmp(norm, "VELO-E0001") == 0) : (norm == "VELO-E0001"))) {
+#line 225 "src/main.vl"
+        return "VELO-E0001: Undeclared identifier\nAn identifier was referenced in an expression, but no symbol with that name exists in the current scope.";
+    }
+#line 226 "src/main.vl"
+    if (((norm != NULL && "VELO-E0002" != NULL) ? (strcmp(norm, "VELO-E0002") == 0) : (norm == "VELO-E0002"))) {
+#line 226 "src/main.vl"
+        return "VELO-E0002: Mismatched argument count in function call\nA function or method call passed a different number of arguments than expected by its signature.";
+    }
+#line 227 "src/main.vl"
+    if (((norm != NULL && "VELO-E0003" != NULL) ? (strcmp(norm, "VELO-E0003") == 0) : (norm == "VELO-E0003"))) {
+#line 227 "src/main.vl"
+        return "VELO-E0003: Array index out of bounds\nA fixed-size array was accessed with a constant index >= array length, or negative.";
+    }
+#line 228 "src/main.vl"
+    if (((norm != NULL && "VELO-E0004" != NULL) ? (strcmp(norm, "VELO-E0004") == 0) : (norm == "VELO-E0004"))) {
+#line 228 "src/main.vl"
+        return "VELO-E0004: Array index must be an integer\nAn array subscript expression was provided with a non-integer index type.";
+    }
+#line 229 "src/main.vl"
+    if (((norm != NULL && "VELO-E0005" != NULL) ? (strcmp(norm, "VELO-E0005") == 0) : (norm == "VELO-E0005"))) {
+#line 229 "src/main.vl"
+        return "VELO-E0005: Division by zero\nA division expression has a constant zero divisor.";
+    }
+#line 230 "src/main.vl"
+    if (((norm != NULL && "VELO-E0006" != NULL) ? (strcmp(norm, "VELO-E0006") == 0) : (norm == "VELO-E0006"))) {
+#line 230 "src/main.vl"
+        return "VELO-E0006: Modulo by zero\nA modulo expression has a constant zero divisor.";
+    }
+#line 231 "src/main.vl"
+    if (((norm != NULL && "VELO-E0007" != NULL) ? (strcmp(norm, "VELO-E0007") == 0) : (norm == "VELO-E0007"))) {
+#line 231 "src/main.vl"
+        return "VELO-E0007: Instantiating unknown struct type\nA struct literal refers to a struct type that has not been defined.";
+    }
+#line 232 "src/main.vl"
+    if (((norm != NULL && "VELO-E0008" != NULL) ? (strcmp(norm, "VELO-E0008") == 0) : (norm == "VELO-E0008"))) {
+#line 232 "src/main.vl"
+        return "VELO-E0008: Unknown field in struct literal\nA struct literal specifies a field name not present in the struct definition.";
+    }
+#line 233 "src/main.vl"
+    if (((norm != NULL && "VELO-E0009" != NULL) ? (strcmp(norm, "VELO-E0009") == 0) : (norm == "VELO-E0009"))) {
+#line 233 "src/main.vl"
+        return "VELO-E0009: Struct literal is missing field with no default\nA struct literal omitted a required field without a default value.";
+    }
+#line 234 "src/main.vl"
+    if (((norm != NULL && "VELO-E0010" != NULL) ? (strcmp(norm, "VELO-E0010") == 0) : (norm == "VELO-E0010"))) {
+#line 234 "src/main.vl"
+        return "VELO-E0010: Mismatched element type in array literal\nElements of an array literal evaluate to incompatible types without an explicit annotation.";
+    }
+#line 235 "src/main.vl"
+    if (((norm != NULL && "VELO-E0011" != NULL) ? (strcmp(norm, "VELO-E0011") == 0) : (norm == "VELO-E0011"))) {
+#line 235 "src/main.vl"
+        return "VELO-E0011: Cannot infer kind type for variant\nA bare variant literal cannot be resolved to an unambiguous kind type.";
+    }
+#line 236 "src/main.vl"
+    if (((norm != NULL && "VELO-E0012" != NULL) ? (strcmp(norm, "VELO-E0012") == 0) : (norm == "VELO-E0012"))) {
+#line 236 "src/main.vl"
+        return "VELO-E0012: Mismatched argument count in variant constructor\nA variant constructor was called with an incorrect number of arguments.";
+    }
+#line 237 "src/main.vl"
+    if (((norm != NULL && "VELO-E0013" != NULL) ? (strcmp(norm, "VELO-E0013") == 0) : (norm == "VELO-E0013"))) {
+#line 237 "src/main.vl"
+        return "VELO-E0013: Tuple index out of bounds\nA tuple index exceeds the number of elements in the tuple.";
+    }
+#line 238 "src/main.vl"
+    if (((norm != NULL && "VELO-E0014" != NULL) ? (strcmp(norm, "VELO-E0014") == 0) : (norm == "VELO-E0014"))) {
+#line 238 "src/main.vl"
+        return "VELO-E0014: Range loop step must be greater than zero\nA range loop step was zero or negative.";
+    }
+#line 239 "src/main.vl"
+    if (((norm != NULL && "VELO-E0015" != NULL) ? (strcmp(norm, "VELO-E0015") == 0) : (norm == "VELO-E0015"))) {
+#line 239 "src/main.vl"
+        return "VELO-E0015: shelf elements cannot be null (use a @T pointer element)\nA shelf literal cannot store bare untyped null.";
+    }
+#line 240 "src/main.vl"
+    if (((norm != NULL && "VELO-E0016" != NULL) ? (strcmp(norm, "VELO-E0016") == 0) : (norm == "VELO-E0016"))) {
+#line 240 "src/main.vl"
+        return "VELO-E0016: shelf[dyn] put: cannot box a void value\nCannot box an expression that evaluates to void.";
+    }
+#line 241 "src/main.vl"
+    if (((norm != NULL && "VELO-E0017" != NULL) ? (strcmp(norm, "VELO-E0017") == 0) : (norm == "VELO-E0017"))) {
+#line 241 "src/main.vl"
+        return "VELO-E0017: map values cannot be null (use a @T pointer value)\nA map literal cannot store bare untyped null values.";
+    }
+#line 242 "src/main.vl"
+    if (((norm != NULL && "VELO-E0018" != NULL) ? (strcmp(norm, "VELO-E0018") == 0) : (norm == "VELO-E0018"))) {
+#line 242 "src/main.vl"
+        return "VELO-E0018: cannot infer element type of empty shelf literal — annotate it\nAn empty shelf literal requires a type annotation.";
+    }
+#line 243 "src/main.vl"
+    if (((norm != NULL && "VELO-E0019" != NULL) ? (strcmp(norm, "VELO-E0019") == 0) : (norm == "VELO-E0019"))) {
+#line 243 "src/main.vl"
+        return "VELO-E0019: cannot infer element type of empty ring literal — annotate it\nAn empty ring literal requires a type annotation.";
+    }
+#line 244 "src/main.vl"
+    if (((norm != NULL && "VELO-E0020" != NULL) ? (strcmp(norm, "VELO-E0020") == 0) : (norm == "VELO-E0020"))) {
+#line 244 "src/main.vl"
+        return "VELO-E0020: Raw pointer dereference requires an 'unsafe { ... }' block\nWith --strict-safety, raw pointer dereferences must be enclosed in unsafe blocks.";
+    }
+#line 245 "src/main.vl"
+    if (((norm != NULL && "VELO-E0021" != NULL) ? (strcmp(norm, "VELO-E0021") == 0) : (norm == "VELO-E0021"))) {
+#line 245 "src/main.vl"
+        return "VELO-E0021: Recursion depth limit exceeded\nThe compiler encountered nesting (in lexer tokens, parser AST, or type checker analysis) that exceeded the maximum recursion depth limit.";
+    }
+#line 246 "src/main.vl"
+    if (((norm != NULL && "VELO-E0022" != NULL) ? (strcmp(norm, "VELO-E0022") == 0) : (norm == "VELO-E0022"))) {
+#line 246 "src/main.vl"
+        return "VELO-E0022: Resource limit exceeded\nThe input exceeded resource ceilings (source file size > 16 MB, token count > 500,000, AST depth > 256, or error count > 50).";
+    }
+#line 247 "src/main.vl"
+    if (((norm != NULL && "VELO-E0023" != NULL) ? (strcmp(norm, "VELO-E0023") == 0) : (norm == "VELO-E0023"))) {
+#line 247 "src/main.vl"
+        return "VELO-E0023: Unused outcome value\nAn expression returning 'T or E' was evaluated as a statement without handling or propagating the error (handle with 'or return', 'or <fallback>', 'or |err| { ... }', or 'let _ = ...').";
+    }
+#line 248 "src/main.vl"
+    const char* ext = error_code_explain_ext(norm);
+#line 249 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(ext)), 0)) {
+#line 249 "src/main.vl"
+        return ext;
+    }
+#line 250 "src/main.vl"
+    return "Unknown error code. See docs/ERRORS.md for the full error registry.";
+}
+
+#line 254 "src/main.vl"
+void diag(const char* code, int32_t line, int32_t col) {
+#line 255 "src/main.vl"
+    diag_stage("semantic", code, line, col);
+}
+
+#line 259 "src/main.vl"
+void diag_stage(const char* stage, const char* code, int32_t line, int32_t col) {
+#line 260 "src/main.vl"
+    const char* msg = error_code_message(code);
+#line 261 "src/main.vl"
+    report_error(stage, line, col, velo_str_format("[%s] %s", (const char*)(code), (const char*)(msg)));
+}
+
+#line 265 "src/main.vl"
+void diag_arg(const char* code, int32_t line, int32_t col, const char* arg) {
+#line 266 "src/main.vl"
+    diag_stage_arg("semantic", code, line, col, arg);
+}
+
+#line 269 "src/main.vl"
+void diag_stage_arg(const char* stage, const char* code, int32_t line, int32_t col, const char* arg) {
+#line 270 "src/main.vl"
+    const char* msg = error_code_message(code);
+#line 271 "src/main.vl"
+    report_error(stage, line, col, velo_str_format("[%s] %s: %s", (const char*)(code), (const char*)(msg), (const char*)(arg)));
+}
+
+#line 290 "src/main.vl"
+void pretty_set_color(bool enabled) {
+#line 291 "src/main.vl"
+    g_pretty_color = enabled;
+}
+
+#line 294 "src/main.vl"
+bool pretty_get_color(void) {
+#line 295 "src/main.vl"
+    return g_pretty_color;
+}
+
+#line 301 "src/main.vl"
+void pretty_render_block(const char* file, int32_t line, int32_t col, size_t length, const char* message, const char* sev, const char* source) {
+#line 302 "src/main.vl"
+    if ((g_diag_collector_active || diag_is_suppress_snippets())) {
+#line 303 "src/main.vl"
+        return;
+    }
+#line 305 "src/main.vl"
     if (g_pretty_color) {
-#line 385 "src/main.vl"
+#line 306 "src/main.vl"
+        if (((sev != NULL && "error" != NULL) ? (strcmp(sev, "error") == 0) : (sev == "error"))) {
+#line 307 "src/main.vl"
+            println_str(velo_str_format("%s:%lld:%lld: [31merror[0m: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(message)));
+        } else
+#line 308 "src/main.vl"
+        if (((sev != NULL && "warning" != NULL) ? (strcmp(sev, "warning") == 0) : (sev == "warning"))) {
+#line 309 "src/main.vl"
+            println_str(velo_str_format("%s:%lld:%lld: [33mwarning[0m: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(message)));
+        } else
+#line 310 "src/main.vl"
+        if (((sev != NULL && "note" != NULL) ? (strcmp(sev, "note") == 0) : (sev == "note"))) {
+#line 311 "src/main.vl"
+            println_str(velo_str_format("%s:%lld:%lld: [36mnote[0m: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(message)));
+        } else {
+#line 313 "src/main.vl"
+            println_str(velo_str_format("%s:%lld:%lld: %s: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(sev), (const char*)(message)));
+        }
+    } else {
+#line 316 "src/main.vl"
+        println_str(velo_str_format("%s:%lld:%lld: %s: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(sev), (const char*)(message)));
+    }
+#line 318 "src/main.vl"
+    const char* src_line = pretty_line_text(source, line);
+#line 319 "src/main.vl"
+    println_str(velo_str_format("%lld | %s", (long long)(line), (const char*)(src_line)));
+#line 320 "src/main.vl"
+    size_t w = pretty_digit_count(line);
+#line 321 "src/main.vl"
+    size_t span_len = 1;
+#line 322 "src/main.vl"
+    if (velo_cmp_gt_u_s(length, 1)) {
+#line 323 "src/main.vl"
+        span_len = length;
+    }
+#line 325 "src/main.vl"
+    StringBuilder pad = create_sb((((w + ((size_t)(col))) + span_len) + 16));
+#line 326 "src/main.vl"
+    pretty_pad_spaces((&(pad)), (w + 1));
+#line 327 "src/main.vl"
+    sb_append_str((&(pad)), "| ");
+#line 328 "src/main.vl"
+    size_t caret_pad = 0;
+#line 329 "src/main.vl"
+    if ((col > 1)) {
+#line 330 "src/main.vl"
+        caret_pad = ((size_t)((col - 1)));
+    }
+#line 332 "src/main.vl"
+    pretty_pad_spaces((&(pad)), caret_pad);
+#line 333 "src/main.vl"
+    if (g_pretty_color) {
+#line 334 "src/main.vl"
+        sb_append_str((&(pad)), "[1m");
+    }
+#line 336 "src/main.vl"
+    size_t s = 0;
+#line 337 "src/main.vl"
+    for (int32_t it = 0; ((s < span_len)); it++) {
+#line 338 "src/main.vl"
+        sb_append_char((&(pad)), '^');
+#line 339 "src/main.vl"
+        s += 1;
+        __loop_cont_111: __attribute__((unused));
+    }
+    __loop_break_111: __attribute__((unused));
+#line 341 "src/main.vl"
+    if (g_pretty_color) {
+#line 342 "src/main.vl"
         sb_append_str((&(pad)), "[0m");
     }
-#line 387 "src/main.vl"
+#line 344 "src/main.vl"
     println_str(sb_to_string((&(pad))));
 }
 
@@ -12585,9 +13166,9 @@ void lex_number(Lexer* lex, size_t start_pos, int32_t start_line, int32_t start_
                 lex->pos += 1;
 #line 21 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_107: __attribute__((unused));
+                __loop_cont_112: __attribute__((unused));
             }
-            __loop_break_107: __attribute__((unused));
+            __loop_break_112: __attribute__((unused));
         } else
 #line 23 "src/main.vl"
         if ((velo_cmp_eq_u_s(base_char, 'b') || velo_cmp_eq_u_s(base_char, 'B'))) {
@@ -12597,9 +13178,9 @@ void lex_number(Lexer* lex, size_t start_pos, int32_t start_line, int32_t start_
                 lex->pos += 1;
 #line 26 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_108: __attribute__((unused));
+                __loop_cont_113: __attribute__((unused));
             }
-            __loop_break_108: __attribute__((unused));
+            __loop_break_113: __attribute__((unused));
         } else {
 #line 29 "src/main.vl"
             for (int32_t it = 0; (((lex->pos < len) && ((velo_cmp_ge_u_s(src[lex->pos], '0') && velo_cmp_le_u_s(src[lex->pos], '7')) || velo_cmp_eq_u_s(src[lex->pos], '_')))); it++) {
@@ -12607,9 +13188,9 @@ void lex_number(Lexer* lex, size_t start_pos, int32_t start_line, int32_t start_
                 lex->pos += 1;
 #line 31 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_109: __attribute__((unused));
+                __loop_cont_114: __attribute__((unused));
             }
-            __loop_break_109: __attribute__((unused));
+            __loop_break_114: __attribute__((unused));
         }
 #line 35 "src/main.vl"
         if (((lex->pos < len) && is_ident_part(src[lex->pos]))) {
@@ -12619,9 +13200,9 @@ void lex_number(Lexer* lex, size_t start_pos, int32_t start_line, int32_t start_
                 lex->pos += 1;
 #line 38 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_110: __attribute__((unused));
+                __loop_cont_115: __attribute__((unused));
             }
-            __loop_break_110: __attribute__((unused));
+            __loop_break_115: __attribute__((unused));
         }
 #line 41 "src/main.vl"
         size_t num_len = (lex->pos - start_pos);
@@ -12634,9 +13215,9 @@ void lex_number(Lexer* lex, size_t start_pos, int32_t start_line, int32_t start_
             lex->pos += 1;
 #line 47 "src/main.vl"
             lex->col += 1;
-            __loop_cont_111: __attribute__((unused));
+            __loop_cont_116: __attribute__((unused));
         }
-        __loop_break_111: __attribute__((unused));
+        __loop_break_116: __attribute__((unused));
 #line 50 "src/main.vl"
         if (((((lex->pos + 1) < len) && velo_cmp_eq_u_s(src[lex->pos], '.')) && is_digit(src[(lex->pos + 1)]))) {
 #line 51 "src/main.vl"
@@ -12651,9 +13232,9 @@ void lex_number(Lexer* lex, size_t start_pos, int32_t start_line, int32_t start_
                 lex->pos += 1;
 #line 56 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_112: __attribute__((unused));
+                __loop_cont_117: __attribute__((unused));
             }
-            __loop_break_112: __attribute__((unused));
+            __loop_break_117: __attribute__((unused));
         }
 #line 60 "src/main.vl"
         if (((lex->pos < len) && (velo_cmp_eq_u_s(src[lex->pos], 'e') || velo_cmp_eq_u_s(src[lex->pos], 'E')))) {
@@ -12690,9 +13271,9 @@ void lex_number(Lexer* lex, size_t start_pos, int32_t start_line, int32_t start_
                     lex->pos += 1;
 #line 77 "src/main.vl"
                     lex->col += 1;
-                    __loop_cont_113: __attribute__((unused));
+                    __loop_cont_118: __attribute__((unused));
                 }
-                __loop_break_113: __attribute__((unused));
+                __loop_break_118: __attribute__((unused));
             }
         }
 #line 82 "src/main.vl"
@@ -12705,9 +13286,9 @@ void lex_number(Lexer* lex, size_t start_pos, int32_t start_line, int32_t start_
                 lex->pos += 1;
 #line 86 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_114: __attribute__((unused));
+                __loop_cont_119: __attribute__((unused));
             }
-            __loop_break_114: __attribute__((unused));
+            __loop_break_119: __attribute__((unused));
 #line 88 "src/main.vl"
             size_t s_len = (lex->pos - s_start);
 #line 89 "src/main.vl"
@@ -12756,9 +13337,9 @@ void lex_raw_string(Lexer* lex, size_t start_pos, int32_t start_line, int32_t st
 #line 115 "src/main.vl"
             lex->col += 1;
         }
-        __loop_cont_115: __attribute__((unused));
+        __loop_cont_120: __attribute__((unused));
     }
-    __loop_break_115: __attribute__((unused));
+    __loop_break_120: __attribute__((unused));
 #line 118 "src/main.vl"
     if (((lex->pos < len) && velo_cmp_eq_u_s(src[lex->pos], '`'))) {
 #line 119 "src/main.vl"
@@ -12805,9 +13386,9 @@ void lex_string(Lexer* lex, size_t start_pos, int32_t start_line, int32_t start_
 #line 142 "src/main.vl"
             lex->col += 1;
         }
-        __loop_cont_116: __attribute__((unused));
+        __loop_cont_121: __attribute__((unused));
     }
-    __loop_break_116: __attribute__((unused));
+    __loop_break_121: __attribute__((unused));
 #line 145 "src/main.vl"
     if (((lex->pos < len) && velo_cmp_eq_u_s(src[lex->pos], '"'))) {
 #line 146 "src/main.vl"
@@ -13154,9 +13735,9 @@ void tokenize(Lexer* lex) {
             for (int32_t it = 0; (((lex->pos < len) && velo_cmp_ne_u_s(src[lex->pos], '\n'))); it++) {
 #line 85 "src/main.vl"
                 lex->pos += 1;
-                __loop_cont_118: __attribute__((unused));
+                __loop_cont_123: __attribute__((unused));
             }
-            __loop_break_118: __attribute__((unused));
+            __loop_break_123: __attribute__((unused));
         } else
 #line 87 "src/main.vl"
         if (((velo_cmp_eq_u_s(c, '/') && ((lex->pos + 1) < len)) && velo_cmp_eq_u_s(src[(lex->pos + 1)], '*'))) {
@@ -13210,9 +13791,9 @@ void tokenize(Lexer* lex) {
 #line 113 "src/main.vl"
                     lex->pos += 1;
                 }
-                __loop_cont_119: __attribute__((unused));
+                __loop_cont_124: __attribute__((unused));
             }
-            __loop_break_119: __attribute__((unused));
+            __loop_break_124: __attribute__((unused));
 #line 116 "src/main.vl"
             if ((velo_cmp_gt_u_s(depth, 0) && (!exceeded))) {
 #line 117 "src/main.vl"
@@ -13229,9 +13810,9 @@ void tokenize(Lexer* lex) {
                 lex->pos += 1;
 #line 123 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_120: __attribute__((unused));
+                __loop_cont_125: __attribute__((unused));
             }
-            __loop_break_120: __attribute__((unused));
+            __loop_break_125: __attribute__((unused));
 #line 125 "src/main.vl"
             size_t tok_len = (lex->pos - start_pos);
 #line 126 "src/main.vl"
@@ -13581,9 +14162,9 @@ void tokenize(Lexer* lex) {
                 lex->col += 1;
             }
         }
-        __loop_cont_117: __attribute__((unused));
+        __loop_cont_122: __attribute__((unused));
     }
-    __loop_break_117: __attribute__((unused));
+    __loop_break_122: __attribute__((unused));
 #line 225 "src/main.vl"
     add_token(lex, TOK_EOF, lex->pos, 0, lex->line, lex->col);
 }
@@ -13601,9 +14182,9 @@ bool is_tuple_type(const char* name) {
     for (int32_t it = 0; ((velo_cmp_gt_u_s(((usize)strlen(clean)), 0) && velo_cmp_eq_u_s(clean[0], '@'))); it++) {
 #line 10 "src/main.vl"
         clean = copy_slice_to_string(clean, 1, (((usize)strlen(clean)) - 1));
-        __loop_cont_121: __attribute__((unused));
+        __loop_cont_126: __attribute__((unused));
     }
-    __loop_break_121: __attribute__((unused));
+    __loop_break_126: __attribute__((unused));
 #line 12 "src/main.vl"
     size_t len = ((usize)strlen(clean));
 #line 13 "src/main.vl"
@@ -13638,9 +14219,9 @@ bool is_tuple_type(const char* name) {
         }
 #line 22 "src/main.vl"
         i += 1;
-        __loop_cont_122: __attribute__((unused));
+        __loop_cont_127: __attribute__((unused));
     }
-    __loop_break_122: __attribute__((unused));
+    __loop_break_127: __attribute__((unused));
 #line 24 "src/main.vl"
     return has_comma;
 }
@@ -13658,9 +14239,9 @@ size_t tuple_elem_count(const char* name) {
     for (int32_t it = 0; ((velo_cmp_gt_u_s(((usize)strlen(clean)), 0) && velo_cmp_eq_u_s(clean[0], '@'))); it++) {
 #line 32 "src/main.vl"
         clean = copy_slice_to_string(clean, 1, (((usize)strlen(clean)) - 1));
-        __loop_cont_123: __attribute__((unused));
+        __loop_cont_128: __attribute__((unused));
     }
-    __loop_break_123: __attribute__((unused));
+    __loop_break_128: __attribute__((unused));
 #line 34 "src/main.vl"
     size_t len = ((usize)strlen(clean));
 #line 35 "src/main.vl"
@@ -13690,9 +14271,9 @@ size_t tuple_elem_count(const char* name) {
         }
 #line 43 "src/main.vl"
         i += 1;
-        __loop_cont_124: __attribute__((unused));
+        __loop_cont_129: __attribute__((unused));
     }
-    __loop_break_124: __attribute__((unused));
+    __loop_break_129: __attribute__((unused));
 #line 45 "src/main.vl"
     return count;
 }
@@ -13705,9 +14286,9 @@ const char* tuple_elem_type(const char* name, size_t target_idx) {
     for (int32_t it = 0; ((velo_cmp_gt_u_s(((usize)strlen(clean)), 0) && velo_cmp_eq_u_s(clean[0], '@'))); it++) {
 #line 52 "src/main.vl"
         clean = copy_slice_to_string(clean, 1, (((usize)strlen(clean)) - 1));
-        __loop_cont_125: __attribute__((unused));
+        __loop_cont_130: __attribute__((unused));
     }
-    __loop_break_125: __attribute__((unused));
+    __loop_break_130: __attribute__((unused));
 #line 54 "src/main.vl"
     size_t len = ((usize)strlen(clean));
 #line 55 "src/main.vl"
@@ -13742,9 +14323,9 @@ const char* tuple_elem_type(const char* name, size_t target_idx) {
                 for (int32_t it = 0; (((seg_start < i) && velo_cmp_eq_u_s(clean[seg_start], ' '))); it++) {
 #line 66 "src/main.vl"
                     seg_start += 1;
-                    __loop_cont_127: __attribute__((unused));
+                    __loop_cont_132: __attribute__((unused));
                 }
-                __loop_break_127: __attribute__((unused));
+                __loop_break_132: __attribute__((unused));
 #line 67 "src/main.vl"
                 return copy_slice_to_string(clean, seg_start, (i - seg_start));
             }
@@ -13755,9 +14336,9 @@ const char* tuple_elem_type(const char* name, size_t target_idx) {
         }
 #line 72 "src/main.vl"
         i += 1;
-        __loop_cont_126: __attribute__((unused));
+        __loop_cont_131: __attribute__((unused));
     }
-    __loop_break_126: __attribute__((unused));
+    __loop_break_131: __attribute__((unused));
 #line 74 "src/main.vl"
     return "";
 }
@@ -13775,9 +14356,9 @@ const char* tuple_c_name(const char* name) {
     for (int32_t it = 0; ((velo_cmp_gt_u_s(((usize)strlen(clean)), 0) && velo_cmp_eq_u_s(clean[0], '@'))); it++) {
 #line 82 "src/main.vl"
         clean = copy_slice_to_string(clean, 1, (((usize)strlen(clean)) - 1));
-        __loop_cont_128: __attribute__((unused));
+        __loop_cont_133: __attribute__((unused));
     }
-    __loop_break_128: __attribute__((unused));
+    __loop_break_133: __attribute__((unused));
 #line 84 "src/main.vl"
     StringBuilder sb = create_sb((((usize)strlen(clean)) + 16));
 #line 85 "src/main.vl"
@@ -13811,9 +14392,9 @@ const char* tuple_c_name(const char* name) {
         }
 #line 100 "src/main.vl"
         i += 1;
-        __loop_cont_129: __attribute__((unused));
+        __loop_cont_134: __attribute__((unused));
     }
-    __loop_break_129: __attribute__((unused));
+    __loop_break_134: __attribute__((unused));
 #line 102 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -14144,9 +14725,9 @@ const char* strip_pointer_prefix(const char* type_name) {
             buf[i] = type_name[(1 + i)];
 #line 143 "src/main.vl"
             i += 1;
-            __loop_cont_130: __attribute__((unused));
+            __loop_cont_135: __attribute__((unused));
         }
-        __loop_break_130: __attribute__((unused));
+        __loop_break_135: __attribute__((unused));
 #line 145 "src/main.vl"
         buf[plen] = ((uint8_t)(0));
 #line 146 "src/main.vl"
@@ -14179,9 +14760,9 @@ const char* prepend_pointer_prefix(const char* type_name) {
         buf[(1 + i)] = type_name[i];
 #line 161 "src/main.vl"
         i += 1;
-        __loop_cont_131: __attribute__((unused));
+        __loop_cont_136: __attribute__((unused));
     }
-    __loop_break_131: __attribute__((unused));
+    __loop_break_136: __attribute__((unused));
 #line 163 "src/main.vl"
     buf[plen] = ((uint8_t)(0));
 #line 164 "src/main.vl"
@@ -14279,9 +14860,9 @@ const char* opt_type_c_name(const char* name) {
 #line 205 "src/main.vl"
             i += 1;
         }
-        __loop_cont_132: __attribute__((unused));
+        __loop_cont_137: __attribute__((unused));
     }
-    __loop_break_132: __attribute__((unused));
+    __loop_break_137: __attribute__((unused));
 #line 207 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -14312,9 +14893,9 @@ const char* make_optional_type(const char* name) {
         buf[(1 + i)] = name[i];
 #line 220 "src/main.vl"
         i += 1;
-        __loop_cont_133: __attribute__((unused));
+        __loop_cont_138: __attribute__((unused));
     }
-    __loop_break_133: __attribute__((unused));
+    __loop_break_138: __attribute__((unused));
 #line 222 "src/main.vl"
     buf[(len + 1)] = ((uint8_t)(0));
 #line 223 "src/main.vl"
@@ -14437,9 +15018,9 @@ bool types_are_compatible(const char* expected, const char* actual) {
             }
 #line 276 "src/main.vl"
             i += 1;
-            __loop_cont_134: __attribute__((unused));
+            __loop_cont_139: __attribute__((unused));
         }
-        __loop_break_134: __attribute__((unused));
+        __loop_break_139: __attribute__((unused));
 #line 278 "src/main.vl"
         return true;
     }
@@ -14489,9 +15070,9 @@ bool is_or_type(const char* name) {
         }
 #line 293 "src/main.vl"
         i += 1;
-        __loop_cont_135: __attribute__((unused));
+        __loop_cont_140: __attribute__((unused));
     }
-    __loop_break_135: __attribute__((unused));
+    __loop_break_140: __attribute__((unused));
 #line 295 "src/main.vl"
     return false;
 }
@@ -14533,9 +15114,9 @@ const char* or_type_success(const char* name) {
         }
 #line 308 "src/main.vl"
         idx += 1;
-        __loop_cont_136: __attribute__((unused));
+        __loop_cont_141: __attribute__((unused));
     }
-    __loop_break_136: __attribute__((unused));
+    __loop_break_141: __attribute__((unused));
 #line 310 "src/main.vl"
     return name;
 }
@@ -14577,9 +15158,9 @@ const char* or_type_error(const char* name) {
         }
 #line 323 "src/main.vl"
         idx += 1;
-        __loop_cont_137: __attribute__((unused));
+        __loop_cont_142: __attribute__((unused));
     }
-    __loop_break_137: __attribute__((unused));
+    __loop_break_142: __attribute__((unused));
 #line 325 "src/main.vl"
     return "";
 }
@@ -14632,9 +15213,9 @@ const char* or_type_c_name(const char* name) {
 #line 342 "src/main.vl"
             i += 1;
         }
-        __loop_cont_138: __attribute__((unused));
+        __loop_cont_143: __attribute__((unused));
     }
-    __loop_break_138: __attribute__((unused));
+    __loop_break_143: __attribute__((unused));
 #line 344 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -14661,9 +15242,9 @@ bool is_fixed_array_type(const char* name) {
     for (int32_t it = 0; ((((i < len) && velo_cmp_ge_u_s(clean[i], '0')) && velo_cmp_le_u_s(clean[i], '9'))); it++) {
 #line 355 "src/main.vl"
         i += 1;
-        __loop_cont_139: __attribute__((unused));
+        __loop_cont_144: __attribute__((unused));
     }
-    __loop_break_139: __attribute__((unused));
+    __loop_break_144: __attribute__((unused));
 #line 357 "src/main.vl"
     if (((velo_cmp_eq_u_s(i, 1) || (i >= len)) || velo_cmp_ne_u_s(clean[i], ']'))) {
 #line 357 "src/main.vl"
@@ -14699,9 +15280,9 @@ int64_t fixed_array_len(const char* name) {
         res = ((res * 10) + ((int64_t)((clean[i] - '0'))));
 #line 371 "src/main.vl"
         i += 1;
-        __loop_cont_140: __attribute__((unused));
+        __loop_cont_145: __attribute__((unused));
     }
-    __loop_break_140: __attribute__((unused));
+    __loop_break_145: __attribute__((unused));
 #line 373 "src/main.vl"
     return res;
 }
@@ -14728,9 +15309,9 @@ const char* fixed_array_elem_type(const char* name) {
     for (int32_t it = 0; (((i < len) && velo_cmp_ne_u_s(clean[i], ']'))); it++) {
 #line 384 "src/main.vl"
         i += 1;
-        __loop_cont_141: __attribute__((unused));
+        __loop_cont_146: __attribute__((unused));
     }
-    __loop_break_141: __attribute__((unused));
+    __loop_break_146: __attribute__((unused));
 #line 386 "src/main.vl"
     if ((((i + 1) < len) && velo_cmp_eq_u_s(clean[i], ']'))) {
 #line 387 "src/main.vl"
@@ -15939,349 +16520,351 @@ ProgramNode* make_program_node(StmtNode* first_decl, size_t count) {
 #line 27 "src/main.vl"
 void init_parser(Parser* p, const char* filename, const char* source, Token* tokens, size_t count) {
 #line 28 "src/main.vl"
-    p->filename = filename;
+    diag_register_source(filename, source);
 #line 29 "src/main.vl"
-    p->source = source;
+    p->filename = filename;
 #line 30 "src/main.vl"
-    p->tokens = tokens;
+    p->source = source;
 #line 31 "src/main.vl"
-    p->token_count = count;
+    p->tokens = tokens;
 #line 32 "src/main.vl"
-    p->pos = 0;
+    p->token_count = count;
 #line 33 "src/main.vl"
-    p->had_error = false;
+    p->pos = 0;
 #line 34 "src/main.vl"
-    p->anon_counter = 0;
+    p->had_error = false;
 #line 35 "src/main.vl"
-    p->first_anon = NULL;
+    p->anon_counter = 0;
 #line 36 "src/main.vl"
-    p->last_anon = NULL;
+    p->first_anon = NULL;
 #line 37 "src/main.vl"
-    p->anon_count = 0;
+    p->last_anon = NULL;
 #line 38 "src/main.vl"
-    p->expr_depth = 0;
+    p->anon_count = 0;
 #line 39 "src/main.vl"
+    p->expr_depth = 0;
+#line 40 "src/main.vl"
     p->stmt_depth = 0;
 }
 
-#line 43 "src/main.vl"
+#line 44 "src/main.vl"
 void parser_add_anon_decl(Parser* p, StmtNode* decl) {
-#line 44 "src/main.vl"
+#line 45 "src/main.vl"
     if ((decl == NULL)) {
-#line 44 "src/main.vl"
+#line 45 "src/main.vl"
         return;
     }
-#line 45 "src/main.vl"
-    if ((p->first_anon == NULL)) {
 #line 46 "src/main.vl"
-        p->first_anon = decl;
+    if ((p->first_anon == NULL)) {
 #line 47 "src/main.vl"
+        p->first_anon = decl;
+#line 48 "src/main.vl"
         p->last_anon = decl;
     } else {
-#line 49 "src/main.vl"
-        p->last_anon->next = decl;
 #line 50 "src/main.vl"
+        p->last_anon->next = decl;
+#line 51 "src/main.vl"
         p->last_anon = decl;
     }
-#line 52 "src/main.vl"
+#line 53 "src/main.vl"
     p->anon_count += 1;
 }
 
-#line 56 "src/main.vl"
-const char* parser_next_anon_name(Parser* p) {
 #line 57 "src/main.vl"
-    int32_t id = p->anon_counter;
+const char* parser_next_anon_name(Parser* p) {
 #line 58 "src/main.vl"
-    p->anon_counter += 1;
+    int32_t id = p->anon_counter;
 #line 59 "src/main.vl"
-    StringBuilder sb = create_sb(32);
+    p->anon_counter += 1;
 #line 60 "src/main.vl"
-    sb_append_str((&(sb)), "_velo_anon_act_");
+    StringBuilder sb = create_sb(32);
 #line 61 "src/main.vl"
-    sb_append_int((&(sb)), id);
+    sb_append_str((&(sb)), "_velo_anon_act_");
 #line 62 "src/main.vl"
+    sb_append_int((&(sb)), id);
+#line 63 "src/main.vl"
     return sb_to_string((&(sb)));
 }
 
-#line 65 "src/main.vl"
-Token parser_peek(Parser* p, size_t offset) {
 #line 66 "src/main.vl"
+Token parser_peek(Parser* p, size_t offset) {
+#line 67 "src/main.vl"
     size_t idx = (p->pos + offset);
-#line 67 "src/main.vl"
+#line 68 "src/main.vl"
     if ((idx < p->token_count)) {
-#line 67 "src/main.vl"
+#line 68 "src/main.vl"
         return p->tokens[idx];
     }
-#line 68 "src/main.vl"
+#line 69 "src/main.vl"
     if (velo_cmp_gt_u_s(p->token_count, 0)) {
-#line 68 "src/main.vl"
+#line 69 "src/main.vl"
         return p->tokens[(p->token_count - 1)];
     }
-#line 69 "src/main.vl"
+#line 70 "src/main.vl"
     return (Token){ .kind = TOK_EOF, .start = 0, .length = 0, .line = 1, .col = 1 };
 }
 
-#line 72 "src/main.vl"
-bool parser_is_at_end(Parser* p) {
 #line 73 "src/main.vl"
-    Token tok = parser_peek(p, 0);
+bool parser_is_at_end(Parser* p) {
 #line 74 "src/main.vl"
+    Token tok = parser_peek(p, 0);
+#line 75 "src/main.vl"
     return (tok.kind == TOK_EOF);
 }
 
-#line 77 "src/main.vl"
-Token parser_advance(Parser* p) {
 #line 78 "src/main.vl"
+Token parser_advance(Parser* p) {
+#line 79 "src/main.vl"
     Token tok = parser_peek(p, 0);
-#line 79 "src/main.vl"
+#line 80 "src/main.vl"
     if ((tok.kind != TOK_EOF)) {
-#line 79 "src/main.vl"
+#line 80 "src/main.vl"
         p->pos += 1;
     }
-#line 80 "src/main.vl"
+#line 81 "src/main.vl"
     return tok;
 }
 
-#line 83 "src/main.vl"
+#line 84 "src/main.vl"
 Token parser_previous(Parser* p) {
-#line 84 "src/main.vl"
+#line 85 "src/main.vl"
     if (velo_cmp_gt_u_s(p->pos, 0)) {
-#line 84 "src/main.vl"
+#line 85 "src/main.vl"
         return p->tokens[(p->pos - 1)];
     }
-#line 85 "src/main.vl"
+#line 86 "src/main.vl"
     return parser_peek(p, 0);
 }
 
-#line 89 "src/main.vl"
+#line 90 "src/main.vl"
 bool is_contextual_ident_tok(int32_t k) {
-#line 90 "src/main.vl"
-    if ((((((k == TOK_IDENTIFIER) || (k == TOK_KIND)) || (k == TOK_OP)) || (k == TOK_DATA)) || (k == TOK_TEST))) {
-#line 90 "src/main.vl"
-        return true;
-    }
 #line 91 "src/main.vl"
-    if ((((((k == TOK_USE) || (k == TOK_ACT)) || (k == TOK_LOOP)) || (k == TOK_ZONE)) || (k == TOK_DEFER))) {
+    if ((((((k == TOK_IDENTIFIER) || (k == TOK_KIND)) || (k == TOK_OP)) || (k == TOK_DATA)) || (k == TOK_TEST))) {
 #line 91 "src/main.vl"
         return true;
     }
 #line 92 "src/main.vl"
-    if (((((((((k == TOK_RETURN) || (k == TOK_BREAK)) || (k == TOK_CONTINUE)) || (k == TOK_ON)) || (k == TOK_EXTERN)) || (k == TOK_FAIL)) || (k == TOK_UNSAFE)) || (k == TOK_ASM))) {
+    if ((((((k == TOK_USE) || (k == TOK_ACT)) || (k == TOK_LOOP)) || (k == TOK_ZONE)) || (k == TOK_DEFER))) {
 #line 92 "src/main.vl"
         return true;
     }
 #line 93 "src/main.vl"
+    if (((((((((k == TOK_RETURN) || (k == TOK_BREAK)) || (k == TOK_CONTINUE)) || (k == TOK_ON)) || (k == TOK_EXTERN)) || (k == TOK_FAIL)) || (k == TOK_UNSAFE)) || (k == TOK_ASM))) {
+#line 93 "src/main.vl"
+        return true;
+    }
+#line 94 "src/main.vl"
     return false;
 }
 
-#line 97 "src/main.vl"
-bool parser_check(Parser* p, int32_t kind) {
 #line 98 "src/main.vl"
+bool parser_check(Parser* p, int32_t kind) {
+#line 99 "src/main.vl"
     Token tok = parser_peek(p, 0);
-#line 99 "src/main.vl"
+#line 100 "src/main.vl"
     if (((kind == TOK_IDENTIFIER) && ((((tok.kind == TOK_KIND) || (tok.kind == TOK_OP)) || (tok.kind == TOK_DATA)) || (tok.kind == TOK_TEST)))) {
-#line 99 "src/main.vl"
+#line 100 "src/main.vl"
         return true;
     }
-#line 100 "src/main.vl"
+#line 101 "src/main.vl"
     return (tok.kind == kind);
 }
 
-#line 104 "src/main.vl"
-Token parser_consume_ident(Parser* p, const char* err_msg) {
 #line 105 "src/main.vl"
+Token parser_consume_ident(Parser* p, const char* err_msg) {
+#line 106 "src/main.vl"
     Token tok = parser_peek(p, 0);
-#line 106 "src/main.vl"
+#line 107 "src/main.vl"
     if (is_contextual_ident_tok(tok.kind)) {
-#line 106 "src/main.vl"
+#line 107 "src/main.vl"
         return parser_advance(p);
     }
-#line 107 "src/main.vl"
-    report_parse(p, p->filename, tok.line, tok.col, tok.length, err_msg);
 #line 108 "src/main.vl"
-    p->had_error = true;
+    report_parse(p, p->filename, tok.line, tok.col, tok.length, err_msg);
 #line 109 "src/main.vl"
+    p->had_error = true;
+#line 110 "src/main.vl"
     return tok;
 }
 
-#line 112 "src/main.vl"
-bool parser_match(Parser* p, int32_t kind) {
 #line 113 "src/main.vl"
-    if (parser_check(p, kind)) {
+bool parser_match(Parser* p, int32_t kind) {
 #line 114 "src/main.vl"
-        parser_advance(p);
+    if (parser_check(p, kind)) {
 #line 115 "src/main.vl"
+        parser_advance(p);
+#line 116 "src/main.vl"
         return true;
     }
-#line 117 "src/main.vl"
+#line 118 "src/main.vl"
     return false;
 }
 
-#line 120 "src/main.vl"
-Token parser_consume(Parser* p, int32_t kind, const char* err_msg) {
 #line 121 "src/main.vl"
+Token parser_consume(Parser* p, int32_t kind, const char* err_msg) {
+#line 122 "src/main.vl"
     Token tok = parser_peek(p, 0);
-#line 122 "src/main.vl"
+#line 123 "src/main.vl"
     if (parser_check(p, kind)) {
-#line 122 "src/main.vl"
+#line 123 "src/main.vl"
         return parser_advance(p);
     }
-#line 123 "src/main.vl"
-    report_parse(p, p->filename, tok.line, tok.col, tok.length, err_msg);
 #line 124 "src/main.vl"
-    p->had_error = true;
+    report_parse(p, p->filename, tok.line, tok.col, tok.length, err_msg);
 #line 125 "src/main.vl"
+    p->had_error = true;
+#line 126 "src/main.vl"
     return tok;
 }
 
-#line 129 "src/main.vl"
-void parser_skip_newlines(Parser* p) {
 #line 130 "src/main.vl"
-    for (int32_t it = 0; ((parser_check(p, TOK_NEWLINE) || parser_check(p, TOK_SEMICOLON))); it++) {
+void parser_skip_newlines(Parser* p) {
 #line 131 "src/main.vl"
+    for (int32_t it = 0; ((parser_check(p, TOK_NEWLINE) || parser_check(p, TOK_SEMICOLON))); it++) {
+#line 132 "src/main.vl"
         parser_advance(p);
-        __loop_cont_142: __attribute__((unused));
+        __loop_cont_147: __attribute__((unused));
     }
-    __loop_break_142: __attribute__((unused));
+    __loop_break_147: __attribute__((unused));
 }
 
-#line 136 "src/main.vl"
-const char* get_string_literal_text(const char* source, Token tok) {
 #line 137 "src/main.vl"
+const char* get_string_literal_text(const char* source, Token tok) {
+#line 138 "src/main.vl"
     return process_string_literal(source, tok.start, tok.length);
 }
 
-#line 141 "src/main.vl"
-bool is_struct_literal(Parser* p) {
 #line 142 "src/main.vl"
-    Token tok0 = parser_peek(p, 0);
+bool is_struct_literal(Parser* p) {
 #line 143 "src/main.vl"
+    Token tok0 = parser_peek(p, 0);
+#line 144 "src/main.vl"
     Token tok1 = parser_peek(p, 1);
-#line 144 "src/main.vl"
-    if ((tok0.kind != TOK_IDENTIFIER)) {
-#line 144 "src/main.vl"
-        return false;
-    }
 #line 145 "src/main.vl"
-    uint8_t first_char = p->source[tok0.start];
-#line 146 "src/main.vl"
-    if ((velo_cmp_lt_u_s(first_char, 'A') || velo_cmp_gt_u_s(first_char, 'Z'))) {
-#line 146 "src/main.vl"
+    if ((tok0.kind != TOK_IDENTIFIER)) {
+#line 145 "src/main.vl"
         return false;
     }
-#line 148 "src/main.vl"
-    size_t idx = 1;
+#line 146 "src/main.vl"
+    uint8_t first_char = p->source[tok0.start];
+#line 147 "src/main.vl"
+    if ((velo_cmp_lt_u_s(first_char, 'A') || velo_cmp_gt_u_s(first_char, 'Z'))) {
+#line 147 "src/main.vl"
+        return false;
+    }
 #line 149 "src/main.vl"
-    if ((tok1.kind == TOK_LBRACKET)) {
+    size_t idx = 1;
 #line 150 "src/main.vl"
-        size_t depth = 1;
+    if ((tok1.kind == TOK_LBRACKET)) {
 #line 151 "src/main.vl"
-        idx = 2;
+        size_t depth = 1;
 #line 152 "src/main.vl"
-        for (int32_t it = 0; ((((p->pos + idx) < p->token_count) && velo_cmp_gt_u_s(depth, 0))); it++) {
+        idx = 2;
 #line 153 "src/main.vl"
+        for (int32_t it = 0; ((((p->pos + idx) < p->token_count) && velo_cmp_gt_u_s(depth, 0))); it++) {
+#line 154 "src/main.vl"
             Token t = parser_peek(p, idx);
-#line 154 "src/main.vl"
+#line 155 "src/main.vl"
             if ((t.kind == TOK_LBRACKET)) {
-#line 154 "src/main.vl"
+#line 155 "src/main.vl"
                 depth += 1;
             } else
-#line 155 "src/main.vl"
+#line 156 "src/main.vl"
             if ((t.kind == TOK_RBRACKET)) {
-#line 155 "src/main.vl"
+#line 156 "src/main.vl"
                 depth -= 1;
             }
-#line 156 "src/main.vl"
+#line 157 "src/main.vl"
             idx += 1;
-            __loop_cont_143: __attribute__((unused));
+            __loop_cont_148: __attribute__((unused));
         }
-        __loop_break_143: __attribute__((unused));
-#line 158 "src/main.vl"
+        __loop_break_148: __attribute__((unused));
+#line 159 "src/main.vl"
         if (velo_cmp_gt_u_s(depth, 0)) {
-#line 158 "src/main.vl"
+#line 159 "src/main.vl"
             return false;
         }
     }
-#line 161 "src/main.vl"
+#line 162 "src/main.vl"
     Token brace_tok = parser_peek(p, idx);
-#line 162 "src/main.vl"
+#line 163 "src/main.vl"
     if ((brace_tok.kind != TOK_LBRACE)) {
-#line 162 "src/main.vl"
+#line 163 "src/main.vl"
         return false;
     }
-#line 163 "src/main.vl"
+#line 164 "src/main.vl"
     idx += 1;
-#line 165 "src/main.vl"
-    for (int32_t it = 0; (((p->pos + idx) < p->token_count)); it++) {
 #line 166 "src/main.vl"
-        Token t = parser_peek(p, idx);
+    for (int32_t it = 0; (((p->pos + idx) < p->token_count)); it++) {
 #line 167 "src/main.vl"
+        Token t = parser_peek(p, idx);
+#line 168 "src/main.vl"
         if (((t.kind != TOK_NEWLINE) && (t.kind != TOK_SEMICOLON))) {
-#line 168 "src/main.vl"
+#line 169 "src/main.vl"
             if ((t.kind == TOK_RBRACE)) {
-#line 168 "src/main.vl"
+#line 169 "src/main.vl"
                 return true;
             }
-#line 169 "src/main.vl"
-            if (is_contextual_ident_tok(t.kind)) {
 #line 170 "src/main.vl"
+            if (is_contextual_ident_tok(t.kind)) {
+#line 171 "src/main.vl"
                 Token next_t = parser_peek(p, (idx + 1));
-#line 171 "src/main.vl"
+#line 172 "src/main.vl"
                 if ((next_t.kind == TOK_COLON)) {
-#line 171 "src/main.vl"
+#line 172 "src/main.vl"
                     return true;
                 }
             }
-#line 173 "src/main.vl"
+#line 174 "src/main.vl"
             return false;
         }
-#line 175 "src/main.vl"
+#line 176 "src/main.vl"
         idx += 1;
-        __loop_cont_144: __attribute__((unused));
+        __loop_cont_149: __attribute__((unused));
     }
-    __loop_break_144: __attribute__((unused));
-#line 177 "src/main.vl"
+    __loop_break_149: __attribute__((unused));
+#line 178 "src/main.vl"
     return false;
 }
 
-#line 181 "src/main.vl"
+#line 182 "src/main.vl"
 bool is_generic_call(Parser* p) {
-#line 182 "src/main.vl"
+#line 183 "src/main.vl"
     if ((!parser_check(p, TOK_LBRACKET))) {
-#line 182 "src/main.vl"
+#line 183 "src/main.vl"
         return false;
     }
-#line 183 "src/main.vl"
-    size_t depth = 1;
 #line 184 "src/main.vl"
-    size_t idx = 1;
+    size_t depth = 1;
 #line 185 "src/main.vl"
-    for (int32_t it = 0; ((((p->pos + idx) < p->token_count) && velo_cmp_gt_u_s(depth, 0))); it++) {
+    size_t idx = 1;
 #line 186 "src/main.vl"
+    for (int32_t it = 0; ((((p->pos + idx) < p->token_count) && velo_cmp_gt_u_s(depth, 0))); it++) {
+#line 187 "src/main.vl"
         Token t = parser_peek(p, idx);
-#line 187 "src/main.vl"
+#line 188 "src/main.vl"
         if ((t.kind == TOK_LBRACKET)) {
-#line 187 "src/main.vl"
+#line 188 "src/main.vl"
             depth += 1;
         } else
-#line 188 "src/main.vl"
+#line 189 "src/main.vl"
         if ((t.kind == TOK_RBRACKET)) {
-#line 188 "src/main.vl"
+#line 189 "src/main.vl"
             depth -= 1;
         }
-#line 189 "src/main.vl"
+#line 190 "src/main.vl"
         idx += 1;
-        __loop_cont_145: __attribute__((unused));
+        __loop_cont_150: __attribute__((unused));
     }
-    __loop_break_145: __attribute__((unused));
-#line 191 "src/main.vl"
+    __loop_break_150: __attribute__((unused));
+#line 192 "src/main.vl"
     if (velo_cmp_gt_u_s(depth, 0)) {
-#line 191 "src/main.vl"
+#line 192 "src/main.vl"
         return false;
     }
-#line 192 "src/main.vl"
-    Token next_tok = parser_peek(p, idx);
 #line 193 "src/main.vl"
+    Token next_tok = parser_peek(p, idx);
+#line 194 "src/main.vl"
     return (next_tok.kind == TOK_LPAREN);
 }
 
@@ -16297,9 +16880,9 @@ ExprNode* parse_factor(Parser* p) {
         ExprNode* right = parse_unary(p);
 #line 15 "src/main.vl"
         expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
-        __loop_cont_146: __attribute__((unused));
+        __loop_cont_151: __attribute__((unused));
     }
-    __loop_break_146: __attribute__((unused));
+    __loop_break_151: __attribute__((unused));
 #line 17 "src/main.vl"
     return expr;
 }
@@ -16316,9 +16899,9 @@ ExprNode* parse_term(Parser* p) {
         ExprNode* right = parse_factor(p);
 #line 26 "src/main.vl"
         expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
-        __loop_cont_147: __attribute__((unused));
+        __loop_cont_152: __attribute__((unused));
     }
-    __loop_break_147: __attribute__((unused));
+    __loop_break_152: __attribute__((unused));
 #line 28 "src/main.vl"
     return expr;
 }
@@ -16335,9 +16918,9 @@ ExprNode* parse_shift(Parser* p) {
         ExprNode* right = parse_term(p);
 #line 37 "src/main.vl"
         expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
-        __loop_cont_148: __attribute__((unused));
+        __loop_cont_153: __attribute__((unused));
     }
-    __loop_break_148: __attribute__((unused));
+    __loop_break_153: __attribute__((unused));
 #line 39 "src/main.vl"
     return expr;
 }
@@ -16354,9 +16937,9 @@ ExprNode* parse_comparison(Parser* p) {
         ExprNode* right = parse_shift(p);
 #line 48 "src/main.vl"
         expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
-        __loop_cont_149: __attribute__((unused));
+        __loop_cont_154: __attribute__((unused));
     }
-    __loop_break_149: __attribute__((unused));
+    __loop_break_154: __attribute__((unused));
 #line 50 "src/main.vl"
     return expr;
 }
@@ -16373,9 +16956,9 @@ ExprNode* parse_equality(Parser* p) {
         ExprNode* right = parse_comparison(p);
 #line 59 "src/main.vl"
         expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
-        __loop_cont_150: __attribute__((unused));
+        __loop_cont_155: __attribute__((unused));
     }
-    __loop_break_150: __attribute__((unused));
+    __loop_break_155: __attribute__((unused));
 #line 61 "src/main.vl"
     return expr;
 }
@@ -16392,9 +16975,9 @@ ExprNode* parse_bitwise_and(Parser* p) {
         ExprNode* right = parse_equality(p);
 #line 70 "src/main.vl"
         expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
-        __loop_cont_151: __attribute__((unused));
+        __loop_cont_156: __attribute__((unused));
     }
-    __loop_break_151: __attribute__((unused));
+    __loop_break_156: __attribute__((unused));
 #line 72 "src/main.vl"
     return expr;
 }
@@ -16411,9 +16994,9 @@ ExprNode* parse_bitwise_xor(Parser* p) {
         ExprNode* right = parse_bitwise_and(p);
 #line 81 "src/main.vl"
         expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
-        __loop_cont_152: __attribute__((unused));
+        __loop_cont_157: __attribute__((unused));
     }
-    __loop_break_152: __attribute__((unused));
+    __loop_break_157: __attribute__((unused));
 #line 83 "src/main.vl"
     return expr;
 }
@@ -16430,9 +17013,9 @@ ExprNode* parse_bitwise_or(Parser* p) {
         ExprNode* right = parse_bitwise_xor(p);
 #line 92 "src/main.vl"
         expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
-        __loop_cont_153: __attribute__((unused));
+        __loop_cont_158: __attribute__((unused));
     }
-    __loop_break_153: __attribute__((unused));
+    __loop_break_158: __attribute__((unused));
 #line 94 "src/main.vl"
     return expr;
 }
@@ -16449,9 +17032,9 @@ ExprNode* parse_logical_and(Parser* p) {
         ExprNode* right = parse_bitwise_or(p);
 #line 103 "src/main.vl"
         expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
-        __loop_cont_154: __attribute__((unused));
+        __loop_cont_159: __attribute__((unused));
     }
-    __loop_break_154: __attribute__((unused));
+    __loop_break_159: __attribute__((unused));
 #line 105 "src/main.vl"
     return expr;
 }
@@ -16497,9 +17080,9 @@ ExprNode* parse_logical_or(Parser* p) {
 #line 129 "src/main.vl"
             expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
         }
-        __loop_cont_155: __attribute__((unused));
+        __loop_cont_160: __attribute__((unused));
     }
-    __loop_break_155: __attribute__((unused));
+    __loop_break_160: __attribute__((unused));
 #line 132 "src/main.vl"
     return expr;
 }
@@ -16516,9 +17099,9 @@ ExprNode* parse_coalesce(Parser* p) {
         ExprNode* right = parse_logical_or(p);
 #line 141 "src/main.vl"
         expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col);
-        __loop_cont_156: __attribute__((unused));
+        __loop_cont_161: __attribute__((unused));
     }
-    __loop_break_156: __attribute__((unused));
+    __loop_break_161: __attribute__((unused));
 #line 143 "src/main.vl"
     return expr;
 }
@@ -16629,9 +17212,9 @@ StmtNode* parse_on_stmt(Parser* p) {
                 cur_val = next_val;
 #line 50 "src/main.vl"
                 val_count += 1;
-                __loop_cont_158: __attribute__((unused));
+                __loop_cont_163: __attribute__((unused));
             }
-            __loop_break_158: __attribute__((unused));
+            __loop_break_163: __attribute__((unused));
 #line 52 "src/main.vl"
             if ((parser_check(p, TOK_FAT_ARROW) || parser_check(p, TOK_COLON))) {
 #line 53 "src/main.vl"
@@ -16678,9 +17261,9 @@ StmtNode* parse_on_stmt(Parser* p) {
         case_count += 1;
 #line 80 "src/main.vl"
         parser_skip_newlines(p);
-        __loop_cont_157: __attribute__((unused));
+        __loop_cont_162: __attribute__((unused));
     }
-    __loop_break_157: __attribute__((unused));
+    __loop_break_162: __attribute__((unused));
 #line 83 "src/main.vl"
     parser_consume(p, TOK_RBRACE, "Expected '}' at end of on block");
 #line 84 "src/main.vl"
@@ -16714,9 +17297,9 @@ StmtNode* parse_asm_stmt(Parser* p) {
         for (int32_t it = 0; ((((!parser_check(p, TOK_RPAREN)) && (!parser_check(p, TOK_RBRACE))) && (!parser_check(p, TOK_EOF)))); it++) {
 #line 103 "src/main.vl"
             parser_advance(p);
-            __loop_cont_159: __attribute__((unused));
+            __loop_cont_164: __attribute__((unused));
         }
-        __loop_break_159: __attribute__((unused));
+        __loop_break_164: __attribute__((unused));
 #line 105 "src/main.vl"
         if (parser_check(p, TOK_RPAREN)) {
 #line 105 "src/main.vl"
@@ -16751,11 +17334,11 @@ StmtNode* parse_asm_stmt(Parser* p) {
             for (int32_t it = 0; ((((!parser_check(p, TOK_RPAREN)) && (!parser_check(p, TOK_RBRACE))) && (!parser_check(p, TOK_EOF)))); it++) {
 #line 121 "src/main.vl"
                 parser_advance(p);
-                __loop_cont_161: __attribute__((unused));
+                __loop_cont_166: __attribute__((unused));
             }
-            __loop_break_161: __attribute__((unused));
+            __loop_break_166: __attribute__((unused));
 #line 123 "src/main.vl"
-            goto __loop_break_160;
+            goto __loop_break_165;
         }
 #line 125 "src/main.vl"
         for (int32_t it = 0; ((((!parser_check(p, TOK_COLON)) && (!parser_check(p, TOK_RPAREN))) && (!parser_check(p, TOK_EOF)))); it++) {
@@ -16771,18 +17354,18 @@ StmtNode* parse_asm_stmt(Parser* p) {
                 for (int32_t it = 0; (((((!parser_check(p, TOK_COMMA)) && (!parser_check(p, TOK_COLON))) && (!parser_check(p, TOK_RPAREN))) && (!parser_check(p, TOK_EOF)))); it++) {
 #line 131 "src/main.vl"
                     parser_advance(p);
-                    __loop_cont_163: __attribute__((unused));
+                    __loop_cont_168: __attribute__((unused));
                 }
-                __loop_break_163: __attribute__((unused));
+                __loop_break_168: __attribute__((unused));
 #line 133 "src/main.vl"
                 if (parser_match(p, TOK_COMMA)) {
 #line 133 "src/main.vl"
                     parser_skip_newlines(p);
 #line 133 "src/main.vl"
-                    goto __loop_cont_162;
+                    goto __loop_cont_167;
                 }
 #line 134 "src/main.vl"
-                goto __loop_break_162;
+                goto __loop_break_167;
             }
 #line 136 "src/main.vl"
             Token str_tok = parser_advance(p);
@@ -16827,16 +17410,16 @@ StmtNode* parse_asm_stmt(Parser* p) {
                 parser_skip_newlines(p);
             } else {
 #line 153 "src/main.vl"
-                goto __loop_break_162;
+                goto __loop_break_167;
             }
-            __loop_cont_162: __attribute__((unused));
+            __loop_cont_167: __attribute__((unused));
         }
-        __loop_break_162: __attribute__((unused));
+        __loop_break_167: __attribute__((unused));
 #line 156 "src/main.vl"
         section += 1;
-        __loop_cont_160: __attribute__((unused));
+        __loop_cont_165: __attribute__((unused));
     }
-    __loop_break_160: __attribute__((unused));
+    __loop_break_165: __attribute__((unused));
 #line 159 "src/main.vl"
     parser_skip_newlines(p);
 #line 160 "src/main.vl"
@@ -16895,9 +17478,9 @@ StmtNode* parse_block(Parser* p) {
         }
 #line 40 "src/main.vl"
         parser_skip_newlines(p);
-        __loop_cont_164: __attribute__((unused));
+        __loop_cont_169: __attribute__((unused));
     }
-    __loop_break_164: __attribute__((unused));
+    __loop_break_169: __attribute__((unused));
 #line 43 "src/main.vl"
     parser_consume(p, TOK_RBRACE, "Expected '}' at end of block");
 #line 44 "src/main.vl"
@@ -16984,9 +17567,9 @@ StmtNode* parse_loop_stmt(Parser* p) {
                         parser_advance(p);
 #line 100 "src/main.vl"
                         guard += 1;
-                        __loop_cont_165: __attribute__((unused));
+                        __loop_cont_170: __attribute__((unused));
                     }
-                    __loop_break_165: __attribute__((unused));
+                    __loop_break_170: __attribute__((unused));
                 }
 #line 103 "src/main.vl"
                 parser_consume(p, TOK_OF, "Expected 'of' after loop bindings");
@@ -17123,11 +17706,11 @@ StmtNode* parse_destructure_stmt(Parser* p, bool is_mut, int32_t line, int32_t c
 #line 185 "src/main.vl"
         if ((!parser_match(p, TOK_COMMA))) {
 #line 186 "src/main.vl"
-            goto __loop_break_166;
+            goto __loop_break_171;
         }
-        __loop_cont_166: __attribute__((unused));
+        __loop_cont_171: __attribute__((unused));
     }
-    __loop_break_166: __attribute__((unused));
+    __loop_break_171: __attribute__((unused));
 #line 189 "src/main.vl"
     parser_consume(p, TOK_RPAREN, "Expected ')' after destructuring variables");
 #line 190 "src/main.vl"
@@ -17436,9 +18019,9 @@ ExprNode* parse_lit_bracket_list(Parser* p) {
 #line 37 "src/main.vl"
                 more = false;
             }
-            __loop_cont_167: __attribute__((unused));
+            __loop_cont_172: __attribute__((unused));
         }
-        __loop_break_167: __attribute__((unused));
+        __loop_break_172: __attribute__((unused));
     }
 #line 41 "src/main.vl"
     return first;
@@ -17456,9 +18039,9 @@ size_t lit_chain_count(ExprNode* first) {
         n += 1;
 #line 51 "src/main.vl"
         cur = cur->next;
-        __loop_cont_168: __attribute__((unused));
+        __loop_cont_173: __attribute__((unused));
     }
-    __loop_break_168: __attribute__((unused));
+    __loop_break_173: __attribute__((unused));
 #line 53 "src/main.vl"
     return n;
 }
@@ -17569,9 +18152,9 @@ ExprNode* parse_heap_literal(Parser* p) {
 #line 99 "src/main.vl"
                     more_pairs = false;
                 }
-                __loop_cont_169: __attribute__((unused));
+                __loop_cont_174: __attribute__((unused));
             }
-            __loop_break_169: __attribute__((unused));
+            __loop_break_174: __attribute__((unused));
         }
 #line 102 "src/main.vl"
         parser_consume(p, TOK_RBRACKET, "Expected ']' at end of heap map literal");
@@ -17623,9 +18206,9 @@ const char* format_c_hex_with_suffix(const char* source, size_t start, size_t le
         }
 #line 130 "src/main.vl"
         i += 1;
-        __loop_cont_170: __attribute__((unused));
+        __loop_cont_175: __attribute__((unused));
     }
-    __loop_break_170: __attribute__((unused));
+    __loop_break_175: __attribute__((unused));
 #line 132 "src/main.vl"
     if ((sfx != NULL)) {
 #line 133 "src/main.vl"
@@ -17640,9 +18223,9 @@ const char* format_c_hex_with_suffix(const char* source, size_t start, size_t le
             count += 1;
 #line 138 "src/main.vl"
             j += 1;
-            __loop_cont_171: __attribute__((unused));
+            __loop_cont_176: __attribute__((unused));
         }
-        __loop_break_171: __attribute__((unused));
+        __loop_break_176: __attribute__((unused));
     }
 #line 141 "src/main.vl"
     buf[count] = ((uint8_t)(0));
@@ -17883,9 +18466,9 @@ ExprNode* parse_anon_act(Parser* p) {
 #line 38 "src/main.vl"
                 more_params = false;
             }
-            __loop_cont_172: __attribute__((unused));
+            __loop_cont_177: __attribute__((unused));
         }
-        __loop_break_172: __attribute__((unused));
+        __loop_break_177: __attribute__((unused));
     }
 #line 42 "src/main.vl"
     parser_consume(p, TOK_RPAREN, "Expected ')' after parameters");
@@ -18031,11 +18614,11 @@ ExprNode* parse_primary(Parser* p) {
 #line 127 "src/main.vl"
                 if ((!parser_match(p, TOK_COMMA))) {
 #line 128 "src/main.vl"
-                    goto __loop_break_173;
+                    goto __loop_break_178;
                 }
-                __loop_cont_173: __attribute__((unused));
+                __loop_cont_178: __attribute__((unused));
             }
-            __loop_break_173: __attribute__((unused));
+            __loop_break_178: __attribute__((unused));
 #line 131 "src/main.vl"
             parser_consume(p, TOK_RBRACKET, "Expected ']' after type arguments in struct literal");
 #line 132 "src/main.vl"
@@ -18087,9 +18670,9 @@ ExprNode* parse_primary(Parser* p) {
             }
 #line 160 "src/main.vl"
             parser_skip_newlines(p);
-            __loop_cont_174: __attribute__((unused));
+            __loop_cont_179: __attribute__((unused));
         }
-        __loop_break_174: __attribute__((unused));
+        __loop_break_179: __attribute__((unused));
 #line 162 "src/main.vl"
         parser_consume(p, TOK_RBRACE, "Expected '}' at end of struct literal");
 #line 163 "src/main.vl"
@@ -18198,9 +18781,9 @@ ExprNode* parse_primary(Parser* p) {
 #line 232 "src/main.vl"
                         more_args = false;
                     }
-                    __loop_cont_175: __attribute__((unused));
+                    __loop_cont_180: __attribute__((unused));
                 }
-                __loop_break_175: __attribute__((unused));
+                __loop_break_180: __attribute__((unused));
             }
 #line 236 "src/main.vl"
             parser_consume(p, TOK_RPAREN, "Expected ')' after variant arguments");
@@ -18250,9 +18833,9 @@ ExprNode* parse_primary(Parser* p) {
 #line 253 "src/main.vl"
                     more_elems = false;
                 }
-                __loop_cont_176: __attribute__((unused));
+                __loop_cont_181: __attribute__((unused));
             }
-            __loop_break_176: __attribute__((unused));
+            __loop_break_181: __attribute__((unused));
         }
 #line 257 "src/main.vl"
         parser_consume(p, TOK_RBRACKET, "Expected ']' at end of shelf literal");
@@ -18322,9 +18905,9 @@ ExprNode* parse_primary(Parser* p) {
 #line 275 "src/main.vl"
                     more_pairs = false;
                 }
-                __loop_cont_177: __attribute__((unused));
+                __loop_cont_182: __attribute__((unused));
             }
-            __loop_break_177: __attribute__((unused));
+            __loop_break_182: __attribute__((unused));
         }
 #line 278 "src/main.vl"
         parser_consume(p, TOK_RBRACKET, "Expected ']' at end of map literal");
@@ -18381,9 +18964,9 @@ ExprNode* parse_primary(Parser* p) {
 #line 300 "src/main.vl"
                     more_elems = false;
                 }
-                __loop_cont_178: __attribute__((unused));
+                __loop_cont_183: __attribute__((unused));
             }
-            __loop_break_178: __attribute__((unused));
+            __loop_break_183: __attribute__((unused));
         }
 #line 303 "src/main.vl"
         parser_consume(p, TOK_RBRACKET, "Expected ']' at end of array literal");
@@ -18434,11 +19017,11 @@ ExprNode* parse_primary(Parser* p) {
 #line 330 "src/main.vl"
                 if ((!parser_match(p, TOK_COMMA))) {
 #line 331 "src/main.vl"
-                    goto __loop_break_179;
+                    goto __loop_break_184;
                 }
-                __loop_cont_179: __attribute__((unused));
+                __loop_cont_184: __attribute__((unused));
             }
-            __loop_break_179: __attribute__((unused));
+            __loop_break_184: __attribute__((unused));
 #line 334 "src/main.vl"
             parser_consume(p, TOK_RPAREN, "Expected ')' after tuple elements");
 #line 335 "src/main.vl"
@@ -18533,11 +19116,11 @@ ExprNode* parse_postfix(Parser* p) {
 #line 52 "src/main.vl"
                 if ((!parser_match(p, TOK_COMMA))) {
 #line 53 "src/main.vl"
-                    goto __loop_break_181;
+                    goto __loop_break_186;
                 }
-                __loop_cont_181: __attribute__((unused));
+                __loop_cont_186: __attribute__((unused));
             }
-            __loop_break_181: __attribute__((unused));
+            __loop_break_186: __attribute__((unused));
 #line 56 "src/main.vl"
             parser_consume(p, TOK_RBRACKET, "Expected ']' after generic type arguments");
 #line 57 "src/main.vl"
@@ -18580,9 +19163,9 @@ ExprNode* parse_postfix(Parser* p) {
 #line 77 "src/main.vl"
                         more_args = false;
                     }
-                    __loop_cont_182: __attribute__((unused));
+                    __loop_cont_187: __attribute__((unused));
                 }
-                __loop_break_182: __attribute__((unused));
+                __loop_break_187: __attribute__((unused));
             }
 #line 81 "src/main.vl"
             parser_consume(p, TOK_RPAREN, "Expected ')' after argument list");
@@ -18658,9 +19241,9 @@ ExprNode* parse_postfix(Parser* p) {
 #line 116 "src/main.vl"
                         more_args = false;
                     }
-                    __loop_cont_183: __attribute__((unused));
+                    __loop_cont_188: __attribute__((unused));
                 }
-                __loop_break_183: __attribute__((unused));
+                __loop_break_188: __attribute__((unused));
             }
 #line 120 "src/main.vl"
             parser_consume(p, TOK_RPAREN, "Expected ')' after argument list");
@@ -18670,9 +19253,9 @@ ExprNode* parse_postfix(Parser* p) {
 #line 123 "src/main.vl"
             parsing_postfix = false;
         }
-        __loop_cont_180: __attribute__((unused));
+        __loop_cont_185: __attribute__((unused));
     }
-    __loop_break_180: __attribute__((unused));
+    __loop_break_185: __attribute__((unused));
 #line 126 "src/main.vl"
     return expr;
 }
@@ -18851,9 +19434,9 @@ const char* mangle_type_for_op(const char* t) {
     for (int32_t it = 0; (((ptr_count < len) && velo_cmp_eq_u_s(t[ptr_count], '@'))); it++) {
 #line 46 "src/main.vl"
         ptr_count += 1;
-        __loop_cont_184: __attribute__((unused));
+        __loop_cont_189: __attribute__((unused));
     }
-    __loop_break_184: __attribute__((unused));
+    __loop_break_189: __attribute__((unused));
 #line 48 "src/main.vl"
     StringBuilder sb = create_sb((len + 16));
 #line 49 "src/main.vl"
@@ -18864,9 +19447,9 @@ const char* mangle_type_for_op(const char* t) {
         sb_append_str((&(sb)), "ptr_");
 #line 52 "src/main.vl"
         p += 1;
-        __loop_cont_185: __attribute__((unused));
+        __loop_cont_190: __attribute__((unused));
     }
-    __loop_break_185: __attribute__((unused));
+    __loop_break_190: __attribute__((unused));
 #line 54 "src/main.vl"
     size_t i = ptr_count;
 #line 55 "src/main.vl"
@@ -18885,9 +19468,9 @@ const char* mangle_type_for_op(const char* t) {
         }
 #line 62 "src/main.vl"
         i += 1;
-        __loop_cont_186: __attribute__((unused));
+        __loop_cont_191: __attribute__((unused));
     }
-    __loop_break_186: __attribute__((unused));
+    __loop_break_191: __attribute__((unused));
 #line 64 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -18914,9 +19497,9 @@ const char* mangle_op_func_name(int32_t op, ParamNode* first_param, size_t param
         sb_append_str((&(sb)), mangled_t);
 #line 78 "src/main.vl"
         cur = cur->next;
-        __loop_cont_187: __attribute__((unused));
+        __loop_cont_192: __attribute__((unused));
     }
-    __loop_break_187: __attribute__((unused));
+    __loop_break_192: __attribute__((unused));
 #line 80 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -19001,11 +19584,11 @@ const char* parse_type_params(Parser* p) {
 #line 35 "src/main.vl"
         if ((!parser_match(p, TOK_COMMA))) {
 #line 36 "src/main.vl"
-            goto __loop_break_188;
+            goto __loop_break_193;
         }
-        __loop_cont_188: __attribute__((unused));
+        __loop_cont_193: __attribute__((unused));
     }
-    __loop_break_188: __attribute__((unused));
+    __loop_break_193: __attribute__((unused));
 #line 39 "src/main.vl"
     parser_consume(p, TOK_RBRACKET, "Expected ']' after type parameters");
 #line 40 "src/main.vl"
@@ -19210,9 +19793,9 @@ StmtNode* parse_data_decl(Parser* p) {
 #line 119 "src/main.vl"
             report_parse(p, "parse", attr_tok.line, attr_tok.col, attr_tok.length, "Unknown data attribute (expected 'align' or 'packed')");
         }
-        __loop_cont_189: __attribute__((unused));
+        __loop_cont_194: __attribute__((unused));
     }
-    __loop_break_189: __attribute__((unused));
+    __loop_break_194: __attribute__((unused));
 #line 123 "src/main.vl"
     parser_consume(p, TOK_LBRACE, "Expected '{' after struct name");
 #line 124 "src/main.vl"
@@ -19266,9 +19849,9 @@ StmtNode* parse_data_decl(Parser* p) {
         parser_match(p, TOK_COMMA);
 #line 154 "src/main.vl"
         parser_skip_newlines(p);
-        __loop_cont_190: __attribute__((unused));
+        __loop_cont_195: __attribute__((unused));
     }
-    __loop_break_190: __attribute__((unused));
+    __loop_break_195: __attribute__((unused));
 #line 157 "src/main.vl"
     parser_consume(p, TOK_RBRACE, "Expected '}' after struct body");
 #line 158 "src/main.vl"
@@ -19386,11 +19969,11 @@ StmtNode* parse_kind_decl(Parser* p) {
 #line 222 "src/main.vl"
                     if ((!parser_match(p, TOK_COMMA))) {
 #line 222 "src/main.vl"
-                        goto __loop_break_192;
+                        goto __loop_break_197;
                     }
-                    __loop_cont_192: __attribute__((unused));
+                    __loop_cont_197: __attribute__((unused));
                 }
-                __loop_break_192: __attribute__((unused));
+                __loop_break_197: __attribute__((unused));
             }
 #line 225 "src/main.vl"
             parser_consume(p, TOK_RPAREN, "Expected ')' after variant fields");
@@ -19417,9 +20000,9 @@ StmtNode* parse_kind_decl(Parser* p) {
         parser_match(p, TOK_COMMA);
 #line 239 "src/main.vl"
         parser_skip_newlines(p);
-        __loop_cont_191: __attribute__((unused));
+        __loop_cont_196: __attribute__((unused));
     }
-    __loop_break_191: __attribute__((unused));
+    __loop_break_196: __attribute__((unused));
 #line 242 "src/main.vl"
     parser_consume(p, TOK_RBRACE, "Expected '}' after kind body");
 #line 243 "src/main.vl"
@@ -19501,9 +20084,9 @@ StmtNode* parse_pact_decl(Parser* p) {
 #line 292 "src/main.vl"
                     more_params = false;
                 }
-                __loop_cont_194: __attribute__((unused));
+                __loop_cont_199: __attribute__((unused));
             }
-            __loop_break_194: __attribute__((unused));
+            __loop_break_199: __attribute__((unused));
         }
 #line 296 "src/main.vl"
         parser_consume(p, TOK_RPAREN, "Expected ')' after parameters");
@@ -19534,9 +20117,9 @@ StmtNode* parse_pact_decl(Parser* p) {
         }
 #line 314 "src/main.vl"
         method_count += 1;
-        __loop_cont_193: __attribute__((unused));
+        __loop_cont_198: __attribute__((unused));
     }
-    __loop_break_193: __attribute__((unused));
+    __loop_break_198: __attribute__((unused));
 #line 317 "src/main.vl"
     parser_consume(p, TOK_RBRACE, "Expected '}' after pact body");
 #line 318 "src/main.vl"
@@ -19580,9 +20163,9 @@ StmtNode* parse_use_decl(Parser* p) {
                 buf[i] = mod_path[i];
 #line 34 "src/main.vl"
                 i += 1;
-                __loop_cont_196: __attribute__((unused));
+                __loop_cont_201: __attribute__((unused));
             }
-            __loop_break_196: __attribute__((unused));
+            __loop_break_201: __attribute__((unused));
 #line 36 "src/main.vl"
             buf[((usize)strlen(mod_path))] = '.';
 #line 37 "src/main.vl"
@@ -19593,16 +20176,16 @@ StmtNode* parse_use_decl(Parser* p) {
                 buf[((((usize)strlen(mod_path)) + 1) + j)] = part_str[j];
 #line 40 "src/main.vl"
                 j += 1;
-                __loop_cont_197: __attribute__((unused));
+                __loop_cont_202: __attribute__((unused));
             }
-            __loop_break_197: __attribute__((unused));
+            __loop_break_202: __attribute__((unused));
 #line 42 "src/main.vl"
             buf[total_len] = ((uint8_t)(0));
 #line 43 "src/main.vl"
             mod_path = ((const char*)(buf));
-            __loop_cont_195: __attribute__((unused));
+            __loop_cont_200: __attribute__((unused));
         }
-        __loop_break_195: __attribute__((unused));
+        __loop_break_200: __attribute__((unused));
     }
 #line 47 "src/main.vl"
     StmtNode* node = make_use_decl(mod_path, use_tok.line, use_tok.col);
@@ -19667,13 +20250,13 @@ StmtNode* parse_use_decl(Parser* p) {
 #line 81 "src/main.vl"
                 if ((!parser_match(p, TOK_COMMA))) {
 #line 82 "src/main.vl"
-                    goto __loop_break_198;
+                    goto __loop_break_203;
                 }
 #line 84 "src/main.vl"
                 parser_skip_newlines(p);
-                __loop_cont_198: __attribute__((unused));
+                __loop_cont_203: __attribute__((unused));
             }
-            __loop_break_198: __attribute__((unused));
+            __loop_break_203: __attribute__((unused));
 #line 86 "src/main.vl"
             parser_consume(p, TOK_RBRACE, "Expected '}' after imported symbols list");
         } else {
@@ -19760,9 +20343,9 @@ StmtNode* parse_function_decl(Parser* p) {
 #line 139 "src/main.vl"
                 more_params = false;
             }
-            __loop_cont_199: __attribute__((unused));
+            __loop_cont_204: __attribute__((unused));
         }
-        __loop_break_199: __attribute__((unused));
+        __loop_break_204: __attribute__((unused));
     }
 #line 144 "src/main.vl"
     parser_consume(p, TOK_RPAREN, "Expected ')' after parameters");
@@ -19868,9 +20451,9 @@ StmtNode* parse_extern_decl(Parser* p) {
 #line 208 "src/main.vl"
                 more_params = false;
             }
-            __loop_cont_200: __attribute__((unused));
+            __loop_cont_205: __attribute__((unused));
         }
-        __loop_break_200: __attribute__((unused));
+        __loop_break_205: __attribute__((unused));
     }
 #line 213 "src/main.vl"
     parser_consume(p, TOK_RPAREN, "Expected ')' after parameters");
@@ -19938,9 +20521,9 @@ const char* wrap_type_modifiers(Parser* p, const char* base_type, size_t at_coun
             buf[i] = '@';
 #line 23 "src/main.vl"
             i += 1;
-            __loop_cont_201: __attribute__((unused));
+            __loop_cont_206: __attribute__((unused));
         }
-        __loop_break_201: __attribute__((unused));
+        __loop_break_206: __attribute__((unused));
 #line 24 "src/main.vl"
         size_t j = 0;
 #line 25 "src/main.vl"
@@ -19949,9 +20532,9 @@ const char* wrap_type_modifiers(Parser* p, const char* base_type, size_t at_coun
             buf[(at_count + j)] = res[j];
 #line 25 "src/main.vl"
             j += 1;
-            __loop_cont_202: __attribute__((unused));
+            __loop_cont_207: __attribute__((unused));
         }
-        __loop_break_202: __attribute__((unused));
+        __loop_break_207: __attribute__((unused));
 #line 26 "src/main.vl"
         buf[total_len] = ((uint8_t)(0));
 #line 27 "src/main.vl"
@@ -20002,9 +20585,9 @@ const char* parse_type_annotation_ex(Parser* p, bool allow_or) {
     for (int32_t it = 0; (parser_match(p, TOK_AT)); it++) {
 #line 54 "src/main.vl"
         at_count += 1;
-        __loop_cont_203: __attribute__((unused));
+        __loop_cont_208: __attribute__((unused));
     }
-    __loop_break_203: __attribute__((unused));
+    __loop_break_208: __attribute__((unused));
 #line 57 "src/main.vl"
     if (parser_match(p, TOK_ACT)) {
 #line 58 "src/main.vl"
@@ -20031,11 +20614,11 @@ const char* parse_type_annotation_ex(Parser* p, bool allow_or) {
 #line 69 "src/main.vl"
             if ((!parser_match(p, TOK_COMMA))) {
 #line 70 "src/main.vl"
-                goto __loop_break_204;
+                goto __loop_break_209;
             }
-            __loop_cont_204: __attribute__((unused));
+            __loop_cont_209: __attribute__((unused));
         }
-        __loop_break_204: __attribute__((unused));
+        __loop_break_209: __attribute__((unused));
 #line 73 "src/main.vl"
         parser_consume(p, TOK_RPAREN, "Expected ')' after parameter types in function type");
 #line 74 "src/main.vl"
@@ -20119,11 +20702,11 @@ const char* parse_type_annotation_ex(Parser* p, bool allow_or) {
 #line 119 "src/main.vl"
             if ((!parser_match(p, TOK_COMMA))) {
 #line 120 "src/main.vl"
-                goto __loop_break_205;
+                goto __loop_break_210;
             }
-            __loop_cont_205: __attribute__((unused));
+            __loop_cont_210: __attribute__((unused));
         }
-        __loop_break_205: __attribute__((unused));
+        __loop_break_210: __attribute__((unused));
 #line 123 "src/main.vl"
         parser_consume(p, TOK_RPAREN, "Expected ')' after tuple element types");
 #line 124 "src/main.vl"
@@ -20264,11 +20847,11 @@ const char* parse_type_annotation_ex(Parser* p, bool allow_or) {
 #line 196 "src/main.vl"
             if ((!parser_match(p, TOK_COMMA))) {
 #line 197 "src/main.vl"
-                goto __loop_break_206;
+                goto __loop_break_211;
             }
-            __loop_cont_206: __attribute__((unused));
+            __loop_cont_211: __attribute__((unused));
         }
-        __loop_break_206: __attribute__((unused));
+        __loop_break_211: __attribute__((unused));
 #line 200 "src/main.vl"
         parser_consume(p, TOK_RBRACKET, "Expected ']' after type arguments");
 #line 201 "src/main.vl"
@@ -20433,9 +21016,9 @@ ProgramNode* parse_program(Parser* p) {
         }
 #line 294 "src/main.vl"
         parser_skip_newlines(p);
-        __loop_cont_207: __attribute__((unused));
+        __loop_cont_212: __attribute__((unused));
     }
-    __loop_break_207: __attribute__((unused));
+    __loop_break_212: __attribute__((unused));
 #line 298 "src/main.vl"
     if ((p->first_anon != NULL)) {
 #line 299 "src/main.vl"
@@ -20499,9 +21082,9 @@ int32_t mono_find_char(const char* s, uint8_t c) {
         }
 #line 22 "src/main.vl"
         i += 1;
-        __loop_cont_208: __attribute__((unused));
+        __loop_cont_213: __attribute__((unused));
     }
-    __loop_break_208: __attribute__((unused));
+    __loop_break_213: __attribute__((unused));
 #line 24 "src/main.vl"
     return (-1);
 }
@@ -20521,18 +21104,18 @@ const char* mono_trim(const char* s) {
     for (int32_t it = 0; (((start < len) && (velo_cmp_eq_u_s(s[start], ' ') || velo_cmp_eq_u_s(s[start], '\t')))); it++) {
 #line 31 "src/main.vl"
         start += 1;
-        __loop_cont_209: __attribute__((unused));
+        __loop_cont_214: __attribute__((unused));
     }
-    __loop_break_209: __attribute__((unused));
+    __loop_break_214: __attribute__((unused));
 #line 32 "src/main.vl"
     size_t end = len;
 #line 33 "src/main.vl"
     for (int32_t it = 0; (((end > start) && (velo_cmp_eq_u_s(s[(end - 1)], ' ') || velo_cmp_eq_u_s(s[(end - 1)], '\t')))); it++) {
 #line 33 "src/main.vl"
         end -= 1;
-        __loop_cont_210: __attribute__((unused));
+        __loop_cont_215: __attribute__((unused));
     }
-    __loop_break_210: __attribute__((unused));
+    __loop_break_215: __attribute__((unused));
 #line 34 "src/main.vl"
     return copy_slice_to_string(s, start, (end - start));
 }
@@ -20572,13 +21155,13 @@ const char* mono_str_replace(const char* src, const char* target, const char* re
 #line 49 "src/main.vl"
                     matched = false;
 #line 49 "src/main.vl"
-                    goto __loop_break_212;
+                    goto __loop_break_217;
                 }
 #line 50 "src/main.vl"
                 j += 1;
-                __loop_cont_212: __attribute__((unused));
+                __loop_cont_217: __attribute__((unused));
             }
-            __loop_break_212: __attribute__((unused));
+            __loop_break_217: __attribute__((unused));
 #line 52 "src/main.vl"
             if (matched) {
 #line 53 "src/main.vl"
@@ -20586,16 +21169,16 @@ const char* mono_str_replace(const char* src, const char* target, const char* re
 #line 54 "src/main.vl"
                 i += tlen;
 #line 55 "src/main.vl"
-                goto __loop_cont_211;
+                goto __loop_cont_216;
             }
         }
 #line 58 "src/main.vl"
         sb_append_char((&(sb)), src[i]);
 #line 59 "src/main.vl"
         i += 1;
-        __loop_cont_211: __attribute__((unused));
+        __loop_cont_216: __attribute__((unused));
     }
-    __loop_break_211: __attribute__((unused));
+    __loop_break_216: __attribute__((unused));
 #line 61 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -20640,9 +21223,9 @@ const char* mono_mangle_type(const char* t) {
         }
 #line 80 "src/main.vl"
         i += 1;
-        __loop_cont_213: __attribute__((unused));
+        __loop_cont_218: __attribute__((unused));
     }
-    __loop_break_213: __attribute__((unused));
+    __loop_break_218: __attribute__((unused));
 #line 82 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -20662,9 +21245,9 @@ const char* mono_normalize_type(const char* t) {
     for (int32_t it = 0; (((at0 < len0) && velo_cmp_eq_u_s(t[at0], '@'))); it++) {
 #line 92 "src/main.vl"
         at0 += 1;
-        __loop_cont_214: __attribute__((unused));
+        __loop_cont_219: __attribute__((unused));
     }
-    __loop_break_214: __attribute__((unused));
+    __loop_break_219: __attribute__((unused));
 #line 93 "src/main.vl"
     if ((((((velo_cmp_eq_u_s(t[at0], 's') && (len0 >= (at0 + 5))) && velo_cmp_eq_u_s(t[(at0 + 1)], 'h')) && velo_cmp_eq_u_s(t[(at0 + 2)], 'e')) && velo_cmp_eq_u_s(t[(at0 + 3)], 'l')) && velo_cmp_eq_u_s(t[(at0 + 4)], 'f'))) {
 #line 93 "src/main.vl"
@@ -20703,9 +21286,9 @@ const char* mono_normalize_type(const char* t) {
     for (int32_t it = 0; (((at_count < len) && velo_cmp_eq_u_s(t[at_count], '@'))); it++) {
 #line 107 "src/main.vl"
         at_count += 1;
-        __loop_cont_215: __attribute__((unused));
+        __loop_cont_220: __attribute__((unused));
     }
-    __loop_break_215: __attribute__((unused));
+    __loop_break_220: __attribute__((unused));
 #line 108 "src/main.vl"
     bool has_bracket = false;
 #line 109 "src/main.vl"
@@ -20717,13 +21300,13 @@ const char* mono_normalize_type(const char* t) {
 #line 111 "src/main.vl"
             has_bracket = true;
 #line 111 "src/main.vl"
-            goto __loop_break_216;
+            goto __loop_break_221;
         }
 #line 112 "src/main.vl"
         k += 1;
-        __loop_cont_216: __attribute__((unused));
+        __loop_cont_221: __attribute__((unused));
     }
-    __loop_break_216: __attribute__((unused));
+    __loop_break_221: __attribute__((unused));
 #line 114 "src/main.vl"
     if ((!has_bracket)) {
 #line 114 "src/main.vl"
@@ -20748,9 +21331,9 @@ const char* mono_normalize_type(const char* t) {
         sb_append_char((&(sb)), '@');
 #line 120 "src/main.vl"
         j += 1;
-        __loop_cont_217: __attribute__((unused));
+        __loop_cont_222: __attribute__((unused));
     }
-    __loop_break_217: __attribute__((unused));
+    __loop_break_222: __attribute__((unused));
 #line 121 "src/main.vl"
     sb_append_str((&(sb)), mangled);
 #line 122 "src/main.vl"
@@ -20777,9 +21360,9 @@ int32_t mono_find_or_sep(const char* s) {
         }
 #line 133 "src/main.vl"
         i += 1;
-        __loop_cont_218: __attribute__((unused));
+        __loop_cont_223: __attribute__((unused));
     }
-    __loop_break_218: __attribute__((unused));
+    __loop_break_223: __attribute__((unused));
 #line 135 "src/main.vl"
     return (-1);
 }
@@ -20887,9 +21470,9 @@ const char* mono_strip_bounds(const char* params) {
         }
 #line 186 "src/main.vl"
         i += 1;
-        __loop_cont_219: __attribute__((unused));
+        __loop_cont_224: __attribute__((unused));
     }
-    __loop_break_219: __attribute__((unused));
+    __loop_break_224: __attribute__((unused));
 #line 188 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -20994,9 +21577,9 @@ StmtNode* mono_find_struct(Monomorphizer* m, const char* name) {
         }
 #line 96 "src/main.vl"
         cur = cur->next;
-        __loop_cont_220: __attribute__((unused));
+        __loop_cont_225: __attribute__((unused));
     }
-    __loop_break_220: __attribute__((unused));
+    __loop_break_225: __attribute__((unused));
 #line 98 "src/main.vl"
     return NULL;
 }
@@ -21014,9 +21597,9 @@ GenericTemplate* mono_find_template(Monomorphizer* m, const char* name) {
         }
 #line 105 "src/main.vl"
         cur = cur->next;
-        __loop_cont_221: __attribute__((unused));
+        __loop_cont_226: __attribute__((unused));
     }
-    __loop_break_221: __attribute__((unused));
+    __loop_break_226: __attribute__((unused));
 #line 107 "src/main.vl"
     return NULL;
 }
@@ -21034,9 +21617,9 @@ bool mono_is_instantiated(Monomorphizer* m, const char* mangled_name) {
         }
 #line 114 "src/main.vl"
         cur = cur->next;
-        __loop_cont_222: __attribute__((unused));
+        __loop_cont_227: __attribute__((unused));
     }
-    __loop_break_222: __attribute__((unused));
+    __loop_break_227: __attribute__((unused));
 #line 116 "src/main.vl"
     WorklistNode* w = m->worklist_head;
 #line 117 "src/main.vl"
@@ -21048,9 +21631,9 @@ bool mono_is_instantiated(Monomorphizer* m, const char* mangled_name) {
         }
 #line 119 "src/main.vl"
         w = w->next;
-        __loop_cont_223: __attribute__((unused));
+        __loop_cont_228: __attribute__((unused));
     }
-    __loop_break_223: __attribute__((unused));
+    __loop_break_228: __attribute__((unused));
 #line 121 "src/main.vl"
     return false;
 }
@@ -21103,9 +21686,9 @@ const char* mono_shelf_elem(const char* t) {
     for (int32_t it = 0; (((at < len) && velo_cmp_eq_u_s(t[at], '@'))); it++) {
 #line 147 "src/main.vl"
         at += 1;
-        __loop_cont_224: __attribute__((unused));
+        __loop_cont_229: __attribute__((unused));
     }
-    __loop_break_224: __attribute__((unused));
+    __loop_break_229: __attribute__((unused));
 #line 148 "src/main.vl"
     if (((((((len >= (at + 5)) && velo_cmp_eq_u_s(t[at], 'h')) && velo_cmp_eq_u_s(t[(at + 1)], 'e')) && velo_cmp_eq_u_s(t[(at + 2)], 'a')) && velo_cmp_eq_u_s(t[(at + 3)], 'p')) && velo_cmp_eq_u_s(t[(at + 4)], ' '))) {
 #line 148 "src/main.vl"
@@ -21147,9 +21730,9 @@ const char* mono_map_mapkey(const char* t) {
     for (int32_t it = 0; (((at < len) && velo_cmp_eq_u_s(t[at], '@'))); it++) {
 #line 163 "src/main.vl"
         at += 1;
-        __loop_cont_225: __attribute__((unused));
+        __loop_cont_230: __attribute__((unused));
     }
-    __loop_break_225: __attribute__((unused));
+    __loop_break_230: __attribute__((unused));
 #line 164 "src/main.vl"
     if (((((((len >= (at + 5)) && velo_cmp_eq_u_s(t[at], 'h')) && velo_cmp_eq_u_s(t[(at + 1)], 'e')) && velo_cmp_eq_u_s(t[(at + 2)], 'a')) && velo_cmp_eq_u_s(t[(at + 3)], 'p')) && velo_cmp_eq_u_s(t[(at + 4)], ' '))) {
 #line 164 "src/main.vl"
@@ -21202,9 +21785,9 @@ const char* mono_map_mapkey(const char* t) {
         }
 #line 177 "src/main.vl"
         i += 1;
-        __loop_cont_226: __attribute__((unused));
+        __loop_cont_231: __attribute__((unused));
     }
-    __loop_break_226: __attribute__((unused));
+    __loop_break_231: __attribute__((unused));
 #line 179 "src/main.vl"
     return NULL;
 }
@@ -21224,9 +21807,9 @@ const char* mono_map_value(const char* t) {
     for (int32_t it = 0; (((at < len) && velo_cmp_eq_u_s(t[at], '@'))); it++) {
 #line 187 "src/main.vl"
         at += 1;
-        __loop_cont_227: __attribute__((unused));
+        __loop_cont_232: __attribute__((unused));
     }
-    __loop_break_227: __attribute__((unused));
+    __loop_break_232: __attribute__((unused));
 #line 188 "src/main.vl"
     if (((((((len >= (at + 5)) && velo_cmp_eq_u_s(t[at], 'h')) && velo_cmp_eq_u_s(t[(at + 1)], 'e')) && velo_cmp_eq_u_s(t[(at + 2)], 'a')) && velo_cmp_eq_u_s(t[(at + 3)], 'p')) && velo_cmp_eq_u_s(t[(at + 4)], ' '))) {
 #line 188 "src/main.vl"
@@ -21277,9 +21860,9 @@ const char* mono_map_value(const char* t) {
         }
 #line 200 "src/main.vl"
         i += 1;
-        __loop_cont_228: __attribute__((unused));
+        __loop_cont_233: __attribute__((unused));
     }
-    __loop_break_228: __attribute__((unused));
+    __loop_break_233: __attribute__((unused));
 #line 202 "src/main.vl"
     return NULL;
 }
@@ -21310,9 +21893,9 @@ void mono_check_type(Monomorphizer* m, const char* t) {
     for (int32_t it = 0; (((at_count < ((usize)strlen(t))) && velo_cmp_eq_u_s(t[at_count], '@'))); it++) {
 #line 217 "src/main.vl"
         at_count += 1;
-        __loop_cont_229: __attribute__((unused));
+        __loop_cont_234: __attribute__((unused));
     }
-    __loop_break_229: __attribute__((unused));
+    __loop_break_234: __attribute__((unused));
 #line 218 "src/main.vl"
     const char* base = copy_slice_to_string(t, at_count, (((size_t)(bracket_pos)) - at_count));
 #line 219 "src/main.vl"
@@ -21382,9 +21965,9 @@ Symbol* scope_lookup_immediate(Scope* sc, const char* name) {
         }
 #line 30 "src/main.vl"
         cur = cur->next;
-        __loop_cont_230: __attribute__((unused));
+        __loop_cont_235: __attribute__((unused));
     }
-    __loop_break_230: __attribute__((unused));
+    __loop_break_235: __attribute__((unused));
 #line 32 "src/main.vl"
     return NULL;
 }
@@ -21404,9 +21987,9 @@ Symbol* scope_lookup(Scope* sc, const char* name) {
         }
 #line 41 "src/main.vl"
         cur_sc = cur_sc->parent;
-        __loop_cont_231: __attribute__((unused));
+        __loop_cont_236: __attribute__((unused));
     }
-    __loop_break_231: __attribute__((unused));
+    __loop_break_236: __attribute__((unused));
 #line 43 "src/main.vl"
     return NULL;
 }
@@ -21660,9 +22243,9 @@ bool struct_add_field(StructSym* st_sym, const char* fname, const char* ftype, b
         for (int32_t it = 0; ((cur->next != NULL)); it++) {
 #line 198 "src/main.vl"
             cur = cur->next;
-            __loop_cont_232: __attribute__((unused));
+            __loop_cont_237: __attribute__((unused));
         }
-        __loop_break_232: __attribute__((unused));
+        __loop_break_237: __attribute__((unused));
 #line 200 "src/main.vl"
         cur->next = f;
     }
@@ -21685,9 +22268,9 @@ StructSym* find_struct(SymbolTable* st, const char* name) {
         }
 #line 213 "src/main.vl"
         cur = cur->next;
-        __loop_cont_233: __attribute__((unused));
+        __loop_cont_238: __attribute__((unused));
     }
-    __loop_break_233: __attribute__((unused));
+    __loop_break_238: __attribute__((unused));
 #line 215 "src/main.vl"
     return NULL;
 }
@@ -21710,9 +22293,9 @@ StructFieldSym* find_struct_field(StructSym* st_sym, const char* fname) {
         }
 #line 226 "src/main.vl"
         cur = cur->next;
-        __loop_cont_234: __attribute__((unused));
+        __loop_cont_239: __attribute__((unused));
     }
-    __loop_break_234: __attribute__((unused));
+    __loop_break_239: __attribute__((unused));
 #line 228 "src/main.vl"
     return NULL;
 }
@@ -21771,9 +22354,9 @@ bool function_add_param(FunctionSym* fn_sym, const char* pname, const char* ptyp
         for (int32_t it = 0; ((cur->next != NULL)); it++) {
 #line 263 "src/main.vl"
             cur = cur->next;
-            __loop_cont_235: __attribute__((unused));
+            __loop_cont_240: __attribute__((unused));
         }
-        __loop_break_235: __attribute__((unused));
+        __loop_break_240: __attribute__((unused));
 #line 265 "src/main.vl"
         cur->next = p;
     }
@@ -21796,9 +22379,9 @@ FunctionSym* find_function(SymbolTable* st, const char* name) {
         }
 #line 278 "src/main.vl"
         cur = cur->next;
-        __loop_cont_236: __attribute__((unused));
+        __loop_cont_241: __attribute__((unused));
     }
-    __loop_break_236: __attribute__((unused));
+    __loop_break_241: __attribute__((unused));
 #line 280 "src/main.vl"
     return NULL;
 }
@@ -21862,9 +22445,9 @@ bool kind_add_variant(KindSym* k_sym, const char* name, int32_t disc, bool has_d
         for (int32_t it = 0; ((cur->next != NULL)); it++) {
 #line 315 "src/main.vl"
             cur = cur->next;
-            __loop_cont_237: __attribute__((unused));
+            __loop_cont_242: __attribute__((unused));
         }
-        __loop_break_237: __attribute__((unused));
+        __loop_break_242: __attribute__((unused));
 #line 316 "src/main.vl"
         cur->next = v;
     }
@@ -21892,9 +22475,9 @@ KindSym* find_kind(SymbolTable* st, const char* name) {
         }
 #line 328 "src/main.vl"
         cur = cur->next;
-        __loop_cont_238: __attribute__((unused));
+        __loop_cont_243: __attribute__((unused));
     }
-    __loop_break_238: __attribute__((unused));
+    __loop_break_243: __attribute__((unused));
 #line 330 "src/main.vl"
     return NULL;
 }
@@ -21917,9 +22500,9 @@ VariantSym* find_variant(KindSym* k_sym, const char* vname) {
         }
 #line 339 "src/main.vl"
         cur = cur->next;
-        __loop_cont_239: __attribute__((unused));
+        __loop_cont_244: __attribute__((unused));
     }
-    __loop_break_239: __attribute__((unused));
+    __loop_break_244: __attribute__((unused));
 #line 341 "src/main.vl"
     return NULL;
 }
@@ -21942,9 +22525,9 @@ KindSym* find_kind_by_variant(SymbolTable* st, const char* vname) {
         }
 #line 350 "src/main.vl"
         cur_k = cur_k->next;
-        __loop_cont_240: __attribute__((unused));
+        __loop_cont_245: __attribute__((unused));
     }
-    __loop_break_240: __attribute__((unused));
+    __loop_break_245: __attribute__((unused));
 #line 352 "src/main.vl"
     return NULL;
 }
@@ -21991,9 +22574,9 @@ PactSym* find_pact(SymbolTable* st, const char* name) {
         }
 #line 375 "src/main.vl"
         cur = cur->next;
-        __loop_cont_241: __attribute__((unused));
+        __loop_cont_246: __attribute__((unused));
     }
-    __loop_break_241: __attribute__((unused));
+    __loop_break_246: __attribute__((unused));
 #line 377 "src/main.vl"
     return NULL;
 }
@@ -22041,17 +22624,17 @@ const char* get_act_return_type(const char* name) {
             for (int32_t it = 0; (((start < len) && (velo_cmp_eq_u_s(clean[start], ' ') || velo_cmp_eq_u_s(clean[start], '\t')))); it++) {
 #line 27 "src/main.vl"
                 start += 1;
-                __loop_cont_243: __attribute__((unused));
+                __loop_cont_248: __attribute__((unused));
             }
-            __loop_break_243: __attribute__((unused));
+            __loop_break_248: __attribute__((unused));
 #line 29 "src/main.vl"
             return copy_slice_to_string(clean, start, (len - start));
         }
 #line 31 "src/main.vl"
         i += 1;
-        __loop_cont_242: __attribute__((unused));
+        __loop_cont_247: __attribute__((unused));
     }
-    __loop_break_242: __attribute__((unused));
+    __loop_break_247: __attribute__((unused));
 #line 33 "src/main.vl"
     return "void";
 }
@@ -22077,9 +22660,9 @@ const char* mangle_act_type(const char* t) {
     for (int32_t it = 0; (((i < len) && velo_cmp_ne_u_s(clean[i], '('))); it++) {
 #line 46 "src/main.vl"
         i += 1;
-        __loop_cont_244: __attribute__((unused));
+        __loop_cont_249: __attribute__((unused));
     }
-    __loop_break_244: __attribute__((unused));
+    __loop_break_249: __attribute__((unused));
 #line 47 "src/main.vl"
     if ((i >= len)) {
 #line 47 "src/main.vl"
@@ -22130,9 +22713,9 @@ const char* mangle_act_type(const char* t) {
         }
 #line 67 "src/main.vl"
         i += 1;
-        __loop_cont_245: __attribute__((unused));
+        __loop_cont_250: __attribute__((unused));
     }
-    __loop_break_245: __attribute__((unused));
+    __loop_break_250: __attribute__((unused));
 #line 69 "src/main.vl"
     if (((i < len) && velo_cmp_eq_u_s(clean[i], ')'))) {
 #line 69 "src/main.vl"
@@ -22144,9 +22727,9 @@ const char* mangle_act_type(const char* t) {
     for (int32_t it = 0; ((((i + 1) < len) && (!(velo_cmp_eq_u_s(clean[i], '-') && velo_cmp_eq_u_s(clean[(i + 1)], '>'))))); it++) {
 #line 75 "src/main.vl"
         i += 1;
-        __loop_cont_246: __attribute__((unused));
+        __loop_cont_251: __attribute__((unused));
     }
-    __loop_break_246: __attribute__((unused));
+    __loop_break_251: __attribute__((unused));
 #line 77 "src/main.vl"
     if (((i + 1) < len)) {
 #line 78 "src/main.vl"
@@ -22174,9 +22757,9 @@ const char* mangle_act_type(const char* t) {
         }
 #line 93 "src/main.vl"
         i += 1;
-        __loop_cont_247: __attribute__((unused));
+        __loop_cont_252: __attribute__((unused));
     }
-    __loop_break_247: __attribute__((unused));
+    __loop_break_252: __attribute__((unused));
 #line 96 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -22194,9 +22777,9 @@ bool act_types_contains(ActTypeNode* list, const char* type_name) {
         }
 #line 111 "src/main.vl"
         cur = cur->next;
-        __loop_cont_248: __attribute__((unused));
+        __loop_cont_253: __attribute__((unused));
     }
-    __loop_break_248: __attribute__((unused));
+    __loop_break_253: __attribute__((unused));
 #line 113 "src/main.vl"
     return false;
 }
@@ -22251,9 +22834,9 @@ const char* strip_type_spaces(const char* t) {
         }
 #line 140 "src/main.vl"
         i += 1;
-        __loop_cont_249: __attribute__((unused));
+        __loop_cont_254: __attribute__((unused));
     }
-    __loop_break_249: __attribute__((unused));
+    __loop_break_254: __attribute__((unused));
 #line 142 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -22305,9 +22888,9 @@ const char* make_ptr_type_str(const char* t) {
         buf[(i + 1)] = t[i];
 #line 25 "src/main.vl"
         i += 1;
-        __loop_cont_250: __attribute__((unused));
+        __loop_cont_255: __attribute__((unused));
     }
-    __loop_break_250: __attribute__((unused));
+    __loop_break_255: __attribute__((unused));
 #line 27 "src/main.vl"
     buf[(len + 1)] = ((uint8_t)(0));
 #line 28 "src/main.vl"
@@ -22931,7 +23514,7 @@ bool int_literal_exceeds_i64(const char* text) {
 #line 238 "src/main.vl"
         if ((!ok)) {
 #line 238 "src/main.vl"
-            goto __loop_break_251;
+            goto __loop_break_256;
         }
 #line 239 "src/main.vl"
         if (((velo_cmp_gt_u_s(digits, 0) || (hex && (d != 0))) || ((!hex) && velo_cmp_ne_u_s(c, '0')))) {
@@ -22945,9 +23528,9 @@ bool int_literal_exceeds_i64(const char* text) {
         }
 #line 243 "src/main.vl"
         at += 1;
-        __loop_cont_251: __attribute__((unused));
+        __loop_cont_256: __attribute__((unused));
     }
-    __loop_break_251: __attribute__((unused));
+    __loop_break_256: __attribute__((unused));
 #line 245 "src/main.vl"
     if (velo_cmp_eq_u_s(digits, 0)) {
 #line 245 "src/main.vl"
@@ -22991,9 +23574,9 @@ bool int_literal_exceeds_i64(const char* text) {
             }
 #line 259 "src/main.vl"
             i += 1;
-            __loop_cont_252: __attribute__((unused));
+            __loop_cont_257: __attribute__((unused));
         }
-        __loop_break_252: __attribute__((unused));
+        __loop_break_257: __attribute__((unused));
 #line 261 "src/main.vl"
         return true;
     }
@@ -23029,9 +23612,9 @@ bool int_literal_exceeds_i64(const char* text) {
         }
 #line 273 "src/main.vl"
         i += 1;
-        __loop_cont_253: __attribute__((unused));
+        __loop_cont_258: __attribute__((unused));
     }
-    __loop_break_253: __attribute__((unused));
+    __loop_break_258: __attribute__((unused));
 #line 275 "src/main.vl"
     return false;
 }
@@ -23148,9 +23731,9 @@ const char* shelf_literal_elem(SymbolTable* st, ExprNode* expr) {
         }
 #line 61 "src/main.vl"
         cur = cur->next;
-        __loop_cont_254: __attribute__((unused));
+        __loop_cont_259: __attribute__((unused));
     }
-    __loop_break_254: __attribute__((unused));
+    __loop_break_259: __attribute__((unused));
 #line 63 "src/main.vl"
     if ((!is_mixed)) {
 #line 64 "src/main.vl"
@@ -23239,9 +23822,9 @@ const char* shelf_literal_elem(SymbolTable* st, ExprNode* expr) {
         }
 #line 102 "src/main.vl"
         cur = cur->next;
-        __loop_cont_255: __attribute__((unused));
+        __loop_cont_260: __attribute__((unused));
     }
-    __loop_break_255: __attribute__((unused));
+    __loop_break_260: __attribute__((unused));
 #line 104 "src/main.vl"
     expr->type_name = "dyn";
 #line 104 "src/main.vl"
@@ -23390,34 +23973,34 @@ const char* shelf_root_binding_name(ExprNode* expr) {
 #line 68 "src/main.vl"
             cur = cur->target;
 #line 68 "src/main.vl"
-            goto __loop_cont_256;
+            goto __loop_cont_261;
         }
 #line 69 "src/main.vl"
         if ((cur->kind == EXPR_INDEX)) {
 #line 69 "src/main.vl"
             cur = cur->target;
 #line 69 "src/main.vl"
-            goto __loop_cont_256;
+            goto __loop_cont_261;
         }
 #line 70 "src/main.vl"
         if ((cur->kind == EXPR_CAST)) {
 #line 70 "src/main.vl"
             cur = cur->operand;
 #line 70 "src/main.vl"
-            goto __loop_cont_256;
+            goto __loop_cont_261;
         }
 #line 71 "src/main.vl"
         if (((cur->kind == EXPR_DEREF) || (cur->kind == EXPR_ADDRESS_OF))) {
 #line 71 "src/main.vl"
             cur = cur->operand;
 #line 71 "src/main.vl"
-            goto __loop_cont_256;
+            goto __loop_cont_261;
         }
 #line 72 "src/main.vl"
         return NULL;
-        __loop_cont_256: __attribute__((unused));
+        __loop_cont_261: __attribute__((unused));
     }
-    __loop_break_256: __attribute__((unused));
+    __loop_break_261: __attribute__((unused));
 #line 74 "src/main.vl"
     return NULL;
 }
@@ -23803,9 +24386,9 @@ void check_shelf_call_args(SymbolTable* st, ExprNode* expr, FunctionSym* fn_sym)
         cur_p = cur_p->next;
 #line 282 "src/main.vl"
         cur_a = cur_a->next;
-        __loop_cont_257: __attribute__((unused));
+        __loop_cont_262: __attribute__((unused));
     }
-    __loop_break_257: __attribute__((unused));
+    __loop_break_262: __attribute__((unused));
 }
 
 #line 10 "src/main.vl"
@@ -23893,9 +24476,9 @@ bool stmt_unconditionally_exits(StmtNode* stmt) {
             }
 #line 19 "src/main.vl"
             cur = cur->next;
-            __loop_cont_258: __attribute__((unused));
+            __loop_cont_263: __attribute__((unused));
         }
-        __loop_break_258: __attribute__((unused));
+        __loop_break_263: __attribute__((unused));
     }
 #line 22 "src/main.vl"
     if (((stmt->kind == STMT_IF) && (stmt->else_branch != NULL))) {
@@ -24503,9 +25086,9 @@ const char* check_coll9_literal_elem(SymbolTable* st, ExprNode* expr) {
         }
 #line 67 "src/main.vl"
         cur = cur->next;
-        __loop_cont_259: __attribute__((unused));
+        __loop_cont_264: __attribute__((unused));
     }
-    __loop_break_259: __attribute__((unused));
+    __loop_break_264: __attribute__((unused));
 #line 69 "src/main.vl"
     if ((!is_mixed)) {
 #line 70 "src/main.vl"
@@ -24816,7 +25399,7 @@ const char* check_or_catch_expr(SymbolTable* st, ExprNode* expr) {
 #line 228 "src/main.vl"
                 last_s = cur;
 #line 228 "src/main.vl"
-                goto __loop_break_260;
+                goto __loop_break_265;
             }
 #line 229 "src/main.vl"
             check_statement(st, st->current_func_ret_type, cur);
@@ -24827,9 +25410,9 @@ const char* check_or_catch_expr(SymbolTable* st, ExprNode* expr) {
             }
 #line 231 "src/main.vl"
             cur = cur->next;
-            __loop_cont_260: __attribute__((unused));
+            __loop_cont_265: __attribute__((unused));
         }
-        __loop_break_260: __attribute__((unused));
+        __loop_break_265: __attribute__((unused));
 #line 233 "src/main.vl"
         if ((last_s == NULL)) {
 #line 234 "src/main.vl"
@@ -24946,9 +25529,9 @@ size_t map_comma_pos(const char* clean, size_t len) {
         }
 #line 34 "src/main.vl"
         i += 1;
-        __loop_cont_261: __attribute__((unused));
+        __loop_cont_266: __attribute__((unused));
     }
-    __loop_break_261: __attribute__((unused));
+    __loop_break_266: __attribute__((unused));
 #line 36 "src/main.vl"
     return len;
 }
@@ -25009,18 +25592,18 @@ const char* map_key_type(const char* type_name) {
     for (int32_t it = 0; (((kstart < comma) && velo_cmp_eq_u_s(clean[kstart], ' '))); it++) {
 #line 58 "src/main.vl"
         kstart += 1;
-        __loop_cont_262: __attribute__((unused));
+        __loop_cont_267: __attribute__((unused));
     }
-    __loop_break_262: __attribute__((unused));
+    __loop_break_267: __attribute__((unused));
 #line 59 "src/main.vl"
     size_t kstop = comma;
 #line 59 "src/main.vl"
     for (int32_t it = 0; (((kstop > kstart) && velo_cmp_eq_u_s(clean[(kstop - 1)], ' '))); it++) {
 #line 59 "src/main.vl"
         kstop -= 1;
-        __loop_cont_263: __attribute__((unused));
+        __loop_cont_268: __attribute__((unused));
     }
-    __loop_break_263: __attribute__((unused));
+    __loop_break_268: __attribute__((unused));
 #line 60 "src/main.vl"
     if ((kstop == kstart)) {
 #line 60 "src/main.vl"
@@ -25064,18 +25647,18 @@ const char* map_value_type(const char* type_name) {
     for (int32_t it = 0; (((vstart < (len - 1)) && velo_cmp_eq_u_s(clean[vstart], ' '))); it++) {
 #line 73 "src/main.vl"
         vstart += 1;
-        __loop_cont_264: __attribute__((unused));
+        __loop_cont_269: __attribute__((unused));
     }
-    __loop_break_264: __attribute__((unused));
+    __loop_break_269: __attribute__((unused));
 #line 74 "src/main.vl"
     size_t vstop = (len - 1);
 #line 74 "src/main.vl"
     for (int32_t it = 0; (((vstop > vstart) && velo_cmp_eq_u_s(clean[(vstop - 1)], ' '))); it++) {
 #line 74 "src/main.vl"
         vstop -= 1;
-        __loop_cont_265: __attribute__((unused));
+        __loop_cont_270: __attribute__((unused));
     }
-    __loop_break_265: __attribute__((unused));
+    __loop_break_270: __attribute__((unused));
 #line 75 "src/main.vl"
     if ((vstop == vstart)) {
 #line 75 "src/main.vl"
@@ -25292,9 +25875,9 @@ const char* map_literal_kv(SymbolTable* st, ExprNode* expr) {
         expect_key = (!expect_key);
 #line 84 "src/main.vl"
         cur = cur->next;
-        __loop_cont_266: __attribute__((unused));
+        __loop_cont_271: __attribute__((unused));
     }
-    __loop_break_266: __attribute__((unused));
+    __loop_break_271: __attribute__((unused));
 #line 86 "src/main.vl"
     bool is_mixed = false;
 #line 86 "src/main.vl"
@@ -25360,9 +25943,9 @@ const char* map_literal_kv(SymbolTable* st, ExprNode* expr) {
         expect_key = (!expect_key);
 #line 97 "src/main.vl"
         cur = cur->next;
-        __loop_cont_267: __attribute__((unused));
+        __loop_cont_272: __attribute__((unused));
     }
-    __loop_break_267: __attribute__((unused));
+    __loop_break_272: __attribute__((unused));
 #line 99 "src/main.vl"
     const char* hpfx = "Map[";
 #line 100 "src/main.vl"
@@ -25427,9 +26010,9 @@ const char* map_literal_kv(SymbolTable* st, ExprNode* expr) {
         expect_key = (!expect_key);
 #line 116 "src/main.vl"
         cur = cur->next;
-        __loop_cont_268: __attribute__((unused));
+        __loop_cont_273: __attribute__((unused));
     }
-    __loop_break_268: __attribute__((unused));
+    __loop_break_273: __attribute__((unused));
 #line 118 "src/main.vl"
     expr->type_name = map_join5(hpfx, k0, ", ", "dyn", "]");
 #line 118 "src/main.vl"
@@ -25823,9 +26406,9 @@ void check_map_call_args(SymbolTable* st, ExprNode* expr, FunctionSym* fn_sym) {
         cur_p = cur_p->next;
 #line 260 "src/main.vl"
         cur_a = cur_a->next;
-        __loop_cont_269: __attribute__((unused));
+        __loop_cont_274: __attribute__((unused));
     }
-    __loop_break_269: __attribute__((unused));
+    __loop_break_274: __attribute__((unused));
 }
 
 #line 265 "src/main.vl"
@@ -26382,9 +26965,9 @@ const char* infer_tuple_lit(SymbolTable* st, ExprNode* expr) {
         count += 1;
 #line 27 "src/main.vl"
         cur = cur->next;
-        __loop_cont_270: __attribute__((unused));
+        __loop_cont_275: __attribute__((unused));
     }
-    __loop_break_270: __attribute__((unused));
+    __loop_break_275: __attribute__((unused));
 #line 29 "src/main.vl"
     sb_append_char((&(sb)), ')');
 #line 30 "src/main.vl"
@@ -26433,13 +27016,13 @@ const char* check_tuple_member_access(SymbolTable* st, ExprNode* expr, const cha
 #line 55 "src/main.vl"
             valid_num = false;
 #line 56 "src/main.vl"
-            goto __loop_break_271;
+            goto __loop_break_276;
         }
 #line 58 "src/main.vl"
         i += 1;
-        __loop_cont_271: __attribute__((unused));
+        __loop_cont_276: __attribute__((unused));
     }
-    __loop_break_271: __attribute__((unused));
+    __loop_break_276: __attribute__((unused));
 #line 60 "src/main.vl"
     if (((!valid_num) || (i == start_idx))) {
 #line 61 "src/main.vl"
@@ -26573,9 +27156,9 @@ void check_destructure_stmt(SymbolTable* st, StmtNode* stmt) {
         idx += 1;
 #line 130 "src/main.vl"
         cur_param = cur_param->next;
-        __loop_cont_272: __attribute__((unused));
+        __loop_cont_277: __attribute__((unused));
     }
-    __loop_break_272: __attribute__((unused));
+    __loop_break_277: __attribute__((unused));
 }
 
 #line 12 "src/main.vl"
@@ -26602,9 +27185,9 @@ const char* privacy_path_basename(const char* p) {
 #line 21 "src/main.vl"
             return copy_slice_to_string(p, start, blen);
         }
-        __loop_cont_273: __attribute__((unused));
+        __loop_cont_278: __attribute__((unused));
     }
-    __loop_break_273: __attribute__((unused));
+    __loop_break_278: __attribute__((unused));
 #line 24 "src/main.vl"
     return p;
 }
@@ -26655,9 +27238,9 @@ StmtNode* find_file_import(SymbolTable* st, const char* importer, const char* ta
         }
 #line 49 "src/main.vl"
         cur = cur->next_use;
-        __loop_cont_274: __attribute__((unused));
+        __loop_cont_279: __attribute__((unused));
     }
-    __loop_break_274: __attribute__((unused));
+    __loop_break_279: __attribute__((unused));
 #line 51 "src/main.vl"
     return NULL;
 }
@@ -26683,9 +27266,9 @@ StmtNode* find_module_alias(SymbolTable* st, const char* importer, const char* a
         }
 #line 64 "src/main.vl"
         cur = cur->next_use;
-        __loop_cont_275: __attribute__((unused));
+        __loop_cont_280: __attribute__((unused));
     }
-    __loop_break_275: __attribute__((unused));
+    __loop_break_280: __attribute__((unused));
 #line 66 "src/main.vl"
     return NULL;
 }
@@ -26714,15 +27297,15 @@ const char* resolve_import_rename(SymbolTable* st, const char* importer, const c
                 }
 #line 80 "src/main.vl"
                 item = item->next;
-                __loop_cont_277: __attribute__((unused));
+                __loop_cont_282: __attribute__((unused));
             }
-            __loop_break_277: __attribute__((unused));
+            __loop_break_282: __attribute__((unused));
         }
 #line 83 "src/main.vl"
         cur = cur->next_use;
-        __loop_cont_276: __attribute__((unused));
+        __loop_cont_281: __attribute__((unused));
     }
-    __loop_break_276: __attribute__((unused));
+    __loop_break_281: __attribute__((unused));
 #line 85 "src/main.vl"
     return local_name;
 }
@@ -26765,9 +27348,9 @@ bool is_in_import_list(ImportItem* first_item, const char* sym_name, const char*
         }
 #line 105 "src/main.vl"
         item = item->next;
-        __loop_cont_278: __attribute__((unused));
+        __loop_cont_283: __attribute__((unused));
     }
-    __loop_break_278: __attribute__((unused));
+    __loop_break_283: __attribute__((unused));
 #line 107 "src/main.vl"
     return false;
 }
@@ -26798,9 +27381,9 @@ FunctionSym* find_function_in_module(SymbolTable* st, StmtNode* mod_use, const c
         }
 #line 123 "src/main.vl"
         cur = cur->next;
-        __loop_cont_279: __attribute__((unused));
+        __loop_cont_284: __attribute__((unused));
     }
-    __loop_break_279: __attribute__((unused));
+    __loop_break_284: __attribute__((unused));
 #line 125 "src/main.vl"
     return NULL;
 }
@@ -26831,9 +27414,9 @@ StructSym* find_struct_in_module(SymbolTable* st, StmtNode* mod_use, const char*
         }
 #line 141 "src/main.vl"
         cur = cur->next;
-        __loop_cont_280: __attribute__((unused));
+        __loop_cont_285: __attribute__((unused));
     }
-    __loop_break_280: __attribute__((unused));
+    __loop_break_285: __attribute__((unused));
 #line 143 "src/main.vl"
     return NULL;
 }
@@ -26864,9 +27447,9 @@ Symbol* find_global_in_module(SymbolTable* st, StmtNode* mod_use, const char* na
         }
 #line 159 "src/main.vl"
         cur = cur->next;
-        __loop_cont_281: __attribute__((unused));
+        __loop_cont_286: __attribute__((unused));
     }
-    __loop_break_281: __attribute__((unused));
+    __loop_break_286: __attribute__((unused));
 #line 161 "src/main.vl"
     return NULL;
 }
@@ -27038,9 +27621,9 @@ bool is_compiler_file(const char* f) {
         }
 #line 252 "src/main.vl"
         i += 1;
-        __loop_cont_282: __attribute__((unused));
+        __loop_cont_287: __attribute__((unused));
     }
-    __loop_break_282: __attribute__((unused));
+    __loop_break_287: __attribute__((unused));
 #line 254 "src/main.vl"
     return false;
 }
@@ -27274,820 +27857,1315 @@ bool check_type_privacy(SymbolTable* st, const char* type_name, int32_t line, in
     return true;
 }
 
-#line 13 "src/main.vl"
-uint64_t parse_u64_checked(const char* s, bool* out_overflow) {
-#line 14 "src/main.vl"
-    if ((s == NULL)) {
-#line 14 "src/main.vl"
-        return ((uint64_t)(0));
+#line 7 "src/main.vl"
+uint8_t typo_to_lower(uint8_t c) {
+#line 8 "src/main.vl"
+    if ((velo_cmp_ge_u_s(c, 'A') && velo_cmp_le_u_s(c, 'Z'))) {
+#line 9 "src/main.vl"
+        return ((uint8_t)((((int32_t)(c)) + 32)));
     }
+#line 11 "src/main.vl"
+    return c;
+}
+
+#line 14 "src/main.vl"
+int32_t typo_min3(int32_t a, int32_t b, int32_t c) {
 #line 15 "src/main.vl"
-    size_t len = ((usize)strlen(s));
+    int32_t m = a;
 #line 16 "src/main.vl"
-    if (velo_cmp_eq_u_s(len, 0)) {
+    if ((b < m)) {
 #line 16 "src/main.vl"
-        return ((uint64_t)(0));
+        m = b;
     }
 #line 17 "src/main.vl"
-    size_t i = 0;
+    if ((c < m)) {
+#line 17 "src/main.vl"
+        m = c;
+    }
 #line 18 "src/main.vl"
-    uint64_t base = ((uint64_t)(10));
-#line 19 "src/main.vl"
-    if ((velo_cmp_ge_u_s(len, 2) && velo_cmp_eq_u_s(s[0], '0'))) {
-#line 20 "src/main.vl"
-        uint8_t b = s[1];
+    return m;
+}
+
 #line 21 "src/main.vl"
-        if ((velo_cmp_eq_u_s(b, 'x') || velo_cmp_eq_u_s(b, 'X'))) {
+int32_t typo_edit_distance(const char* a, const char* b) {
 #line 22 "src/main.vl"
-            base = ((uint64_t)(16));
+    if (((a == NULL) || (b == NULL))) {
+#line 22 "src/main.vl"
+        return 99;
+    }
 #line 23 "src/main.vl"
-            i = 2;
-        } else
+    size_t na = ((usize)strlen(a));
 #line 24 "src/main.vl"
-        if ((velo_cmp_eq_u_s(b, 'b') || velo_cmp_eq_u_s(b, 'B'))) {
+    size_t nb = ((usize)strlen(b));
 #line 25 "src/main.vl"
-            base = ((uint64_t)(2));
+    if ((((velo_cmp_eq_u_s(na, 0) || velo_cmp_eq_u_s(nb, 0)) || velo_cmp_gt_u_s(na, 64)) || velo_cmp_gt_u_s(nb, 64))) {
+#line 25 "src/main.vl"
+        return 99;
+    }
 #line 26 "src/main.vl"
-            i = 2;
-        } else
+    int32_t diff = (((int32_t)(na)) - ((int32_t)(nb)));
 #line 27 "src/main.vl"
-        if ((velo_cmp_eq_u_s(b, 'o') || velo_cmp_eq_u_s(b, 'O'))) {
+    if ((diff < 0)) {
+#line 27 "src/main.vl"
+        diff = (0 - diff);
+    }
 #line 28 "src/main.vl"
-            base = ((uint64_t)(8));
-#line 29 "src/main.vl"
-            i = 2;
-        }
+    if ((diff > 3)) {
+#line 28 "src/main.vl"
+        return 99;
     }
+#line 30 "src/main.vl"
+    int32_t* prev = ((int32_t*)velo_mem_alloc(sizeof(int32_t), (size_t)((nb + 1))));
+#line 31 "src/main.vl"
+    int32_t* curr = ((int32_t*)velo_mem_alloc(sizeof(int32_t), (size_t)((nb + 1))));
 #line 32 "src/main.vl"
-    uint64_t res = ((uint64_t)(0));
+    size_t j = 0;
 #line 33 "src/main.vl"
-    for (int32_t it = 0; ((i < len)); it++) {
+    for (int32_t it = 0; ((j <= nb)); it++) {
 #line 34 "src/main.vl"
-        uint8_t c = s[i];
+        prev[j] = ((int32_t)(j));
 #line 35 "src/main.vl"
-        if (velo_cmp_eq_u_s(c, '_')) {
-#line 36 "src/main.vl"
-            i += 1;
-        } else {
+        j += 1;
+        __loop_cont_288: __attribute__((unused));
+    }
+    __loop_break_288: __attribute__((unused));
 #line 38 "src/main.vl"
-            uint64_t d = ((uint64_t)(0));
+    size_t i = 1;
 #line 39 "src/main.vl"
-            bool valid = false;
+    for (int32_t it = 0; ((i <= na)); it++) {
 #line 40 "src/main.vl"
-            if ((velo_cmp_ge_u_s(c, '0') && velo_cmp_le_u_s(c, '9'))) {
+        curr[0] = ((int32_t)(i));
 #line 41 "src/main.vl"
-                d = ((uint64_t)((c - '0')));
+        uint8_t ca = typo_to_lower(a[(i - 1)]);
 #line 42 "src/main.vl"
-                if (((((base == ((uint64_t)(10))) || (base == ((uint64_t)(16)))) || ((base == ((uint64_t)(8))) && (d < ((uint64_t)(8))))) || ((base == ((uint64_t)(2))) && (d < ((uint64_t)(2)))))) {
+        j = 1;
 #line 43 "src/main.vl"
-                    valid = true;
-                }
-            } else
+        for (int32_t it = 0; ((j <= nb)); it++) {
+#line 44 "src/main.vl"
+            uint8_t cb = typo_to_lower(b[(j - 1)]);
 #line 45 "src/main.vl"
-            if ((((base == ((uint64_t)(16))) && velo_cmp_ge_u_s(c, 'a')) && velo_cmp_le_u_s(c, 'f'))) {
+            int32_t cost = 1;
 #line 46 "src/main.vl"
-                d = (((uint64_t)((c - 'a'))) + ((uint64_t)(10)));
+            if ((ca == cb)) {
+#line 46 "src/main.vl"
+                cost = 0;
+            }
 #line 47 "src/main.vl"
-                valid = true;
-            } else
+            int32_t del_c = (prev[j] + 1);
 #line 48 "src/main.vl"
-            if ((((base == ((uint64_t)(16))) && velo_cmp_ge_u_s(c, 'A')) && velo_cmp_le_u_s(c, 'F'))) {
+            int32_t ins_c = (curr[(j - 1)] + 1);
 #line 49 "src/main.vl"
-                d = (((uint64_t)((c - 'A'))) + ((uint64_t)(10)));
+            int32_t sub_c = (prev[(j - 1)] + cost);
 #line 50 "src/main.vl"
-                valid = true;
-            }
-#line 52 "src/main.vl"
-            if ((!valid)) {
-#line 52 "src/main.vl"
-                goto __loop_break_283;
-            }
+            curr[j] = typo_min3(del_c, ins_c, sub_c);
+#line 51 "src/main.vl"
+            j += 1;
+            __loop_cont_290: __attribute__((unused));
+        }
+        __loop_break_290: __attribute__((unused));
 #line 53 "src/main.vl"
-            if (((base == ((uint64_t)(10))) && ((res > 1844674407370955161ULL) || ((res == 1844674407370955161ULL) && (d > ((uint64_t)(5))))))) {
+        j = 0;
 #line 54 "src/main.vl"
-                (*(out_overflow)) = true;
-#line 54 "src/main.vl"
-                return ((uint64_t)(0));
-            } else
+        for (int32_t it = 0; ((j <= nb)); it++) {
 #line 55 "src/main.vl"
-            if (((base == ((uint64_t)(16))) && (res > 0x0FFFFFFFFFFFFFFFULL))) {
+            prev[j] = curr[j];
 #line 56 "src/main.vl"
-                (*(out_overflow)) = true;
-#line 56 "src/main.vl"
-                return ((uint64_t)(0));
-            } else
-#line 57 "src/main.vl"
-            if (((base == ((uint64_t)(2))) && (res > 0x7FFFFFFFFFFFFFFFULL))) {
+            j += 1;
+            __loop_cont_291: __attribute__((unused));
+        }
+        __loop_break_291: __attribute__((unused));
 #line 58 "src/main.vl"
-                (*(out_overflow)) = true;
-#line 58 "src/main.vl"
-                return ((uint64_t)(0));
-            } else
-#line 59 "src/main.vl"
-            if (((base == ((uint64_t)(8))) && (res > 0x1FFFFFFFFFFFFFFFULL))) {
+        i += 1;
+        __loop_cont_289: __attribute__((unused));
+    }
+    __loop_break_289: __attribute__((unused));
 #line 60 "src/main.vl"
-                (*(out_overflow)) = true;
-#line 60 "src/main.vl"
-                return ((uint64_t)(0));
-            }
-#line 62 "src/main.vl"
-            res = ((res * base) + d);
+    return prev[nb];
+}
+
 #line 63 "src/main.vl"
-            i += 1;
-        }
-        __loop_cont_283: __attribute__((unused));
+int32_t typo_max_dist(const char* name) {
+#line 64 "src/main.vl"
+    size_t n = ((usize)strlen(name));
+#line 65 "src/main.vl"
+    if (velo_cmp_le_u_s(n, 2)) {
+#line 65 "src/main.vl"
+        return 1;
     }
-    __loop_break_283: __attribute__((unused));
 #line 66 "src/main.vl"
-    return res;
+    if (velo_cmp_le_u_s(n, 5)) {
+#line 66 "src/main.vl"
+        return 2;
+    }
+#line 67 "src/main.vl"
+    return 3;
 }
 
+#line 70 "src/main.vl"
+const char* format_did_you_mean(const char* best) {
 #line 71 "src/main.vl"
-const char* infer_unsuffixed_int_type(ExprNode* expr) {
+    StringBuilder sb = create_sb((((usize)strlen(best)) + 20));
 #line 72 "src/main.vl"
-    if ((expr == NULL)) {
-#line 72 "src/main.vl"
-        return "i32";
-    }
+    sb_append_str((&(sb)), "did you mean '");
 #line 73 "src/main.vl"
-    bool overflow = false;
+    sb_append_str((&(sb)), best);
 #line 74 "src/main.vl"
-    uint64_t val_u64 = ((uint64_t)(0));
+    sb_append_str((&(sb)), "'?");
 #line 75 "src/main.vl"
-    if (((expr->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(expr->str_val)), 0))) {
-#line 76 "src/main.vl"
-        val_u64 = parse_u64_checked(expr->str_val, (&(overflow)));
-    } else {
-#line 78 "src/main.vl"
-        if ((expr->int_val < 0)) {
-#line 79 "src/main.vl"
-            val_u64 = ((uint64_t)((0 - expr->int_val)));
-        } else {
-#line 81 "src/main.vl"
-            val_u64 = ((uint64_t)(expr->int_val));
-        }
-    }
-#line 84 "src/main.vl"
-    if (overflow) {
-#line 84 "src/main.vl"
-        return "u64";
-    }
-#line 85 "src/main.vl"
-    if ((val_u64 <= 2147483647ULL)) {
-#line 85 "src/main.vl"
-        return "i32";
-    }
-#line 86 "src/main.vl"
-    if ((val_u64 <= 9223372036854775807ULL)) {
-#line 86 "src/main.vl"
-        return "i64";
-    }
-#line 87 "src/main.vl"
-    return "u64";
-}
-
-#line 92 "src/main.vl"
-const char* infer_unsuffixed_neg_int_type(ExprNode* operand) {
-#line 93 "src/main.vl"
-    if ((operand == NULL)) {
-#line 93 "src/main.vl"
-        return "i32";
-    }
-#line 94 "src/main.vl"
-    bool overflow = false;
-#line 95 "src/main.vl"
-    uint64_t val_u64 = ((uint64_t)(0));
-#line 96 "src/main.vl"
-    if (((operand->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(operand->str_val)), 0))) {
-#line 97 "src/main.vl"
-        val_u64 = parse_u64_checked(operand->str_val, (&(overflow)));
-    } else {
-#line 99 "src/main.vl"
-        if ((operand->int_val < 0)) {
-#line 100 "src/main.vl"
-            val_u64 = ((uint64_t)((0 - operand->int_val)));
-        } else {
-#line 102 "src/main.vl"
-            val_u64 = ((uint64_t)(operand->int_val));
-        }
-    }
-#line 105 "src/main.vl"
-    if (overflow) {
-#line 105 "src/main.vl"
-        return "i64";
-    }
-#line 106 "src/main.vl"
-    if ((val_u64 <= 2147483648ULL)) {
-#line 106 "src/main.vl"
-        return "i32";
-    }
-#line 107 "src/main.vl"
-    if ((val_u64 <= 9223372036854775808ULL)) {
-#line 107 "src/main.vl"
-        return "i64";
-    }
-#line 108 "src/main.vl"
-    return "i64";
-}
-
-#line 112 "src/main.vl"
-bool is_unsuffixed_int_literal(ExprNode* expr) {
-#line 113 "src/main.vl"
-    if ((expr == NULL)) {
-#line 113 "src/main.vl"
-        return false;
-    }
-#line 114 "src/main.vl"
-    if ((expr->kind == EXPR_INT)) {
-#line 115 "src/main.vl"
-        return ((expr->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(expr->type_name)), 0));
-    }
-#line 117 "src/main.vl"
-    if (((((expr->kind == EXPR_UNARY) && (expr->op == TOK_MINUS)) && (expr->operand != NULL)) && (expr->operand->kind == EXPR_INT))) {
-#line 118 "src/main.vl"
-        return ((expr->operand->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(expr->operand->type_name)), 0));
-    }
-#line 120 "src/main.vl"
-    return false;
-}
-
-#line 124 "src/main.vl"
-bool check_int_literal_fits_type(ExprNode* expr, const char* target_t) {
-#line 125 "src/main.vl"
-    if (((expr == NULL) || (target_t == NULL))) {
-#line 125 "src/main.vl"
-        return false;
-    }
-#line 126 "src/main.vl"
-    bool is_neg = ((expr->kind == EXPR_UNARY) && (expr->op == TOK_MINUS));
-#line 127 "src/main.vl"
-    ExprNode* int_node = expr;
-#line 128 "src/main.vl"
-    if (is_neg) {
-#line 128 "src/main.vl"
-        int_node = expr->operand;
-    }
-#line 129 "src/main.vl"
-    if (((int_node == NULL) || (int_node->kind != EXPR_INT))) {
-#line 129 "src/main.vl"
-        return false;
-    }
-#line 131 "src/main.vl"
-    if ((((int_node->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(int_node->str_val)), 0)) && velo_cmp_eq_u_s(int_node->str_val[0], '\''))) {
-#line 132 "src/main.vl"
-        if (is_neg) {
-#line 132 "src/main.vl"
-            return false;
-        }
-#line 133 "src/main.vl"
-        int32_t cval = int_node->int_val;
-#line 134 "src/main.vl"
-        if ((cval < 0)) {
-#line 134 "src/main.vl"
-            return false;
-        }
-#line 135 "src/main.vl"
-        if (((target_t != NULL && "u8" != NULL) ? (strcmp(target_t, "u8") == 0) : (target_t == "u8"))) {
-#line 135 "src/main.vl"
-            return (cval <= 255);
-        }
-#line 136 "src/main.vl"
-        if (((target_t != NULL && "i8" != NULL) ? (strcmp(target_t, "i8") == 0) : (target_t == "i8"))) {
-#line 136 "src/main.vl"
-            return (cval <= 127);
-        }
-#line 137 "src/main.vl"
-        if (((target_t != NULL && "u16" != NULL) ? (strcmp(target_t, "u16") == 0) : (target_t == "u16"))) {
-#line 137 "src/main.vl"
-            return (cval <= 65535);
-        }
-#line 138 "src/main.vl"
-        if (((target_t != NULL && "i16" != NULL) ? (strcmp(target_t, "i16") == 0) : (target_t == "i16"))) {
-#line 138 "src/main.vl"
-            return (cval <= 32767);
-        }
-#line 139 "src/main.vl"
-        return true;
-    }
-#line 142 "src/main.vl"
-    bool overflow = false;
-#line 143 "src/main.vl"
-    uint64_t val_u64 = ((uint64_t)(0));
-#line 144 "src/main.vl"
-    if (((int_node->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(int_node->str_val)), 0))) {
-#line 145 "src/main.vl"
-        val_u64 = parse_u64_checked(int_node->str_val, (&(overflow)));
-    } else {
-#line 147 "src/main.vl"
-        if ((int_node->int_val < 0)) {
-#line 148 "src/main.vl"
-            if (is_neg) {
-#line 148 "src/main.vl"
-                return false;
-            }
-#line 149 "src/main.vl"
-            val_u64 = ((uint64_t)((0 - int_node->int_val)));
-        } else {
-#line 151 "src/main.vl"
-            val_u64 = ((uint64_t)(int_node->int_val));
-        }
-    }
-#line 154 "src/main.vl"
-    if (overflow) {
-#line 154 "src/main.vl"
-        return false;
-    }
-#line 156 "src/main.vl"
-    if (is_neg) {
-#line 157 "src/main.vl"
-        if (is_unsigned_int_type(target_t)) {
-#line 157 "src/main.vl"
-            return false;
-        }
-#line 158 "src/main.vl"
-        if (((target_t != NULL && "i8" != NULL) ? (strcmp(target_t, "i8") == 0) : (target_t == "i8"))) {
-#line 158 "src/main.vl"
-            return (val_u64 <= 128ULL);
-        }
-#line 158 "src/main.vl"
-        if (((target_t != NULL && "i16" != NULL) ? (strcmp(target_t, "i16") == 0) : (target_t == "i16"))) {
-#line 158 "src/main.vl"
-            return (val_u64 <= 32768ULL);
-        }
-#line 159 "src/main.vl"
-        if (((target_t != NULL && "i32" != NULL) ? (strcmp(target_t, "i32") == 0) : (target_t == "i32"))) {
-#line 159 "src/main.vl"
-            return (val_u64 <= 2147483648ULL);
-        }
-#line 159 "src/main.vl"
-        if ((((target_t != NULL && "i64" != NULL) ? (strcmp(target_t, "i64") == 0) : (target_t == "i64")) || ((target_t != NULL && "isize" != NULL) ? (strcmp(target_t, "isize") == 0) : (target_t == "isize")))) {
-#line 159 "src/main.vl"
-            return (val_u64 <= 9223372036854775808ULL);
-        }
-#line 160 "src/main.vl"
-        return false;
-    }
-#line 163 "src/main.vl"
-    if (((target_t != NULL && "u8" != NULL) ? (strcmp(target_t, "u8") == 0) : (target_t == "u8"))) {
-#line 163 "src/main.vl"
-        return (val_u64 <= 255ULL);
-    }
-#line 163 "src/main.vl"
-    if (((target_t != NULL && "i8" != NULL) ? (strcmp(target_t, "i8") == 0) : (target_t == "i8"))) {
-#line 163 "src/main.vl"
-        return (val_u64 <= 127ULL);
-    }
-#line 164 "src/main.vl"
-    if (((target_t != NULL && "u16" != NULL) ? (strcmp(target_t, "u16") == 0) : (target_t == "u16"))) {
-#line 164 "src/main.vl"
-        return (val_u64 <= 65535ULL);
-    }
-#line 164 "src/main.vl"
-    if (((target_t != NULL && "i16" != NULL) ? (strcmp(target_t, "i16") == 0) : (target_t == "i16"))) {
-#line 164 "src/main.vl"
-        return (val_u64 <= 32767ULL);
-    }
-#line 165 "src/main.vl"
-    if (((target_t != NULL && "u32" != NULL) ? (strcmp(target_t, "u32") == 0) : (target_t == "u32"))) {
-#line 165 "src/main.vl"
-        return (val_u64 <= 4294967295ULL);
-    }
-#line 165 "src/main.vl"
-    if (((target_t != NULL && "i32" != NULL) ? (strcmp(target_t, "i32") == 0) : (target_t == "i32"))) {
-#line 165 "src/main.vl"
-        return (val_u64 <= 2147483647ULL);
-    }
-#line 166 "src/main.vl"
-    if ((((target_t != NULL && "u64" != NULL) ? (strcmp(target_t, "u64") == 0) : (target_t == "u64")) || ((target_t != NULL && "usize" != NULL) ? (strcmp(target_t, "usize") == 0) : (target_t == "usize")))) {
-#line 166 "src/main.vl"
-        return true;
-    }
-#line 166 "src/main.vl"
-    if ((((target_t != NULL && "i64" != NULL) ? (strcmp(target_t, "i64") == 0) : (target_t == "i64")) || ((target_t != NULL && "isize" != NULL) ? (strcmp(target_t, "isize") == 0) : (target_t == "isize")))) {
-#line 166 "src/main.vl"
-        return (val_u64 <= 9223372036854775807ULL);
-    }
-#line 167 "src/main.vl"
-    return false;
-}
-
-#line 171 "src/main.vl"
-bool validate_suffixed_int_literal(SymbolTable* st, ExprNode* expr, const char* target_t) {
-#line 172 "src/main.vl"
-    if (check_int_literal_fits_type(expr, target_t)) {
-#line 172 "src/main.vl"
-        return true;
-    }
-#line 173 "src/main.vl"
-    StringBuilder msg = create_sb(64);
-#line 174 "src/main.vl"
-    sb_append_str((&(msg)), "Integer literal out of range for type '");
-#line 175 "src/main.vl"
-    sb_append_str((&(msg)), target_t);
-#line 176 "src/main.vl"
-    sb_append_char((&(msg)), '\'');
-#line 177 "src/main.vl"
-    report_error("semantic", expr->line, expr->col, sb_to_string((&(msg))));
-#line 178 "src/main.vl"
-    st->error_count += 1;
-#line 179 "src/main.vl"
-    return false;
-}
-
-#line 183 "src/main.vl"
-const char* infer_int_expr_type(SymbolTable* st, ExprNode* expr) {
-#line 184 "src/main.vl"
-    if ((expr == NULL)) {
-#line 184 "src/main.vl"
-        return "i32";
-    }
-#line 185 "src/main.vl"
-    if (((expr->type_name != NULL) && velo_cmp_gt_u_s(((usize)strlen(expr->type_name)), 0))) {
-#line 186 "src/main.vl"
-        if ((!validate_suffixed_int_literal(st, expr, expr->type_name))) {
-#line 186 "src/main.vl"
-            return "unknown";
-        }
-#line 187 "src/main.vl"
-        return expr->type_name;
-    }
-#line 189 "src/main.vl"
-    return infer_unsuffixed_int_type(expr);
-}
-
-#line 193 "src/main.vl"
-bool try_infer_neg_int_expr_type(SymbolTable* st, ExprNode* expr, const char** out_type) {
-#line 194 "src/main.vl"
-    if (((((expr == NULL) || (expr->op != TOK_MINUS)) || (expr->operand == NULL)) || (expr->operand->kind != EXPR_INT))) {
-#line 194 "src/main.vl"
-        return false;
-    }
-#line 195 "src/main.vl"
-    ExprNode* op = expr->operand;
-#line 196 "src/main.vl"
-    if (((op->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(op->type_name)), 0))) {
-#line 197 "src/main.vl"
-        out_type[0] = infer_unsuffixed_neg_int_type(op);
-#line 198 "src/main.vl"
-        return true;
-    }
-#line 200 "src/main.vl"
-    if ((!validate_suffixed_int_literal(st, expr, op->type_name))) {
-#line 201 "src/main.vl"
-        out_type[0] = "unknown";
-#line 202 "src/main.vl"
-        return true;
-    }
-#line 204 "src/main.vl"
-    out_type[0] = op->type_name;
-#line 205 "src/main.vl"
-    return true;
-}
-
-#line 209 "src/main.vl"
-const char* get_int_literal_text(ExprNode* expr) {
-#line 210 "src/main.vl"
-    if ((expr == NULL)) {
-#line 210 "src/main.vl"
-        return "0";
-    }
-#line 211 "src/main.vl"
-    if ((((expr->kind == EXPR_UNARY) && (expr->op == TOK_MINUS)) && (expr->operand != NULL))) {
-#line 212 "src/main.vl"
-        StringBuilder sb = create_sb(32);
-#line 213 "src/main.vl"
-        sb_append_char((&(sb)), '-');
-#line 214 "src/main.vl"
-        if (((expr->operand->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(expr->operand->str_val)), 0))) {
-#line 215 "src/main.vl"
-            sb_append_str((&(sb)), expr->operand->str_val);
-        } else {
-#line 217 "src/main.vl"
-            sb_append_int((&(sb)), expr->operand->int_val);
-        }
-#line 219 "src/main.vl"
-        return sb_to_string((&(sb)));
-    }
-#line 221 "src/main.vl"
-    if (((expr->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(expr->str_val)), 0))) {
-#line 222 "src/main.vl"
-        return expr->str_val;
-    }
-#line 224 "src/main.vl"
-    StringBuilder sb = create_sb(16);
-#line 225 "src/main.vl"
-    sb_append_int((&(sb)), expr->int_val);
-#line 226 "src/main.vl"
     return sb_to_string((&(sb)));
 }
 
+#line 78 "src/main.vl"
+const char* suggest_ident_name(SymbolTable* st, const char* name) {
+#line 79 "src/main.vl"
+    if ((((st == NULL) || (name == NULL)) || velo_cmp_lt_u_s(((usize)strlen(name)), 2))) {
+#line 79 "src/main.vl"
+        return "";
+    }
+#line 80 "src/main.vl"
+    int32_t limit = typo_max_dist(name);
+#line 81 "src/main.vl"
+    int32_t best_dist = (limit + 1);
+#line 82 "src/main.vl"
+    const char* best_name = "";
+#line 84 "src/main.vl"
+    Scope* sc = st->current_scope;
+#line 85 "src/main.vl"
+    for (int32_t it = 0; ((sc != NULL)); it++) {
+#line 86 "src/main.vl"
+        Symbol* sym = sc->first_sym;
+#line 87 "src/main.vl"
+        for (int32_t it = 0; ((sym != NULL)); it++) {
+#line 88 "src/main.vl"
+            int32_t d = typo_edit_distance(name, sym->name);
+#line 89 "src/main.vl"
+            if ((d < best_dist)) {
+#line 90 "src/main.vl"
+                best_dist = d;
+#line 91 "src/main.vl"
+                best_name = sym->name;
+            }
+#line 93 "src/main.vl"
+            sym = sym->next;
+            __loop_cont_293: __attribute__((unused));
+        }
+        __loop_break_293: __attribute__((unused));
+#line 95 "src/main.vl"
+        sc = sc->parent;
+        __loop_cont_292: __attribute__((unused));
+    }
+    __loop_break_292: __attribute__((unused));
+#line 98 "src/main.vl"
+    FunctionSym* fn_s = st->first_function;
+#line 99 "src/main.vl"
+    for (int32_t it = 0; ((fn_s != NULL)); it++) {
+#line 100 "src/main.vl"
+        int32_t d = typo_edit_distance(name, fn_s->name);
+#line 101 "src/main.vl"
+        if ((d < best_dist)) {
+#line 102 "src/main.vl"
+            best_dist = d;
+#line 103 "src/main.vl"
+            best_name = fn_s->name;
+        }
+#line 105 "src/main.vl"
+        fn_s = fn_s->next;
+        __loop_cont_294: __attribute__((unused));
+    }
+    __loop_break_294: __attribute__((unused));
+#line 107 "src/main.vl"
+    return best_name;
+}
+
+#line 110 "src/main.vl"
+const char* suggest_function_name(SymbolTable* st, const char* name) {
+#line 111 "src/main.vl"
+    if ((((st == NULL) || (name == NULL)) || velo_cmp_lt_u_s(((usize)strlen(name)), 2))) {
+#line 111 "src/main.vl"
+        return "";
+    }
+#line 112 "src/main.vl"
+    int32_t best_dist = (typo_max_dist(name) + 1);
+#line 113 "src/main.vl"
+    const char* best_name = "";
+#line 114 "src/main.vl"
+    FunctionSym* fn_s = st->first_function;
+#line 115 "src/main.vl"
+    for (int32_t it = 0; ((fn_s != NULL)); it++) {
+#line 116 "src/main.vl"
+        int32_t d = typo_edit_distance(name, fn_s->name);
+#line 117 "src/main.vl"
+        if ((d < best_dist)) {
+#line 118 "src/main.vl"
+            best_dist = d;
+#line 119 "src/main.vl"
+            best_name = fn_s->name;
+        }
+#line 121 "src/main.vl"
+        fn_s = fn_s->next;
+        __loop_cont_295: __attribute__((unused));
+    }
+    __loop_break_295: __attribute__((unused));
+#line 123 "src/main.vl"
+    return best_name;
+}
+
+#line 126 "src/main.vl"
+const char* suggest_struct_name(SymbolTable* st, const char* name) {
+#line 127 "src/main.vl"
+    if ((((st == NULL) || (name == NULL)) || velo_cmp_lt_u_s(((usize)strlen(name)), 2))) {
+#line 127 "src/main.vl"
+        return "";
+    }
+#line 128 "src/main.vl"
+    int32_t best_dist = (typo_max_dist(name) + 1);
+#line 129 "src/main.vl"
+    const char* best_name = "";
+#line 130 "src/main.vl"
+    StructSym* s = st->first_struct;
+#line 131 "src/main.vl"
+    for (int32_t it = 0; ((s != NULL)); it++) {
+#line 132 "src/main.vl"
+        int32_t d = typo_edit_distance(name, s->name);
+#line 133 "src/main.vl"
+        if ((d < best_dist)) {
+#line 134 "src/main.vl"
+            best_dist = d;
+#line 135 "src/main.vl"
+            best_name = s->name;
+        }
+#line 137 "src/main.vl"
+        s = s->next;
+        __loop_cont_296: __attribute__((unused));
+    }
+    __loop_break_296: __attribute__((unused));
+#line 139 "src/main.vl"
+    return best_name;
+}
+
+#line 142 "src/main.vl"
+const char* suggest_field_name(StructSym* st_sym, const char* name) {
+#line 143 "src/main.vl"
+    if ((((st_sym == NULL) || (name == NULL)) || velo_cmp_lt_u_s(((usize)strlen(name)), 2))) {
+#line 143 "src/main.vl"
+        return "";
+    }
+#line 144 "src/main.vl"
+    int32_t best_dist = (typo_max_dist(name) + 1);
+#line 145 "src/main.vl"
+    const char* best_name = "";
+#line 146 "src/main.vl"
+    StructFieldSym* f = st_sym->first_field;
+#line 147 "src/main.vl"
+    for (int32_t it = 0; ((f != NULL)); it++) {
+#line 148 "src/main.vl"
+        int32_t d = typo_edit_distance(name, f->name);
+#line 149 "src/main.vl"
+        if ((d < best_dist)) {
+#line 150 "src/main.vl"
+            best_dist = d;
+#line 151 "src/main.vl"
+            best_name = f->name;
+        }
+#line 153 "src/main.vl"
+        f = f->next;
+        __loop_cont_297: __attribute__((unused));
+    }
+    __loop_break_297: __attribute__((unused));
+#line 155 "src/main.vl"
+    return best_name;
+}
+
+#line 158 "src/main.vl"
+const char* suggest_variant_in_kind(KindSym* k_sym, const char* name) {
+#line 159 "src/main.vl"
+    if ((((k_sym == NULL) || (name == NULL)) || velo_cmp_lt_u_s(((usize)strlen(name)), 2))) {
+#line 159 "src/main.vl"
+        return "";
+    }
+#line 160 "src/main.vl"
+    int32_t best_dist = (typo_max_dist(name) + 1);
+#line 161 "src/main.vl"
+    const char* best_name = "";
+#line 162 "src/main.vl"
+    VariantSym* v = k_sym->first_variant;
+#line 163 "src/main.vl"
+    for (int32_t it = 0; ((v != NULL)); it++) {
+#line 164 "src/main.vl"
+        int32_t d = typo_edit_distance(name, v->name);
+#line 165 "src/main.vl"
+        if ((d < best_dist)) {
+#line 166 "src/main.vl"
+            best_dist = d;
+#line 167 "src/main.vl"
+            best_name = v->name;
+        }
+#line 169 "src/main.vl"
+        v = v->next;
+        __loop_cont_298: __attribute__((unused));
+    }
+    __loop_break_298: __attribute__((unused));
+#line 171 "src/main.vl"
+    return best_name;
+}
+
+#line 174 "src/main.vl"
+const char* suggest_any_variant_name(SymbolTable* st, const char* name) {
+#line 175 "src/main.vl"
+    if ((((st == NULL) || (name == NULL)) || velo_cmp_lt_u_s(((usize)strlen(name)), 2))) {
+#line 175 "src/main.vl"
+        return "";
+    }
+#line 176 "src/main.vl"
+    int32_t best_dist = (typo_max_dist(name) + 1);
+#line 177 "src/main.vl"
+    const char* best_name = "";
+#line 178 "src/main.vl"
+    KindSym* k = st->first_kind;
+#line 179 "src/main.vl"
+    for (int32_t it = 0; ((k != NULL)); it++) {
+#line 180 "src/main.vl"
+        VariantSym* v = k->first_variant;
+#line 181 "src/main.vl"
+        for (int32_t it = 0; ((v != NULL)); it++) {
+#line 182 "src/main.vl"
+            int32_t d = typo_edit_distance(name, v->name);
+#line 183 "src/main.vl"
+            if ((d < best_dist)) {
+#line 184 "src/main.vl"
+                best_dist = d;
+#line 185 "src/main.vl"
+                best_name = v->name;
+            }
+#line 187 "src/main.vl"
+            v = v->next;
+            __loop_cont_300: __attribute__((unused));
+        }
+        __loop_break_300: __attribute__((unused));
+#line 189 "src/main.vl"
+        k = k->next;
+        __loop_cont_299: __attribute__((unused));
+    }
+    __loop_break_299: __attribute__((unused));
+#line 191 "src/main.vl"
+    return best_name;
+}
+
+#line 194 "src/main.vl"
+void diag_with_ident_hint(SymbolTable* st, int32_t line, int32_t col, const char* name) {
+#line 195 "src/main.vl"
+    const char* hint = suggest_ident_name(st, name);
+#line 196 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(hint)), 0)) {
+#line 197 "src/main.vl"
+        diag_arg("VELO-E0001", line, col, format_did_you_mean(hint));
+    } else {
+#line 199 "src/main.vl"
+        diag("VELO-E0001", line, col);
+    }
+}
+
+#line 203 "src/main.vl"
+void diag_with_fn_hint(SymbolTable* st, int32_t line, int32_t col, const char* name) {
+#line 204 "src/main.vl"
+    const char* hint = suggest_function_name(st, name);
+#line 205 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(hint)), 0)) {
+#line 206 "src/main.vl"
+        diag_arg("VELO-E0030", line, col, format_did_you_mean(hint));
+    } else {
+#line 208 "src/main.vl"
+        diag("VELO-E0030", line, col);
+    }
+}
+
+#line 212 "src/main.vl"
+void diag_with_struct_hint(SymbolTable* st, int32_t line, int32_t col, const char* name) {
+#line 213 "src/main.vl"
+    const char* hint = suggest_struct_name(st, name);
+#line 214 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(hint)), 0)) {
+#line 215 "src/main.vl"
+        diag_arg("VELO-E0007", line, col, format_did_you_mean(hint));
+    } else {
+#line 217 "src/main.vl"
+        diag("VELO-E0007", line, col);
+    }
+}
+
+#line 221 "src/main.vl"
+void diag_with_field_hint(StructSym* st_sym, int32_t line, int32_t col, const char* code, const char* name) {
+#line 222 "src/main.vl"
+    const char* hint = suggest_field_name(st_sym, name);
+#line 223 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(hint)), 0)) {
+#line 224 "src/main.vl"
+        diag_arg(code, line, col, format_did_you_mean(hint));
+    } else {
+#line 226 "src/main.vl"
+        diag(code, line, col);
+    }
+}
+
 #line 230 "src/main.vl"
-bool is_unsuffixed_int_expr(ExprNode* expr) {
+void diag_with_variant_hint(SymbolTable* st, int32_t line, int32_t col, const char* name) {
 #line 231 "src/main.vl"
-    if ((expr == NULL)) {
-#line 231 "src/main.vl"
-        return false;
-    }
+    const char* hint = suggest_any_variant_name(st, name);
 #line 232 "src/main.vl"
-    if (is_unsuffixed_int_literal(expr)) {
-#line 232 "src/main.vl"
-        return true;
-    }
+    if (velo_cmp_gt_u_s(((usize)strlen(hint)), 0)) {
 #line 233 "src/main.vl"
-    if ((expr->kind == EXPR_BINARY)) {
-#line 234 "src/main.vl"
-        if ((((((((expr->op == TOK_STAR) || (expr->op == TOK_PLUS)) || (expr->op == TOK_MINUS)) || (expr->op == TOK_SLASH)) || (expr->op == TOK_PERCENT)) || (expr->op == TOK_SHL)) || (expr->op == TOK_SHR))) {
+        diag_arg("VELO-E0011", line, col, format_did_you_mean(hint));
+    } else {
 #line 235 "src/main.vl"
-            return (is_unsuffixed_int_expr(expr->left) && is_unsuffixed_int_expr(expr->right));
+        diag("VELO-E0011", line, col);
+    }
+}
+
+#line 239 "src/main.vl"
+void report_unknown_kind_variant(KindSym* k_sym, int32_t line, int32_t col, const char* vname) {
+#line 240 "src/main.vl"
+    StringBuilder sb = create_sb(96);
+#line 241 "src/main.vl"
+    sb_append_str((&(sb)), "Unknown variant '");
+#line 242 "src/main.vl"
+    sb_append_str((&(sb)), vname);
+#line 243 "src/main.vl"
+    sb_append_str((&(sb)), "' on kind '");
+#line 244 "src/main.vl"
+    sb_append_str((&(sb)), k_sym->name);
+#line 245 "src/main.vl"
+    sb_append_char((&(sb)), '\'');
+#line 246 "src/main.vl"
+    const char* hint = suggest_variant_in_kind(k_sym, vname);
+#line 247 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(hint)), 0)) {
+#line 248 "src/main.vl"
+        sb_append_str((&(sb)), "; ");
+#line 249 "src/main.vl"
+        sb_append_str((&(sb)), format_did_you_mean(hint));
+    }
+#line 251 "src/main.vl"
+    report_error("semantic", line, col, sb_to_string((&(sb))));
+}
+
+#line 14 "src/main.vl"
+uint64_t parse_u64_checked(const char* s, bool* out_overflow) {
+#line 15 "src/main.vl"
+    if ((s == NULL)) {
+#line 15 "src/main.vl"
+        return ((uint64_t)(0));
+    }
+#line 16 "src/main.vl"
+    size_t len = ((usize)strlen(s));
+#line 17 "src/main.vl"
+    if (velo_cmp_eq_u_s(len, 0)) {
+#line 17 "src/main.vl"
+        return ((uint64_t)(0));
+    }
+#line 18 "src/main.vl"
+    size_t i = 0;
+#line 19 "src/main.vl"
+    uint64_t base = ((uint64_t)(10));
+#line 20 "src/main.vl"
+    if ((velo_cmp_ge_u_s(len, 2) && velo_cmp_eq_u_s(s[0], '0'))) {
+#line 21 "src/main.vl"
+        uint8_t b = s[1];
+#line 22 "src/main.vl"
+        if ((velo_cmp_eq_u_s(b, 'x') || velo_cmp_eq_u_s(b, 'X'))) {
+#line 23 "src/main.vl"
+            base = ((uint64_t)(16));
+#line 24 "src/main.vl"
+            i = 2;
+        } else
+#line 25 "src/main.vl"
+        if ((velo_cmp_eq_u_s(b, 'b') || velo_cmp_eq_u_s(b, 'B'))) {
+#line 26 "src/main.vl"
+            base = ((uint64_t)(2));
+#line 27 "src/main.vl"
+            i = 2;
+        } else
+#line 28 "src/main.vl"
+        if ((velo_cmp_eq_u_s(b, 'o') || velo_cmp_eq_u_s(b, 'O'))) {
+#line 29 "src/main.vl"
+            base = ((uint64_t)(8));
+#line 30 "src/main.vl"
+            i = 2;
         }
     }
-#line 238 "src/main.vl"
+#line 33 "src/main.vl"
+    uint64_t res = ((uint64_t)(0));
+#line 34 "src/main.vl"
+    for (int32_t it = 0; ((i < len)); it++) {
+#line 35 "src/main.vl"
+        uint8_t c = s[i];
+#line 36 "src/main.vl"
+        if (velo_cmp_eq_u_s(c, '_')) {
+#line 37 "src/main.vl"
+            i += 1;
+        } else {
+#line 39 "src/main.vl"
+            uint64_t d = ((uint64_t)(0));
+#line 40 "src/main.vl"
+            bool valid = false;
+#line 41 "src/main.vl"
+            if ((velo_cmp_ge_u_s(c, '0') && velo_cmp_le_u_s(c, '9'))) {
+#line 42 "src/main.vl"
+                d = ((uint64_t)((c - '0')));
+#line 43 "src/main.vl"
+                if (((((base == ((uint64_t)(10))) || (base == ((uint64_t)(16)))) || ((base == ((uint64_t)(8))) && (d < ((uint64_t)(8))))) || ((base == ((uint64_t)(2))) && (d < ((uint64_t)(2)))))) {
+#line 44 "src/main.vl"
+                    valid = true;
+                }
+            } else
+#line 46 "src/main.vl"
+            if ((((base == ((uint64_t)(16))) && velo_cmp_ge_u_s(c, 'a')) && velo_cmp_le_u_s(c, 'f'))) {
+#line 47 "src/main.vl"
+                d = (((uint64_t)((c - 'a'))) + ((uint64_t)(10)));
+#line 48 "src/main.vl"
+                valid = true;
+            } else
+#line 49 "src/main.vl"
+            if ((((base == ((uint64_t)(16))) && velo_cmp_ge_u_s(c, 'A')) && velo_cmp_le_u_s(c, 'F'))) {
+#line 50 "src/main.vl"
+                d = (((uint64_t)((c - 'A'))) + ((uint64_t)(10)));
+#line 51 "src/main.vl"
+                valid = true;
+            }
+#line 53 "src/main.vl"
+            if ((!valid)) {
+#line 53 "src/main.vl"
+                goto __loop_break_301;
+            }
+#line 54 "src/main.vl"
+            if (((base == ((uint64_t)(10))) && ((res > 1844674407370955161ULL) || ((res == 1844674407370955161ULL) && (d > ((uint64_t)(5))))))) {
+#line 55 "src/main.vl"
+                (*(out_overflow)) = true;
+#line 55 "src/main.vl"
+                return ((uint64_t)(0));
+            } else
+#line 56 "src/main.vl"
+            if (((base == ((uint64_t)(16))) && (res > 0x0FFFFFFFFFFFFFFFULL))) {
+#line 57 "src/main.vl"
+                (*(out_overflow)) = true;
+#line 57 "src/main.vl"
+                return ((uint64_t)(0));
+            } else
+#line 58 "src/main.vl"
+            if (((base == ((uint64_t)(2))) && (res > 0x7FFFFFFFFFFFFFFFULL))) {
+#line 59 "src/main.vl"
+                (*(out_overflow)) = true;
+#line 59 "src/main.vl"
+                return ((uint64_t)(0));
+            } else
+#line 60 "src/main.vl"
+            if (((base == ((uint64_t)(8))) && (res > 0x1FFFFFFFFFFFFFFFULL))) {
+#line 61 "src/main.vl"
+                (*(out_overflow)) = true;
+#line 61 "src/main.vl"
+                return ((uint64_t)(0));
+            }
+#line 63 "src/main.vl"
+            res = ((res * base) + d);
+#line 64 "src/main.vl"
+            i += 1;
+        }
+        __loop_cont_301: __attribute__((unused));
+    }
+    __loop_break_301: __attribute__((unused));
+#line 67 "src/main.vl"
+    return res;
+}
+
+#line 72 "src/main.vl"
+const char* infer_unsuffixed_int_type(ExprNode* expr) {
+#line 73 "src/main.vl"
+    if ((expr == NULL)) {
+#line 73 "src/main.vl"
+        return "i32";
+    }
+#line 74 "src/main.vl"
+    bool overflow = false;
+#line 75 "src/main.vl"
+    uint64_t val_u64 = ((uint64_t)(0));
+#line 76 "src/main.vl"
+    if (((expr->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(expr->str_val)), 0))) {
+#line 77 "src/main.vl"
+        val_u64 = parse_u64_checked(expr->str_val, (&(overflow)));
+    } else {
+#line 79 "src/main.vl"
+        if ((expr->int_val < 0)) {
+#line 80 "src/main.vl"
+            val_u64 = ((uint64_t)((0 - expr->int_val)));
+        } else {
+#line 82 "src/main.vl"
+            val_u64 = ((uint64_t)(expr->int_val));
+        }
+    }
+#line 85 "src/main.vl"
+    if (overflow) {
+#line 85 "src/main.vl"
+        return "u64";
+    }
+#line 86 "src/main.vl"
+    if ((val_u64 <= 2147483647ULL)) {
+#line 86 "src/main.vl"
+        return "i32";
+    }
+#line 87 "src/main.vl"
+    if ((val_u64 <= 9223372036854775807ULL)) {
+#line 87 "src/main.vl"
+        return "i64";
+    }
+#line 88 "src/main.vl"
+    return "u64";
+}
+
+#line 93 "src/main.vl"
+const char* infer_unsuffixed_neg_int_type(ExprNode* operand) {
+#line 94 "src/main.vl"
+    if ((operand == NULL)) {
+#line 94 "src/main.vl"
+        return "i32";
+    }
+#line 95 "src/main.vl"
+    bool overflow = false;
+#line 96 "src/main.vl"
+    uint64_t val_u64 = ((uint64_t)(0));
+#line 97 "src/main.vl"
+    if (((operand->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(operand->str_val)), 0))) {
+#line 98 "src/main.vl"
+        val_u64 = parse_u64_checked(operand->str_val, (&(overflow)));
+    } else {
+#line 100 "src/main.vl"
+        if ((operand->int_val < 0)) {
+#line 101 "src/main.vl"
+            val_u64 = ((uint64_t)((0 - operand->int_val)));
+        } else {
+#line 103 "src/main.vl"
+            val_u64 = ((uint64_t)(operand->int_val));
+        }
+    }
+#line 106 "src/main.vl"
+    if (overflow) {
+#line 106 "src/main.vl"
+        return "i64";
+    }
+#line 107 "src/main.vl"
+    if ((val_u64 <= 2147483648ULL)) {
+#line 107 "src/main.vl"
+        return "i32";
+    }
+#line 108 "src/main.vl"
+    if ((val_u64 <= 9223372036854775808ULL)) {
+#line 108 "src/main.vl"
+        return "i64";
+    }
+#line 109 "src/main.vl"
+    return "i64";
+}
+
+#line 113 "src/main.vl"
+bool is_unsuffixed_int_literal(ExprNode* expr) {
+#line 114 "src/main.vl"
+    if ((expr == NULL)) {
+#line 114 "src/main.vl"
+        return false;
+    }
+#line 115 "src/main.vl"
+    if ((expr->kind == EXPR_INT)) {
+#line 116 "src/main.vl"
+        return ((expr->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(expr->type_name)), 0));
+    }
+#line 118 "src/main.vl"
+    if (((((expr->kind == EXPR_UNARY) && (expr->op == TOK_MINUS)) && (expr->operand != NULL)) && (expr->operand->kind == EXPR_INT))) {
+#line 119 "src/main.vl"
+        return ((expr->operand->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(expr->operand->type_name)), 0));
+    }
+#line 121 "src/main.vl"
     return false;
 }
 
-#line 243 "src/main.vl"
-bool try_adapt_int_literal(SymbolTable* st, const char* target_t, ExprNode* expr, int32_t line, int32_t col) {
-#line 244 "src/main.vl"
-    if ((((expr == NULL) || (target_t == NULL)) || (st == NULL))) {
-#line 244 "src/main.vl"
+#line 125 "src/main.vl"
+bool check_int_literal_fits_type(ExprNode* expr, const char* target_t) {
+#line 126 "src/main.vl"
+    if (((expr == NULL) || (target_t == NULL))) {
+#line 126 "src/main.vl"
+        return false;
+    }
+#line 127 "src/main.vl"
+    bool is_neg = ((expr->kind == EXPR_UNARY) && (expr->op == TOK_MINUS));
+#line 128 "src/main.vl"
+    ExprNode* int_node = expr;
+#line 129 "src/main.vl"
+    if (is_neg) {
+#line 129 "src/main.vl"
+        int_node = expr->operand;
+    }
+#line 130 "src/main.vl"
+    if (((int_node == NULL) || (int_node->kind != EXPR_INT))) {
+#line 130 "src/main.vl"
+        return false;
+    }
+#line 132 "src/main.vl"
+    if ((((int_node->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(int_node->str_val)), 0)) && velo_cmp_eq_u_s(int_node->str_val[0], '\''))) {
+#line 133 "src/main.vl"
+        if (is_neg) {
+#line 133 "src/main.vl"
+            return false;
+        }
+#line 134 "src/main.vl"
+        int32_t cval = int_node->int_val;
+#line 135 "src/main.vl"
+        if ((cval < 0)) {
+#line 135 "src/main.vl"
+            return false;
+        }
+#line 136 "src/main.vl"
+        if (((target_t != NULL && "u8" != NULL) ? (strcmp(target_t, "u8") == 0) : (target_t == "u8"))) {
+#line 136 "src/main.vl"
+            return (cval <= 255);
+        }
+#line 137 "src/main.vl"
+        if (((target_t != NULL && "i8" != NULL) ? (strcmp(target_t, "i8") == 0) : (target_t == "i8"))) {
+#line 137 "src/main.vl"
+            return (cval <= 127);
+        }
+#line 138 "src/main.vl"
+        if (((target_t != NULL && "u16" != NULL) ? (strcmp(target_t, "u16") == 0) : (target_t == "u16"))) {
+#line 138 "src/main.vl"
+            return (cval <= 65535);
+        }
+#line 139 "src/main.vl"
+        if (((target_t != NULL && "i16" != NULL) ? (strcmp(target_t, "i16") == 0) : (target_t == "i16"))) {
+#line 139 "src/main.vl"
+            return (cval <= 32767);
+        }
+#line 140 "src/main.vl"
         return true;
     }
+#line 143 "src/main.vl"
+    bool overflow = false;
+#line 144 "src/main.vl"
+    uint64_t val_u64 = ((uint64_t)(0));
+#line 145 "src/main.vl"
+    if (((int_node->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(int_node->str_val)), 0))) {
+#line 146 "src/main.vl"
+        val_u64 = parse_u64_checked(int_node->str_val, (&(overflow)));
+    } else {
+#line 148 "src/main.vl"
+        if ((int_node->int_val < 0)) {
+#line 149 "src/main.vl"
+            if (is_neg) {
+#line 149 "src/main.vl"
+                return false;
+            }
+#line 150 "src/main.vl"
+            val_u64 = ((uint64_t)((0 - int_node->int_val)));
+        } else {
+#line 152 "src/main.vl"
+            val_u64 = ((uint64_t)(int_node->int_val));
+        }
+    }
+#line 155 "src/main.vl"
+    if (overflow) {
+#line 155 "src/main.vl"
+        return false;
+    }
+#line 157 "src/main.vl"
+    if (is_neg) {
+#line 158 "src/main.vl"
+        if (is_unsigned_int_type(target_t)) {
+#line 158 "src/main.vl"
+            return false;
+        }
+#line 159 "src/main.vl"
+        if (((target_t != NULL && "i8" != NULL) ? (strcmp(target_t, "i8") == 0) : (target_t == "i8"))) {
+#line 159 "src/main.vl"
+            return (val_u64 <= 128ULL);
+        }
+#line 159 "src/main.vl"
+        if (((target_t != NULL && "i16" != NULL) ? (strcmp(target_t, "i16") == 0) : (target_t == "i16"))) {
+#line 159 "src/main.vl"
+            return (val_u64 <= 32768ULL);
+        }
+#line 160 "src/main.vl"
+        if (((target_t != NULL && "i32" != NULL) ? (strcmp(target_t, "i32") == 0) : (target_t == "i32"))) {
+#line 160 "src/main.vl"
+            return (val_u64 <= 2147483648ULL);
+        }
+#line 160 "src/main.vl"
+        if ((((target_t != NULL && "i64" != NULL) ? (strcmp(target_t, "i64") == 0) : (target_t == "i64")) || ((target_t != NULL && "isize" != NULL) ? (strcmp(target_t, "isize") == 0) : (target_t == "isize")))) {
+#line 160 "src/main.vl"
+            return (val_u64 <= 9223372036854775808ULL);
+        }
+#line 161 "src/main.vl"
+        return false;
+    }
+#line 164 "src/main.vl"
+    if (((target_t != NULL && "u8" != NULL) ? (strcmp(target_t, "u8") == 0) : (target_t == "u8"))) {
+#line 164 "src/main.vl"
+        return (val_u64 <= 255ULL);
+    }
+#line 164 "src/main.vl"
+    if (((target_t != NULL && "i8" != NULL) ? (strcmp(target_t, "i8") == 0) : (target_t == "i8"))) {
+#line 164 "src/main.vl"
+        return (val_u64 <= 127ULL);
+    }
+#line 165 "src/main.vl"
+    if (((target_t != NULL && "u16" != NULL) ? (strcmp(target_t, "u16") == 0) : (target_t == "u16"))) {
+#line 165 "src/main.vl"
+        return (val_u64 <= 65535ULL);
+    }
+#line 165 "src/main.vl"
+    if (((target_t != NULL && "i16" != NULL) ? (strcmp(target_t, "i16") == 0) : (target_t == "i16"))) {
+#line 165 "src/main.vl"
+        return (val_u64 <= 32767ULL);
+    }
+#line 166 "src/main.vl"
+    if (((target_t != NULL && "u32" != NULL) ? (strcmp(target_t, "u32") == 0) : (target_t == "u32"))) {
+#line 166 "src/main.vl"
+        return (val_u64 <= 4294967295ULL);
+    }
+#line 166 "src/main.vl"
+    if (((target_t != NULL && "i32" != NULL) ? (strcmp(target_t, "i32") == 0) : (target_t == "i32"))) {
+#line 166 "src/main.vl"
+        return (val_u64 <= 2147483647ULL);
+    }
+#line 167 "src/main.vl"
+    if ((((target_t != NULL && "u64" != NULL) ? (strcmp(target_t, "u64") == 0) : (target_t == "u64")) || ((target_t != NULL && "usize" != NULL) ? (strcmp(target_t, "usize") == 0) : (target_t == "usize")))) {
+#line 167 "src/main.vl"
+        return true;
+    }
+#line 167 "src/main.vl"
+    if ((((target_t != NULL && "i64" != NULL) ? (strcmp(target_t, "i64") == 0) : (target_t == "i64")) || ((target_t != NULL && "isize" != NULL) ? (strcmp(target_t, "isize") == 0) : (target_t == "isize")))) {
+#line 167 "src/main.vl"
+        return (val_u64 <= 9223372036854775807ULL);
+    }
+#line 168 "src/main.vl"
+    return false;
+}
+
+#line 172 "src/main.vl"
+bool validate_suffixed_int_literal(SymbolTable* st, ExprNode* expr, const char* target_t) {
+#line 173 "src/main.vl"
+    if (check_int_literal_fits_type(expr, target_t)) {
+#line 173 "src/main.vl"
+        return true;
+    }
+#line 174 "src/main.vl"
+    StringBuilder msg = create_sb(64);
+#line 175 "src/main.vl"
+    sb_append_str((&(msg)), "Integer literal out of range for type '");
+#line 176 "src/main.vl"
+    sb_append_str((&(msg)), target_t);
+#line 177 "src/main.vl"
+    sb_append_char((&(msg)), '\'');
+#line 178 "src/main.vl"
+    report_error("semantic", expr->line, expr->col, sb_to_string((&(msg))));
+#line 179 "src/main.vl"
+    st->error_count += 1;
+#line 180 "src/main.vl"
+    return false;
+}
+
+#line 184 "src/main.vl"
+const char* infer_int_expr_type(SymbolTable* st, ExprNode* expr) {
+#line 185 "src/main.vl"
+    if ((expr == NULL)) {
+#line 185 "src/main.vl"
+        return "i32";
+    }
+#line 186 "src/main.vl"
+    if (((expr->type_name != NULL) && velo_cmp_gt_u_s(((usize)strlen(expr->type_name)), 0))) {
+#line 187 "src/main.vl"
+        if ((!validate_suffixed_int_literal(st, expr, expr->type_name))) {
+#line 187 "src/main.vl"
+            return "unknown";
+        }
+#line 188 "src/main.vl"
+        return expr->type_name;
+    }
+#line 190 "src/main.vl"
+    return infer_unsuffixed_int_type(expr);
+}
+
+#line 194 "src/main.vl"
+bool try_infer_neg_int_expr_type(SymbolTable* st, ExprNode* expr, const char** out_type) {
+#line 195 "src/main.vl"
+    if (((((expr == NULL) || (expr->op != TOK_MINUS)) || (expr->operand == NULL)) || (expr->operand->kind != EXPR_INT))) {
+#line 195 "src/main.vl"
+        return false;
+    }
+#line 196 "src/main.vl"
+    ExprNode* op = expr->operand;
+#line 197 "src/main.vl"
+    if (((op->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(op->type_name)), 0))) {
+#line 198 "src/main.vl"
+        out_type[0] = infer_unsuffixed_neg_int_type(op);
+#line 199 "src/main.vl"
+        return true;
+    }
+#line 201 "src/main.vl"
+    if ((!validate_suffixed_int_literal(st, expr, op->type_name))) {
+#line 202 "src/main.vl"
+        out_type[0] = "unknown";
+#line 203 "src/main.vl"
+        return true;
+    }
+#line 205 "src/main.vl"
+    out_type[0] = op->type_name;
+#line 206 "src/main.vl"
+    return true;
+}
+
+#line 210 "src/main.vl"
+const char* get_int_literal_text(ExprNode* expr) {
+#line 211 "src/main.vl"
+    if ((expr == NULL)) {
+#line 211 "src/main.vl"
+        return "0";
+    }
+#line 212 "src/main.vl"
+    if ((((expr->kind == EXPR_UNARY) && (expr->op == TOK_MINUS)) && (expr->operand != NULL))) {
+#line 213 "src/main.vl"
+        StringBuilder sb = create_sb(32);
+#line 214 "src/main.vl"
+        sb_append_char((&(sb)), '-');
+#line 215 "src/main.vl"
+        if (((expr->operand->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(expr->operand->str_val)), 0))) {
+#line 216 "src/main.vl"
+            sb_append_str((&(sb)), expr->operand->str_val);
+        } else {
+#line 218 "src/main.vl"
+            sb_append_int((&(sb)), expr->operand->int_val);
+        }
+#line 220 "src/main.vl"
+        return sb_to_string((&(sb)));
+    }
+#line 222 "src/main.vl"
+    if (((expr->str_val != NULL) && velo_cmp_gt_u_s(((usize)strlen(expr->str_val)), 0))) {
+#line 223 "src/main.vl"
+        return expr->str_val;
+    }
+#line 225 "src/main.vl"
+    StringBuilder sb = create_sb(16);
+#line 226 "src/main.vl"
+    sb_append_int((&(sb)), expr->int_val);
+#line 227 "src/main.vl"
+    return sb_to_string((&(sb)));
+}
+
+#line 231 "src/main.vl"
+bool is_unsuffixed_int_expr(ExprNode* expr) {
+#line 232 "src/main.vl"
+    if ((expr == NULL)) {
+#line 232 "src/main.vl"
+        return false;
+    }
+#line 233 "src/main.vl"
+    if (is_unsuffixed_int_literal(expr)) {
+#line 233 "src/main.vl"
+        return true;
+    }
+#line 234 "src/main.vl"
+    if ((expr->kind == EXPR_BINARY)) {
+#line 235 "src/main.vl"
+        if ((((((((expr->op == TOK_STAR) || (expr->op == TOK_PLUS)) || (expr->op == TOK_MINUS)) || (expr->op == TOK_SLASH)) || (expr->op == TOK_PERCENT)) || (expr->op == TOK_SHL)) || (expr->op == TOK_SHR))) {
+#line 236 "src/main.vl"
+            return (is_unsuffixed_int_expr(expr->left) && is_unsuffixed_int_expr(expr->right));
+        }
+    }
+#line 239 "src/main.vl"
+    return false;
+}
+
+#line 244 "src/main.vl"
+bool try_adapt_int_literal(SymbolTable* st, const char* target_t, ExprNode* expr, int32_t line, int32_t col) {
 #line 245 "src/main.vl"
-    if ((!is_int_type(target_t))) {
+    if ((((expr == NULL) || (target_t == NULL)) || (st == NULL))) {
 #line 245 "src/main.vl"
         return true;
     }
 #line 246 "src/main.vl"
-    if ((expr->kind == EXPR_BINARY)) {
+    if ((!is_int_type(target_t))) {
+#line 246 "src/main.vl"
+        return true;
+    }
 #line 247 "src/main.vl"
-        if (is_unsuffixed_int_expr(expr)) {
+    if ((expr->kind == EXPR_BINARY)) {
 #line 248 "src/main.vl"
-            bool lok = try_adapt_int_literal(st, target_t, expr->left, line, col);
+        if (is_unsuffixed_int_expr(expr)) {
 #line 249 "src/main.vl"
-            bool rok = try_adapt_int_literal(st, target_t, expr->right, line, col);
+            bool lok = try_adapt_int_literal(st, target_t, expr->left, line, col);
 #line 250 "src/main.vl"
-            if ((lok && rok)) {
+            bool rok = try_adapt_int_literal(st, target_t, expr->right, line, col);
 #line 251 "src/main.vl"
-                expr->type_name = target_t;
+            if ((lok && rok)) {
 #line 252 "src/main.vl"
+                expr->type_name = target_t;
+#line 253 "src/main.vl"
                 return true;
             }
-#line 254 "src/main.vl"
+#line 255 "src/main.vl"
             return false;
         }
-#line 256 "src/main.vl"
+#line 257 "src/main.vl"
         return true;
     }
-#line 258 "src/main.vl"
+#line 259 "src/main.vl"
     if ((!is_unsuffixed_int_literal(expr))) {
-#line 258 "src/main.vl"
+#line 259 "src/main.vl"
         return true;
     }
-#line 260 "src/main.vl"
-    if (check_int_literal_fits_type(expr, target_t)) {
 #line 261 "src/main.vl"
-        if ((expr->kind == EXPR_INT)) {
+    if (check_int_literal_fits_type(expr, target_t)) {
 #line 262 "src/main.vl"
+        if ((expr->kind == EXPR_INT)) {
+#line 263 "src/main.vl"
             expr->type_name = target_t;
         } else
-#line 263 "src/main.vl"
-        if ((((expr->kind == EXPR_UNARY) && (expr->op == TOK_MINUS)) && (expr->operand != NULL))) {
 #line 264 "src/main.vl"
+        if ((((expr->kind == EXPR_UNARY) && (expr->op == TOK_MINUS)) && (expr->operand != NULL))) {
+#line 265 "src/main.vl"
             expr->operand->type_name = target_t;
         }
-#line 266 "src/main.vl"
+#line 267 "src/main.vl"
         return true;
     }
-#line 269 "src/main.vl"
-    const char* ltext = get_int_literal_text(expr);
 #line 270 "src/main.vl"
-    StringBuilder sb = create_sb(((((usize)strlen(ltext)) + ((usize)strlen(target_t))) + 64));
+    const char* ltext = get_int_literal_text(expr);
 #line 271 "src/main.vl"
-    sb_append_str((&(sb)), "Integer literal '");
+    StringBuilder sb = create_sb(((((usize)strlen(ltext)) + ((usize)strlen(target_t))) + 64));
 #line 272 "src/main.vl"
-    sb_append_str((&(sb)), ltext);
+    sb_append_str((&(sb)), "Integer literal '");
 #line 273 "src/main.vl"
-    sb_append_str((&(sb)), "' out of range for type '");
+    sb_append_str((&(sb)), ltext);
 #line 274 "src/main.vl"
-    sb_append_str((&(sb)), target_t);
+    sb_append_str((&(sb)), "' out of range for type '");
 #line 275 "src/main.vl"
-    sb_append_str((&(sb)), "'");
+    sb_append_str((&(sb)), target_t);
 #line 276 "src/main.vl"
-    report_error("semantic", line, col, sb_to_string((&(sb))));
+    sb_append_str((&(sb)), "'");
 #line 277 "src/main.vl"
-    st->error_count += 1;
+    report_error("semantic", line, col, sb_to_string((&(sb))));
 #line 278 "src/main.vl"
+    st->error_count += 1;
+#line 279 "src/main.vl"
     return false;
 }
 
-#line 282 "src/main.vl"
-const char* check_struct_literal(SymbolTable* st, ExprNode* expr) {
 #line 283 "src/main.vl"
-    const char* resolved_name = resolve_import_rename(st, st->current_file, expr->type_name);
+const char* check_struct_literal(SymbolTable* st, ExprNode* expr) {
 #line 284 "src/main.vl"
-    StructSym* st_sym = find_struct(st, resolved_name);
+    const char* resolved_name = resolve_import_rename(st, st->current_file, expr->type_name);
 #line 285 "src/main.vl"
-    if ((st_sym == NULL)) {
+    StructSym* st_sym = find_struct(st, resolved_name);
 #line 286 "src/main.vl"
-        diag("VELO-E0007", expr->line, expr->col);
+    if ((st_sym == NULL)) {
 #line 287 "src/main.vl"
-        st->error_count += 1;
+        diag_with_struct_hint(st, expr->line, expr->col, resolved_name);
 #line 288 "src/main.vl"
+        st->error_count += 1;
+#line 289 "src/main.vl"
         return "unknown";
     }
-#line 290 "src/main.vl"
-    check_struct_privacy(st, st_sym, expr->type_name, expr->line, expr->col);
 #line 291 "src/main.vl"
-    FieldInit* cur_init = expr->first_init;
+    check_struct_privacy(st, st_sym, expr->type_name, expr->line, expr->col);
 #line 292 "src/main.vl"
-    for (int32_t it = 0; ((cur_init != NULL)); it++) {
+    FieldInit* cur_init = expr->first_init;
 #line 293 "src/main.vl"
-        StructFieldSym* f_sym = find_struct_field(st_sym, cur_init->name);
+    for (int32_t it = 0; ((cur_init != NULL)); it++) {
 #line 294 "src/main.vl"
-        if ((f_sym == NULL)) {
+        StructFieldSym* f_sym = find_struct_field(st_sym, cur_init->name);
 #line 295 "src/main.vl"
-            diag("VELO-E0008", cur_init->line, cur_init->col);
+        if ((f_sym == NULL)) {
 #line 296 "src/main.vl"
+            diag_with_field_hint(st_sym, cur_init->line, cur_init->col, "VELO-E0008", cur_init->name);
+#line 297 "src/main.vl"
             st->error_count += 1;
-        } else {
 #line 298 "src/main.vl"
-            bool adapt_ok = try_adapt_int_literal(st, f_sym->type_name, cur_init->value, cur_init->line, cur_init->col);
-#line 299 "src/main.vl"
-            const char* val_type = infer_expr_type(st, cur_init->value);
+            report_struct_defined_note(st_sym);
+        } else {
 #line 300 "src/main.vl"
-            if ((!types_are_compatible(f_sym->type_name, val_type))) {
+            bool adapt_ok = try_adapt_int_literal(st, f_sym->type_name, cur_init->value, cur_init->line, cur_init->col);
 #line 301 "src/main.vl"
+            const char* val_type = infer_expr_type(st, cur_init->value);
+#line 302 "src/main.vl"
+            if ((!types_are_compatible(f_sym->type_name, val_type))) {
+#line 303 "src/main.vl"
                 if ((!adapt_ok)) {
                 } else
-#line 302 "src/main.vl"
-                if ((is_int_type(f_sym->type_name) && is_int_type(val_type))) {
-#line 303 "src/main.vl"
-                    report_error("semantic", cur_init->line, cur_init->col, int_conversion_error_msg(f_sym->type_name, val_type));
 #line 304 "src/main.vl"
+                if ((is_int_type(f_sym->type_name) && is_int_type(val_type))) {
+#line 305 "src/main.vl"
+                    report_error("semantic", cur_init->line, cur_init->col, int_conversion_error_msg(f_sym->type_name, val_type));
+#line 306 "src/main.vl"
                     st->error_count += 1;
                 } else
-#line 305 "src/main.vl"
-                if ((is_float_type(f_sym->type_name) && is_float_type(val_type))) {
-#line 306 "src/main.vl"
-                    report_error("semantic", cur_init->line, cur_init->col, float_conversion_error_msg(f_sym->type_name, val_type));
 #line 307 "src/main.vl"
+                if ((is_float_type(f_sym->type_name) && is_float_type(val_type))) {
+#line 308 "src/main.vl"
+                    report_error("semantic", cur_init->line, cur_init->col, float_conversion_error_msg(f_sym->type_name, val_type));
+#line 309 "src/main.vl"
                     st->error_count += 1;
                 } else {
-#line 309 "src/main.vl"
-                    report_error("semantic", cur_init->line, cur_init->col, "Type mismatch in field initializer");
-#line 310 "src/main.vl"
+#line 311 "src/main.vl"
+                    report_error("semantic", cur_init->line, cur_init->col, "[VELO-E0029] Type mismatch in field initializer");
+#line 312 "src/main.vl"
                     st->error_count += 1;
                 }
             }
         }
-#line 314 "src/main.vl"
-        cur_init = cur_init->next;
-        __loop_cont_284: __attribute__((unused));
-    }
-    __loop_break_284: __attribute__((unused));
 #line 316 "src/main.vl"
-    StructFieldSym* sf = st_sym->first_field;
-#line 317 "src/main.vl"
-    for (int32_t it = 0; ((sf != NULL)); it++) {
+        cur_init = cur_init->next;
+        __loop_cont_302: __attribute__((unused));
+    }
+    __loop_break_302: __attribute__((unused));
 #line 318 "src/main.vl"
-        FieldInit* seen_init = expr->first_init;
+    StructFieldSym* sf = st_sym->first_field;
 #line 319 "src/main.vl"
-        bool covered = false;
+    for (int32_t it = 0; ((sf != NULL)); it++) {
 #line 320 "src/main.vl"
+        FieldInit* seen_init = expr->first_init;
+#line 321 "src/main.vl"
+        bool covered = false;
+#line 322 "src/main.vl"
         for (int32_t it = 0; ((seen_init != NULL)); it++) {
-#line 321 "src/main.vl"
+#line 323 "src/main.vl"
             if (((seen_init->name != NULL && sf->name != NULL) ? (strcmp(seen_init->name, sf->name) == 0) : (seen_init->name == sf->name))) {
-#line 321 "src/main.vl"
+#line 323 "src/main.vl"
                 covered = true;
             }
-#line 322 "src/main.vl"
-            seen_init = seen_init->next;
-            __loop_cont_286: __attribute__((unused));
-        }
-        __loop_break_286: __attribute__((unused));
 #line 324 "src/main.vl"
-        if (((!covered) && (!sf->has_default))) {
-#line 325 "src/main.vl"
-            diag("VELO-E0009", expr->line, expr->col);
-#line 326 "src/main.vl"
-            st->error_count += 1;
+            seen_init = seen_init->next;
+            __loop_cont_304: __attribute__((unused));
         }
+        __loop_break_304: __attribute__((unused));
+#line 326 "src/main.vl"
+        if (((!covered) && (!sf->has_default))) {
+#line 327 "src/main.vl"
+            diag("VELO-E0009", expr->line, expr->col);
 #line 328 "src/main.vl"
+            st->error_count += 1;
+#line 329 "src/main.vl"
+            report_struct_defined_note(st_sym);
+        }
+#line 331 "src/main.vl"
         sf = sf->next;
-        __loop_cont_285: __attribute__((unused));
+        __loop_cont_303: __attribute__((unused));
     }
-    __loop_break_285: __attribute__((unused));
-#line 330 "src/main.vl"
+    __loop_break_303: __attribute__((unused));
+#line 333 "src/main.vl"
     return resolved_name;
 }
 
-#line 334 "src/main.vl"
-void adapt_and_check_call_args(SymbolTable* st, ExprNode* expr, ParamSym* first_param) {
-#line 335 "src/main.vl"
-    ExprNode* cur_a = expr->first_arg;
-#line 336 "src/main.vl"
-    ParamSym* cur_p = first_param;
 #line 337 "src/main.vl"
-    int32_t arg_idx = 1;
+void adapt_and_check_call_args(SymbolTable* st, ExprNode* expr, ParamSym* first_param) {
 #line 338 "src/main.vl"
-    for (int32_t it = 0; (((cur_a != NULL) && (cur_p != NULL))); it++) {
+    ExprNode* cur_a = expr->first_arg;
 #line 339 "src/main.vl"
-        if (((cur_a->kind == EXPR_VARIANT) && ((cur_a->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(cur_a->type_name)), 0)))) {
+    ParamSym* cur_p = first_param;
 #line 340 "src/main.vl"
+    int32_t arg_idx = 1;
+#line 341 "src/main.vl"
+    for (int32_t it = 0; (((cur_a != NULL) && (cur_p != NULL))); it++) {
+#line 342 "src/main.vl"
+        if (((cur_a->kind == EXPR_VARIANT) && ((cur_a->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(cur_a->type_name)), 0)))) {
+#line 343 "src/main.vl"
             cur_a->type_name = cur_p->type_name;
         }
-#line 342 "src/main.vl"
-        bool adapt_ok = try_adapt_int_literal(st, cur_p->type_name, cur_a, cur_a->line, cur_a->col);
-#line 343 "src/main.vl"
-        const char* a_type = infer_expr_type(st, cur_a);
-#line 344 "src/main.vl"
-        if ((!types_are_compatible(cur_p->type_name, a_type))) {
 #line 345 "src/main.vl"
+        bool adapt_ok = try_adapt_int_literal(st, cur_p->type_name, cur_a, cur_a->line, cur_a->col);
+#line 346 "src/main.vl"
+        const char* a_type = infer_expr_type(st, cur_a);
+#line 347 "src/main.vl"
+        if ((!types_are_compatible(cur_p->type_name, a_type))) {
+#line 348 "src/main.vl"
             if ((!adapt_ok)) {
             } else
-#line 346 "src/main.vl"
-            if ((is_int_type(cur_p->type_name) && is_int_type(a_type))) {
-#line 347 "src/main.vl"
-                report_error("semantic", cur_a->line, cur_a->col, int_conversion_error_msg(cur_p->type_name, a_type));
-#line 348 "src/main.vl"
-                st->error_count += 1;
-            } else
 #line 349 "src/main.vl"
-            if ((is_float_type(cur_p->type_name) && is_float_type(a_type))) {
+            if ((is_int_type(cur_p->type_name) && is_int_type(a_type))) {
 #line 350 "src/main.vl"
-                report_error("semantic", cur_a->line, cur_a->col, float_conversion_error_msg(cur_p->type_name, a_type));
+                report_error("semantic", cur_a->line, cur_a->col, int_conversion_error_msg(cur_p->type_name, a_type));
 #line 351 "src/main.vl"
                 st->error_count += 1;
             } else
 #line 352 "src/main.vl"
-            if ((((a_type != NULL && "unknown" != NULL) ? (strcmp(a_type, "unknown") != 0) : (a_type != "unknown")) || velo_cmp_eq_u_s(st->error_count, 0))) {
+            if ((is_float_type(cur_p->type_name) && is_float_type(a_type))) {
 #line 353 "src/main.vl"
-                StringBuilder msg_sb = create_sb(128);
+                report_error("semantic", cur_a->line, cur_a->col, float_conversion_error_msg(cur_p->type_name, a_type));
 #line 354 "src/main.vl"
-                sb_append_str((&(msg_sb)), "Type mismatch in call argument ");
+                st->error_count += 1;
+            } else
 #line 355 "src/main.vl"
-                sb_append_int((&(msg_sb)), arg_idx);
+            if ((((a_type != NULL && "unknown" != NULL) ? (strcmp(a_type, "unknown") != 0) : (a_type != "unknown")) || velo_cmp_eq_u_s(st->error_count, 0))) {
 #line 356 "src/main.vl"
-                sb_append_str((&(msg_sb)), ": expected '");
+                StringBuilder msg_sb = create_sb(128);
 #line 357 "src/main.vl"
-                sb_append_str((&(msg_sb)), cur_p->type_name);
+                sb_append_str((&(msg_sb)), "[VELO-E0028] Type mismatch in call argument ");
 #line 358 "src/main.vl"
-                sb_append_str((&(msg_sb)), "', got '");
+                sb_append_int((&(msg_sb)), arg_idx);
 #line 359 "src/main.vl"
-                sb_append_str((&(msg_sb)), a_type);
+                sb_append_str((&(msg_sb)), ": expected '");
 #line 360 "src/main.vl"
-                sb_append_str((&(msg_sb)), "'");
+                sb_append_str((&(msg_sb)), cur_p->type_name);
 #line 361 "src/main.vl"
-                report_error("semantic", cur_a->line, cur_a->col, sb_to_string((&(msg_sb))));
+                sb_append_str((&(msg_sb)), "', got '");
 #line 362 "src/main.vl"
+                sb_append_str((&(msg_sb)), a_type);
+#line 363 "src/main.vl"
+                sb_append_str((&(msg_sb)), "'");
+#line 364 "src/main.vl"
+                report_error("semantic", cur_a->line, cur_a->col, sb_to_string((&(msg_sb))));
+#line 365 "src/main.vl"
                 st->error_count += 1;
             }
         }
-#line 365 "src/main.vl"
+#line 368 "src/main.vl"
         arg_idx += 1;
-#line 366 "src/main.vl"
+#line 369 "src/main.vl"
         cur_a = cur_a->next;
-#line 367 "src/main.vl"
+#line 370 "src/main.vl"
         cur_p = cur_p->next;
-        __loop_cont_287: __attribute__((unused));
+        __loop_cont_305: __attribute__((unused));
     }
-    __loop_break_287: __attribute__((unused));
+    __loop_break_305: __attribute__((unused));
 }
 
-#line 372 "src/main.vl"
-const char* adapt_binary_int_operands(SymbolTable* st, ExprNode* expr, const char* left_t, const char* right_t) {
-#line 373 "src/main.vl"
-    const char* lt = left_t;
-#line 374 "src/main.vl"
-    const char* rt = right_t;
 #line 375 "src/main.vl"
-    if ((is_int_type(lt) && is_int_type(rt))) {
+const char* adapt_binary_int_operands(SymbolTable* st, ExprNode* expr, const char* left_t, const char* right_t) {
 #line 376 "src/main.vl"
-        if ((is_unsuffixed_int_literal(expr->left) && (!is_unsuffixed_int_literal(expr->right)))) {
+    const char* lt = left_t;
 #line 377 "src/main.vl"
-            try_adapt_int_literal(st, rt, expr->left, expr->left->line, expr->left->col);
+    const char* rt = right_t;
 #line 378 "src/main.vl"
+    if ((is_int_type(lt) && is_int_type(rt))) {
+#line 379 "src/main.vl"
+        if ((is_unsuffixed_int_literal(expr->left) && (!is_unsuffixed_int_literal(expr->right)))) {
+#line 380 "src/main.vl"
+            try_adapt_int_literal(st, rt, expr->left, expr->left->line, expr->left->col);
+#line 381 "src/main.vl"
             lt = rt;
         } else
-#line 379 "src/main.vl"
+#line 382 "src/main.vl"
         if ((is_unsuffixed_int_literal(expr->right) && (!is_unsuffixed_int_literal(expr->left)))) {
-#line 380 "src/main.vl"
+#line 383 "src/main.vl"
             try_adapt_int_literal(st, lt, expr->right, expr->right->line, expr->right->col);
-#line 381 "src/main.vl"
+#line 384 "src/main.vl"
             rt = lt;
         }
-#line 383 "src/main.vl"
+#line 386 "src/main.vl"
         if (((expr->op == TOK_SHL) || (expr->op == TOK_SHR))) {
-#line 384 "src/main.vl"
+#line 387 "src/main.vl"
             return lt;
         }
-#line 386 "src/main.vl"
+#line 389 "src/main.vl"
         if ((int_type_width(rt) > int_type_width(lt))) {
-#line 387 "src/main.vl"
+#line 390 "src/main.vl"
             return rt;
         }
     }
-#line 390 "src/main.vl"
+#line 393 "src/main.vl"
     return lt;
 }
 
@@ -28693,9 +29771,9 @@ bool defer_body_transfers(StmtNode* stmt) {
             }
 #line 52 "src/main.vl"
             cur = cur->next;
-            __loop_cont_288: __attribute__((unused));
+            __loop_cont_306: __attribute__((unused));
         }
-        __loop_break_288: __attribute__((unused));
+        __loop_break_306: __attribute__((unused));
 #line 54 "src/main.vl"
         return false;
     }
@@ -28727,9 +29805,9 @@ bool defer_body_transfers(StmtNode* stmt) {
             }
 #line 67 "src/main.vl"
             c = c->next;
-            __loop_cont_289: __attribute__((unused));
+            __loop_cont_307: __attribute__((unused));
         }
-        __loop_break_289: __attribute__((unused));
+        __loop_break_307: __attribute__((unused));
 #line 69 "src/main.vl"
         return false;
     }
@@ -28774,9 +29852,9 @@ const char* find_defer_transfer_keyword(StmtNode* stmt) {
             }
 #line 92 "src/main.vl"
             cur = cur->next;
-            __loop_cont_290: __attribute__((unused));
+            __loop_cont_308: __attribute__((unused));
         }
-        __loop_break_290: __attribute__((unused));
+        __loop_break_308: __attribute__((unused));
 #line 94 "src/main.vl"
         return "statement";
     }
@@ -28812,9 +29890,9 @@ const char* find_defer_transfer_keyword(StmtNode* stmt) {
             }
 #line 107 "src/main.vl"
             c = c->next;
-            __loop_cont_291: __attribute__((unused));
+            __loop_cont_309: __attribute__((unused));
         }
-        __loop_break_291: __attribute__((unused));
+        __loop_break_309: __attribute__((unused));
 #line 109 "src/main.vl"
         return "statement";
     }
@@ -29158,9 +30236,9 @@ const char* check_math_call(SymbolTable* st, ExprNode* expr, const char* member)
         argc += 1;
 #line 144 "src/main.vl"
         cur_a = cur_a->next;
-        __loop_cont_292: __attribute__((unused));
+        __loop_cont_310: __attribute__((unused));
     }
-    __loop_break_292: __attribute__((unused));
+    __loop_break_310: __attribute__((unused));
 #line 145 "src/main.vl"
     if ((argc != ((size_t)(arity)))) {
 #line 146 "src/main.vl"
@@ -29232,9 +30310,9 @@ const char* check_math_call(SymbolTable* st, ExprNode* expr, const char* member)
         idx += 1;
 #line 169 "src/main.vl"
         cur = cur->next;
-        __loop_cont_293: __attribute__((unused));
+        __loop_cont_311: __attribute__((unused));
     }
-    __loop_break_293: __attribute__((unused));
+    __loop_break_311: __attribute__((unused));
 #line 171 "src/main.vl"
     if ((((member != NULL && "min" != NULL) ? (strcmp(member, "min") == 0) : (member == "min")) || ((member != NULL && "max" != NULL) ? (strcmp(member, "max") == 0) : (member == "max")))) {
 #line 171 "src/main.vl"
@@ -30177,7 +31255,7 @@ void check_assign_mutability(SymbolTable* st, ExprNode* target, int32_t line, in
 #line 31 "src/main.vl"
             StringBuilder msg = create_sb(((((usize)strlen(target->str_val)) * 2) + 80));
 #line 32 "src/main.vl"
-            sb_append_str((&(msg)), "cannot assign to immutable variable '");
+            sb_append_str((&(msg)), "[VELO-E0026] cannot assign to immutable variable '");
 #line 33 "src/main.vl"
             sb_append_str((&(msg)), target->str_val);
 #line 34 "src/main.vl"
@@ -30207,7 +31285,7 @@ void check_assign_mutability(SymbolTable* st, ExprNode* target, int32_t line, in
 #line 46 "src/main.vl"
                     StringBuilder msg = create_sb(((((usize)strlen(target->target->str_val)) * 2) + 88));
 #line 47 "src/main.vl"
-                    sb_append_str((&(msg)), "cannot assign to field of immutable variable '");
+                    sb_append_str((&(msg)), "[VELO-E0026] cannot assign to field of immutable variable '");
 #line 48 "src/main.vl"
                     sb_append_str((&(msg)), target->target->str_val);
 #line 49 "src/main.vl"
@@ -30239,7 +31317,7 @@ void check_assign_mutability(SymbolTable* st, ExprNode* target, int32_t line, in
 #line 63 "src/main.vl"
                     StringBuilder msg = create_sb(((((usize)strlen(target->target->str_val)) * 2) + 88));
 #line 64 "src/main.vl"
-                    sb_append_str((&(msg)), "cannot assign to element of immutable variable '");
+                    sb_append_str((&(msg)), "[VELO-E0026] cannot assign to element of immutable variable '");
 #line 65 "src/main.vl"
                     sb_append_str((&(msg)), target->target->str_val);
 #line 66 "src/main.vl"
@@ -30335,9 +31413,9 @@ void check_asm_stmt(SymbolTable* st, StmtNode* stmt) {
         }
 #line 121 "src/main.vl"
         cur = cur->next;
-        __loop_cont_294: __attribute__((unused));
+        __loop_cont_312: __attribute__((unused));
     }
-    __loop_break_294: __attribute__((unused));
+    __loop_break_312: __attribute__((unused));
 }
 
 #line 126 "src/main.vl"
@@ -30385,9 +31463,9 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
                         try_adapt_int_literal(st, elem_t, cur_elem, cur_elem->line, cur_elem->col);
 #line 145 "src/main.vl"
                         cur_elem = cur_elem->next;
-                        __loop_cont_295: __attribute__((unused));
+                        __loop_cont_313: __attribute__((unused));
                     }
-                    __loop_break_295: __attribute__((unused));
+                    __loop_break_313: __attribute__((unused));
                 }
 #line 148 "src/main.vl"
                 adapt_ok = try_adapt_int_literal(st, stmt->type_name, stmt->val_expr, stmt->line, stmt->col);
@@ -30430,7 +31508,7 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
                         st->error_count += 1;
                     } else {
 #line 160 "src/main.vl"
-                        report_error("semantic", stmt->line, stmt->col, "Type mismatch in variable declaration");
+                        report_error("semantic", stmt->line, stmt->col, "[VELO-E0024] Type mismatch in variable declaration");
 #line 160 "src/main.vl"
                         st->error_count += 1;
                     }
@@ -30495,9 +31573,9 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
                     try_adapt_int_literal(st, elem_t, cur_elem, cur_elem->line, cur_elem->col);
 #line 189 "src/main.vl"
                     cur_elem = cur_elem->next;
-                    __loop_cont_296: __attribute__((unused));
+                    __loop_cont_314: __attribute__((unused));
                 }
-                __loop_break_296: __attribute__((unused));
+                __loop_break_314: __attribute__((unused));
             }
 #line 192 "src/main.vl"
             bool adapt_ok = try_adapt_int_literal(st, target_type, stmt->val_expr, stmt->line, stmt->col);
@@ -30546,7 +31624,7 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
                     st->error_count += 1;
                 } else {
 #line 206 "src/main.vl"
-                    report_error("semantic", stmt->line, stmt->col, "Type mismatch in assignment");
+                    report_error("semantic", stmt->line, stmt->col, "[VELO-E0025] Type mismatch in assignment");
 #line 206 "src/main.vl"
                     st->error_count += 1;
                 }
@@ -30746,7 +31824,7 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
 #line 298 "src/main.vl"
         if ((!is_or_type(expected_ret_type))) {
 #line 299 "src/main.vl"
-            report_error("semantic", stmt->line, stmt->col, "'fail' can only be used in a function returning an 'or' type");
+            report_error("semantic", stmt->line, stmt->col, "[VELO-E0033] 'fail' can only be used in a function returning an 'or' type");
 #line 300 "src/main.vl"
             st->error_count += 1;
         } else
@@ -30770,14 +31848,14 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
                     st->error_count += 1;
                 } else {
 #line 308 "src/main.vl"
-                    report_error("semantic", stmt->line, stmt->col, "Fail payload type mismatch");
+                    report_error("semantic", stmt->line, stmt->col, "[VELO-E0033] Fail payload type mismatch");
 #line 308 "src/main.vl"
                     st->error_count += 1;
                 }
             }
         } else {
 #line 311 "src/main.vl"
-            report_error("semantic", stmt->line, stmt->col, "'fail' statement requires an error value");
+            report_error("semantic", stmt->line, stmt->col, "[VELO-E0033] 'fail' statement requires an error value");
 #line 312 "src/main.vl"
             st->error_count += 1;
         }
@@ -30855,9 +31933,9 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
                                 cur_b = cur_b->next;
 #line 342 "src/main.vl"
                                 cur_f = cur_f->next;
-                                __loop_cont_299: __attribute__((unused));
+                                __loop_cont_317: __attribute__((unused));
                             }
-                            __loop_break_299: __attribute__((unused));
+                            __loop_break_317: __attribute__((unused));
                         } else
 #line 344 "src/main.vl"
                         if (((v_sym->payload_type != NULL) && (val->first_arg != NULL))) {
@@ -30871,9 +31949,9 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
                 }
 #line 349 "src/main.vl"
                 val = val->next;
-                __loop_cont_298: __attribute__((unused));
+                __loop_cont_316: __attribute__((unused));
             }
-            __loop_break_298: __attribute__((unused));
+            __loop_break_316: __attribute__((unused));
 #line 351 "src/main.vl"
             if (((((((m_type != NULL && "?string" != NULL) ? (strcmp(m_type, "?string") == 0) : (m_type == "?string")) || is_optional_type(m_type)) && (!cur_case->is_default)) && (cur_case->first_val != NULL)) && (cur_case->first_val->kind != EXPR_NULL))) {
 #line 352 "src/main.vl"
@@ -30891,9 +31969,9 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
             exit_scope(st);
 #line 357 "src/main.vl"
             cur_case = cur_case->next;
-            __loop_cont_297: __attribute__((unused));
+            __loop_cont_315: __attribute__((unused));
         }
-        __loop_break_297: __attribute__((unused));
+        __loop_break_315: __attribute__((unused));
     } else
 #line 359 "src/main.vl"
     if ((stmt->kind == STMT_BLOCK)) {
@@ -30925,9 +32003,9 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
             }
 #line 373 "src/main.vl"
             cur = cur->next;
-            __loop_cont_300: __attribute__((unused));
+            __loop_cont_318: __attribute__((unused));
         }
-        __loop_break_300: __attribute__((unused));
+        __loop_break_318: __attribute__((unused));
 #line 375 "src/main.vl"
         exit_scope(st);
 #line 376 "src/main.vl"
@@ -31041,9 +32119,9 @@ bool pact_signature_matches(FunctionSym* fn_sym, const char* clean_concrete, Stm
         fp = fp->next;
 #line 53 "src/main.vl"
         rp = rp->next;
-        __loop_cont_301: __attribute__((unused));
+        __loop_cont_319: __attribute__((unused));
     }
-    __loop_break_301: __attribute__((unused));
+    __loop_break_319: __attribute__((unused));
 #line 56 "src/main.vl"
     if (((fp != NULL) || (rp != NULL))) {
 #line 57 "src/main.vl"
@@ -31090,9 +32168,9 @@ bool pact_method_is_satisfied(SymbolTable* st, const char* clean_concrete, StmtN
         }
 #line 83 "src/main.vl"
         fn_sym = fn_sym->next;
-        __loop_cont_302: __attribute__((unused));
+        __loop_cont_320: __attribute__((unused));
     }
-    __loop_break_302: __attribute__((unused));
+    __loop_break_320: __attribute__((unused));
 #line 85 "src/main.vl"
     return false;
 }
@@ -31149,9 +32227,9 @@ void verify_single_pact_bound(SymbolTable* st, const char* concrete_type, const 
         }
 #line 116 "src/main.vl"
         cur_m = cur_m->next;
-        __loop_cont_303: __attribute__((unused));
+        __loop_cont_321: __attribute__((unused));
     }
-    __loop_break_303: __attribute__((unused));
+    __loop_break_321: __attribute__((unused));
 }
 
 #line 121 "src/main.vl"
@@ -31177,18 +32255,18 @@ void verify_type_pact_constraints(SymbolTable* st, const char* type_params, cons
         for (int32_t it = 0; (((p_end < plen) && velo_cmp_ne_u_s(type_params[p_end], ','))); it++) {
 #line 130 "src/main.vl"
             p_end += 1;
-            __loop_cont_305: __attribute__((unused));
+            __loop_cont_323: __attribute__((unused));
         }
-        __loop_break_305: __attribute__((unused));
+        __loop_break_323: __attribute__((unused));
 #line 131 "src/main.vl"
         size_t a_end = a_start;
 #line 132 "src/main.vl"
         for (int32_t it = 0; (((a_end < alen) && velo_cmp_ne_u_s(type_args[a_end], ','))); it++) {
 #line 132 "src/main.vl"
             a_end += 1;
-            __loop_cont_306: __attribute__((unused));
+            __loop_cont_324: __attribute__((unused));
         }
-        __loop_break_306: __attribute__((unused));
+        __loop_break_324: __attribute__((unused));
 #line 134 "src/main.vl"
         const char* cur_param = mono_trim(copy_slice_to_string(type_params, p_start, (p_end - p_start)));
 #line 135 "src/main.vl"
@@ -31213,9 +32291,9 @@ void verify_type_pact_constraints(SymbolTable* st, const char* type_params, cons
         p_start = (p_end + 1);
 #line 146 "src/main.vl"
         a_start = (a_end + 1);
-        __loop_cont_304: __attribute__((unused));
+        __loop_cont_322: __attribute__((unused));
     }
-    __loop_break_304: __attribute__((unused));
+    __loop_break_322: __attribute__((unused));
 }
 
 #line 151 "src/main.vl"
@@ -31229,13 +32307,15 @@ void check_pact_bounds(SymbolTable* st, ProgramNode* prog) {
 #line 155 "src/main.vl"
             st->current_file = cur->file_path;
 #line 156 "src/main.vl"
+            diag_set_current_file(cur->file_path);
+#line 157 "src/main.vl"
             verify_type_pact_constraints(st, cur->type_params, cur->type_name, cur->line, cur->col);
         }
-#line 158 "src/main.vl"
+#line 159 "src/main.vl"
         cur = cur->next;
-        __loop_cont_307: __attribute__((unused));
+        __loop_cont_325: __attribute__((unused));
     }
-    __loop_break_307: __attribute__((unused));
+    __loop_break_325: __attribute__((unused));
 }
 
 #line 18 "src/main.vl"
@@ -31352,9 +32432,9 @@ bool stmt_always_returns(SymbolTable* st, StmtNode* stmt) {
             }
 #line 76 "src/main.vl"
             cur = cur->next;
-            __loop_cont_308: __attribute__((unused));
+            __loop_cont_326: __attribute__((unused));
         }
-        __loop_break_308: __attribute__((unused));
+        __loop_break_326: __attribute__((unused));
 #line 78 "src/main.vl"
         return false;
     }
@@ -31404,9 +32484,9 @@ bool stmt_always_returns(SymbolTable* st, StmtNode* stmt) {
             matched_variants += cur_c->val_count;
 #line 95 "src/main.vl"
             cur_c = cur_c->next;
-            __loop_cont_309: __attribute__((unused));
+            __loop_cont_327: __attribute__((unused));
         }
-        __loop_break_309: __attribute__((unused));
+        __loop_break_327: __attribute__((unused));
 #line 97 "src/main.vl"
         if (has_default) {
 #line 97 "src/main.vl"
@@ -31454,9 +32534,9 @@ bool check_program(SymbolTable* st, ProgramNode* prog) {
         }
 #line 124 "src/main.vl"
         ucur = ucur->next;
-        __loop_cont_310: __attribute__((unused));
+        __loop_cont_328: __attribute__((unused));
     }
-    __loop_break_310: __attribute__((unused));
+    __loop_break_328: __attribute__((unused));
 #line 128 "src/main.vl"
     StmtNode* cur = prog->first_decl;
 #line 129 "src/main.vl"
@@ -31466,377 +32546,399 @@ bool check_program(SymbolTable* st, ProgramNode* prog) {
 #line 131 "src/main.vl"
             st->current_file = cur->file_path;
 #line 132 "src/main.vl"
-            StructSym* st_sym = register_struct(st, cur->name, cur->line, cur->col);
+            diag_set_current_file(cur->file_path);
 #line 133 "src/main.vl"
-            st_sym->is_view = cur->is_view;
+            StructSym* st_sym = register_struct(st, cur->name, cur->line, cur->col);
 #line 134 "src/main.vl"
-            st_sym->file_path = cur->file_path;
+            st_sym->is_view = cur->is_view;
 #line 135 "src/main.vl"
-            FieldNode* cur_f = cur->first_field;
+            st_sym->file_path = cur->file_path;
 #line 136 "src/main.vl"
-            for (int32_t it = 0; ((cur_f != NULL)); it++) {
+            FieldNode* cur_f = cur->first_field;
 #line 137 "src/main.vl"
-                check_type_privacy(st, cur_f->type_name, cur_f->line, cur_f->col);
+            for (int32_t it = 0; ((cur_f != NULL)); it++) {
 #line 138 "src/main.vl"
-                cur_f->type_name = normalize_type_rename(st, cur->file_path, cur_f->type_name);
+                check_type_privacy(st, cur_f->type_name, cur_f->line, cur_f->col);
 #line 139 "src/main.vl"
-                struct_add_field(st_sym, cur_f->name, cur_f->type_name, cur_f->has_default, cur_f->default_value, cur_f->line, cur_f->col);
+                cur_f->type_name = normalize_type_rename(st, cur->file_path, cur_f->type_name);
 #line 140 "src/main.vl"
-                check_struct_default_field(st, cur_f);
+                struct_add_field(st_sym, cur_f->name, cur_f->type_name, cur_f->has_default, cur_f->default_value, cur_f->line, cur_f->col);
 #line 141 "src/main.vl"
+                check_struct_default_field(st, cur_f);
+#line 142 "src/main.vl"
                 cur_f = cur_f->next;
-                __loop_cont_312: __attribute__((unused));
+                __loop_cont_330: __attribute__((unused));
             }
-            __loop_break_312: __attribute__((unused));
+            __loop_break_330: __attribute__((unused));
         } else
-#line 143 "src/main.vl"
+#line 144 "src/main.vl"
         if ((cur->kind == DECL_KIND)) {
-#line 144 "src/main.vl"
+#line 145 "src/main.vl"
+            st->current_file = cur->file_path;
+#line 146 "src/main.vl"
+            diag_set_current_file(cur->file_path);
+#line 147 "src/main.vl"
             bool is_tu = false;
-#line 144 "src/main.vl"
+#line 147 "src/main.vl"
             VariantNode* v = cur->first_variant;
-#line 145 "src/main.vl"
+#line 148 "src/main.vl"
             for (int32_t it = 0; ((v != NULL)); it++) {
-#line 145 "src/main.vl"
+#line 148 "src/main.vl"
                 if (((v->payload_type != NULL) || velo_cmp_gt_u_s(v->field_count, 0))) {
-#line 145 "src/main.vl"
+#line 148 "src/main.vl"
                     is_tu = true;
                 }
-#line 145 "src/main.vl"
-                v = v->next;
-                __loop_cont_313: __attribute__((unused));
-            }
-            __loop_break_313: __attribute__((unused));
-#line 146 "src/main.vl"
-            KindSym* k_sym = register_kind(st, cur->name, is_tu, cur->line, cur->col);
-#line 147 "src/main.vl"
-            k_sym->is_view = cur->is_view;
 #line 148 "src/main.vl"
-            k_sym->file_path = cur->file_path;
+                v = v->next;
+                __loop_cont_331: __attribute__((unused));
+            }
+            __loop_break_331: __attribute__((unused));
 #line 149 "src/main.vl"
-            VariantNode* cv = cur->first_variant;
+            KindSym* k_sym = register_kind(st, cur->name, is_tu, cur->line, cur->col);
 #line 150 "src/main.vl"
-            for (int32_t it = 0; ((cv != NULL)); it++) {
+            k_sym->is_view = cur->is_view;
 #line 151 "src/main.vl"
-                StructFieldSym* f_sym = NULL;
-#line 151 "src/main.vl"
-                StructFieldSym* last_f = NULL;
-#line 151 "src/main.vl"
-                FieldNode* cf = cv->first_field;
+            k_sym->file_path = cur->file_path;
 #line 152 "src/main.vl"
-                for (int32_t it = 0; ((cf != NULL)); it++) {
+            VariantNode* cv = cur->first_variant;
 #line 153 "src/main.vl"
+            for (int32_t it = 0; ((cv != NULL)); it++) {
+#line 154 "src/main.vl"
+                StructFieldSym* f_sym = NULL;
+#line 154 "src/main.vl"
+                StructFieldSym* last_f = NULL;
+#line 154 "src/main.vl"
+                FieldNode* cf = cv->first_field;
+#line 155 "src/main.vl"
+                for (int32_t it = 0; ((cf != NULL)); it++) {
+#line 156 "src/main.vl"
                     StructFieldSym* fn = ((StructFieldSym*)velo_mem_alloc(sizeof(StructFieldSym), (size_t)(1)));
-#line 154 "src/main.vl"
+#line 157 "src/main.vl"
                     fn->name = cf->name;
-#line 154 "src/main.vl"
+#line 157 "src/main.vl"
                     fn->type_name = cf->type_name;
-#line 154 "src/main.vl"
+#line 157 "src/main.vl"
                     fn->has_default = false;
-#line 154 "src/main.vl"
+#line 157 "src/main.vl"
                     fn->default_value = NULL;
-#line 155 "src/main.vl"
+#line 158 "src/main.vl"
                     fn->line = cf->line;
-#line 155 "src/main.vl"
+#line 158 "src/main.vl"
                     fn->col = cf->col;
-#line 155 "src/main.vl"
+#line 158 "src/main.vl"
                     fn->next = NULL;
-#line 156 "src/main.vl"
+#line 159 "src/main.vl"
                     if ((f_sym == NULL)) {
-#line 156 "src/main.vl"
+#line 159 "src/main.vl"
                         f_sym = fn;
-#line 156 "src/main.vl"
+#line 159 "src/main.vl"
                         last_f = fn;
                     } else {
-#line 156 "src/main.vl"
+#line 159 "src/main.vl"
                         last_f->next = fn;
-#line 156 "src/main.vl"
+#line 159 "src/main.vl"
                         last_f = fn;
                     }
-#line 157 "src/main.vl"
-                    cf = cf->next;
-                    __loop_cont_315: __attribute__((unused));
-                }
-                __loop_break_315: __attribute__((unused));
-#line 159 "src/main.vl"
-                kind_add_variant(k_sym, cv->name, cv->discriminant, cv->has_discriminant, cv->payload_type, f_sym, cv->field_count, cv->line, cv->col);
 #line 160 "src/main.vl"
-                cv = cv->next;
-                __loop_cont_314: __attribute__((unused));
-            }
-            __loop_break_314: __attribute__((unused));
-        } else
+                    cf = cf->next;
+                    __loop_cont_333: __attribute__((unused));
+                }
+                __loop_break_333: __attribute__((unused));
 #line 162 "src/main.vl"
-        if ((cur->kind == DECL_PACT)) {
+                kind_add_variant(k_sym, cv->name, cv->discriminant, cv->has_discriminant, cv->payload_type, f_sym, cv->field_count, cv->line, cv->col);
 #line 163 "src/main.vl"
-            PactSym* p_sym = register_pact(st, cur->name, cur->first_stmt, cur->stmt_count, cur->line, cur->col);
-#line 164 "src/main.vl"
-            p_sym->is_view = cur->is_view;
+                cv = cv->next;
+                __loop_cont_332: __attribute__((unused));
+            }
+            __loop_break_332: __attribute__((unused));
+        } else
 #line 165 "src/main.vl"
+        if ((cur->kind == DECL_PACT)) {
+#line 166 "src/main.vl"
+            st->current_file = cur->file_path;
+#line 167 "src/main.vl"
+            diag_set_current_file(cur->file_path);
+#line 168 "src/main.vl"
+            PactSym* p_sym = register_pact(st, cur->name, cur->first_stmt, cur->stmt_count, cur->line, cur->col);
+#line 169 "src/main.vl"
+            p_sym->is_view = cur->is_view;
+#line 170 "src/main.vl"
             p_sym->file_path = cur->file_path;
         }
-#line 167 "src/main.vl"
-        cur = cur->next;
-        __loop_cont_311: __attribute__((unused));
-    }
-    __loop_break_311: __attribute__((unused));
-#line 171 "src/main.vl"
-    cur = prog->first_decl;
 #line 172 "src/main.vl"
-    for (int32_t it = 0; ((cur != NULL)); it++) {
-#line 173 "src/main.vl"
-        if ((cur->kind == STMT_VAR_DECL)) {
-#line 174 "src/main.vl"
-            st->current_file = cur->file_path;
-#line 175 "src/main.vl"
-            check_shelf_annotation(st, cur->type_name, cur->val_expr, cur->line, cur->col);
+        cur = cur->next;
+        __loop_cont_329: __attribute__((unused));
+    }
+    __loop_break_329: __attribute__((unused));
 #line 176 "src/main.vl"
-            check_map_annotation(st, cur->type_name, cur->val_expr, cur->line, cur->col);
+    cur = prog->first_decl;
 #line 177 "src/main.vl"
-            const char* inf_type = cur->type_name;
+    for (int32_t it = 0; ((cur != NULL)); it++) {
 #line 178 "src/main.vl"
+        if ((cur->kind == STMT_VAR_DECL)) {
+#line 179 "src/main.vl"
+            st->current_file = cur->file_path;
+#line 180 "src/main.vl"
+            diag_set_current_file(cur->file_path);
+#line 181 "src/main.vl"
+            check_shelf_annotation(st, cur->type_name, cur->val_expr, cur->line, cur->col);
+#line 182 "src/main.vl"
+            check_map_annotation(st, cur->type_name, cur->val_expr, cur->line, cur->col);
+#line 183 "src/main.vl"
+            const char* inf_type = cur->type_name;
+#line 184 "src/main.vl"
             if (((inf_type == NULL) || velo_cmp_eq_u_s(((usize)strlen(inf_type)), 0))) {
-#line 179 "src/main.vl"
+#line 185 "src/main.vl"
                 if ((cur->val_expr != NULL)) {
-#line 179 "src/main.vl"
+#line 185 "src/main.vl"
                     inf_type = infer_expr_type(st, cur->val_expr);
                 } else {
-#line 179 "src/main.vl"
+#line 185 "src/main.vl"
                     inf_type = "i32";
                 }
             }
-#line 181 "src/main.vl"
+#line 187 "src/main.vl"
             define_variable(st, cur->name, inf_type, cur->is_mut, cur->line, cur->col);
-#line 182 "src/main.vl"
+#line 188 "src/main.vl"
             if (((st->global_scope != NULL) && (st->global_scope->first_sym != NULL))) {
-#line 183 "src/main.vl"
+#line 189 "src/main.vl"
                 st->global_scope->first_sym->is_view = cur->is_view;
-#line 184 "src/main.vl"
+#line 190 "src/main.vl"
                 st->global_scope->first_sym->file_path = cur->file_path;
             }
         }
-#line 187 "src/main.vl"
-        cur = cur->next;
-        __loop_cont_316: __attribute__((unused));
-    }
-    __loop_break_316: __attribute__((unused));
-#line 191 "src/main.vl"
-    cur = prog->first_decl;
-#line 192 "src/main.vl"
-    for (int32_t it = 0; ((cur != NULL)); it++) {
 #line 193 "src/main.vl"
-        if (((cur->kind == DECL_FUNCTION) || (cur->kind == DECL_EXTERN))) {
-#line 194 "src/main.vl"
-            st->current_file = cur->file_path;
-#line 195 "src/main.vl"
-            check_type_privacy(st, cur->return_type, cur->line, cur->col);
-#line 196 "src/main.vl"
-            cur->return_type = normalize_type_rename(st, cur->file_path, cur->return_type);
-#line 197 "src/main.vl"
-            FunctionSym* fn_sym = register_function(st, cur->name, cur->return_type, (cur->kind == DECL_EXTERN), cur->line, cur->col);
-#line 198 "src/main.vl"
-            fn_sym->is_view = cur->is_view;
-#line 199 "src/main.vl"
-            fn_sym->file_path = cur->file_path;
-#line 200 "src/main.vl"
-            ParamNode* cur_p = cur->first_param;
-#line 201 "src/main.vl"
-            for (int32_t it = 0; ((cur_p != NULL)); it++) {
-#line 202 "src/main.vl"
-                check_type_privacy(st, cur_p->type_name, cur_p->line, cur_p->col);
-#line 203 "src/main.vl"
-                cur_p->type_name = normalize_type_rename(st, cur->file_path, cur_p->type_name);
-#line 204 "src/main.vl"
-                function_add_param(fn_sym, cur_p->name, cur_p->type_name);
-#line 205 "src/main.vl"
-                cur_p = cur_p->next;
-                __loop_cont_318: __attribute__((unused));
-            }
-            __loop_break_318: __attribute__((unused));
-        }
-#line 208 "src/main.vl"
         cur = cur->next;
-        __loop_cont_317: __attribute__((unused));
+        __loop_cont_334: __attribute__((unused));
     }
-    __loop_break_317: __attribute__((unused));
+    __loop_break_334: __attribute__((unused));
+#line 197 "src/main.vl"
+    cur = prog->first_decl;
+#line 198 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 199 "src/main.vl"
+        if (((cur->kind == DECL_FUNCTION) || (cur->kind == DECL_EXTERN))) {
+#line 200 "src/main.vl"
+            st->current_file = cur->file_path;
+#line 201 "src/main.vl"
+            diag_set_current_file(cur->file_path);
+#line 202 "src/main.vl"
+            check_type_privacy(st, cur->return_type, cur->line, cur->col);
+#line 203 "src/main.vl"
+            cur->return_type = normalize_type_rename(st, cur->file_path, cur->return_type);
+#line 204 "src/main.vl"
+            FunctionSym* fn_sym = register_function(st, cur->name, cur->return_type, (cur->kind == DECL_EXTERN), cur->line, cur->col);
+#line 205 "src/main.vl"
+            fn_sym->is_view = cur->is_view;
+#line 206 "src/main.vl"
+            fn_sym->file_path = cur->file_path;
+#line 207 "src/main.vl"
+            ParamNode* cur_p = cur->first_param;
+#line 208 "src/main.vl"
+            for (int32_t it = 0; ((cur_p != NULL)); it++) {
+#line 209 "src/main.vl"
+                check_type_privacy(st, cur_p->type_name, cur_p->line, cur_p->col);
+#line 210 "src/main.vl"
+                cur_p->type_name = normalize_type_rename(st, cur->file_path, cur_p->type_name);
+#line 211 "src/main.vl"
+                function_add_param(fn_sym, cur_p->name, cur_p->type_name);
 #line 212 "src/main.vl"
-    bool changed = true;
-#line 213 "src/main.vl"
-    size_t iter = 0;
-#line 214 "src/main.vl"
-    for (int32_t it = 0; ((changed && velo_cmp_lt_u_s(iter, 8))); it++) {
+                cur_p = cur_p->next;
+                __loop_cont_336: __attribute__((unused));
+            }
+            __loop_break_336: __attribute__((unused));
+        }
 #line 215 "src/main.vl"
-        changed = false;
-#line 216 "src/main.vl"
-        iter += 1;
-#line 217 "src/main.vl"
-        cur = prog->first_decl;
-#line 218 "src/main.vl"
-        for (int32_t it = 0; ((cur != NULL)); it++) {
+        cur = cur->next;
+        __loop_cont_335: __attribute__((unused));
+    }
+    __loop_break_335: __attribute__((unused));
 #line 219 "src/main.vl"
-            if (((((cur->kind == DECL_FUNCTION) && (cur->return_type != NULL)) && ((cur->return_type != NULL && "auto" != NULL) ? (strcmp(cur->return_type, "auto") == 0) : (cur->return_type == "auto"))) && (cur->body != NULL))) {
+    bool changed = true;
 #line 220 "src/main.vl"
-                enter_scope(st);
+    size_t iter = 0;
 #line 221 "src/main.vl"
-                ParamNode* cur_p = cur->first_param;
+    for (int32_t it = 0; ((changed && velo_cmp_lt_u_s(iter, 8))); it++) {
 #line 222 "src/main.vl"
-                for (int32_t it = 0; ((cur_p != NULL)); it++) {
-#line 222 "src/main.vl"
-                    define_parameter(st, cur_p->name, cur_p->type_name, cur_p->line, cur_p->col);
-#line 222 "src/main.vl"
-                    cur_p = cur_p->next;
-                    __loop_cont_321: __attribute__((unused));
-                }
-                __loop_break_321: __attribute__((unused));
+        changed = false;
 #line 223 "src/main.vl"
-                const char* inf_ret = "void";
+        iter += 1;
 #line 224 "src/main.vl"
-                if (((((cur->body->kind == STMT_BLOCK) && (cur->body->first_stmt != NULL)) && (cur->body->first_stmt->kind == STMT_RETURN)) && (cur->body->first_stmt->val_expr != NULL))) {
+        cur = prog->first_decl;
 #line 225 "src/main.vl"
+        for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 226 "src/main.vl"
+            if (((((cur->kind == DECL_FUNCTION) && (cur->return_type != NULL)) && ((cur->return_type != NULL && "auto" != NULL) ? (strcmp(cur->return_type, "auto") == 0) : (cur->return_type == "auto"))) && (cur->body != NULL))) {
+#line 227 "src/main.vl"
+                st->current_file = cur->file_path;
+#line 228 "src/main.vl"
+                diag_set_current_file(cur->file_path);
+#line 229 "src/main.vl"
+                enter_scope(st);
+#line 230 "src/main.vl"
+                ParamNode* cur_p = cur->first_param;
+#line 231 "src/main.vl"
+                for (int32_t it = 0; ((cur_p != NULL)); it++) {
+#line 231 "src/main.vl"
+                    define_parameter(st, cur_p->name, cur_p->type_name, cur_p->line, cur_p->col);
+#line 231 "src/main.vl"
+                    cur_p = cur_p->next;
+                    __loop_cont_339: __attribute__((unused));
+                }
+                __loop_break_339: __attribute__((unused));
+#line 232 "src/main.vl"
+                const char* inf_ret = "void";
+#line 233 "src/main.vl"
+                if (((((cur->body->kind == STMT_BLOCK) && (cur->body->first_stmt != NULL)) && (cur->body->first_stmt->kind == STMT_RETURN)) && (cur->body->first_stmt->val_expr != NULL))) {
+#line 234 "src/main.vl"
                     inf_ret = infer_expr_type(st, cur->body->first_stmt->val_expr);
                 }
-#line 227 "src/main.vl"
+#line 236 "src/main.vl"
                 exit_scope(st);
-#line 228 "src/main.vl"
+#line 237 "src/main.vl"
                 if ((((inf_ret != NULL) && ((inf_ret != NULL && "auto" != NULL) ? (strcmp(inf_ret, "auto") != 0) : (inf_ret != "auto"))) && ((inf_ret != NULL && "unknown" != NULL) ? (strcmp(inf_ret, "unknown") != 0) : (inf_ret != "unknown")))) {
-#line 229 "src/main.vl"
+#line 238 "src/main.vl"
                     cur->return_type = inf_ret;
-#line 230 "src/main.vl"
+#line 239 "src/main.vl"
                     FunctionSym* fn_sym = find_function(st, cur->name);
-#line 231 "src/main.vl"
+#line 240 "src/main.vl"
                     if ((fn_sym != NULL)) {
-#line 231 "src/main.vl"
+#line 240 "src/main.vl"
                         fn_sym->return_type = inf_ret;
                     }
-#line 232 "src/main.vl"
+#line 241 "src/main.vl"
                     changed = true;
                 }
             }
-#line 235 "src/main.vl"
+#line 244 "src/main.vl"
             cur = cur->next;
-            __loop_cont_320: __attribute__((unused));
+            __loop_cont_338: __attribute__((unused));
         }
-        __loop_break_320: __attribute__((unused));
-        __loop_cont_319: __attribute__((unused));
+        __loop_break_338: __attribute__((unused));
+        __loop_cont_337: __attribute__((unused));
     }
-    __loop_break_319: __attribute__((unused));
-#line 238 "src/main.vl"
+    __loop_break_337: __attribute__((unused));
+#line 247 "src/main.vl"
     cur = prog->first_decl;
-#line 239 "src/main.vl"
+#line 248 "src/main.vl"
     for (int32_t it = 0; ((cur != NULL)); it++) {
-#line 240 "src/main.vl"
+#line 249 "src/main.vl"
         if ((((cur->kind == DECL_FUNCTION) && (cur->return_type != NULL)) && ((cur->return_type != NULL && "auto" != NULL) ? (strcmp(cur->return_type, "auto") == 0) : (cur->return_type == "auto")))) {
-#line 241 "src/main.vl"
+#line 250 "src/main.vl"
             cur->return_type = "void";
-#line 242 "src/main.vl"
+#line 251 "src/main.vl"
             FunctionSym* fn_sym = find_function(st, cur->name);
-#line 243 "src/main.vl"
+#line 252 "src/main.vl"
             if ((fn_sym != NULL)) {
-#line 243 "src/main.vl"
+#line 252 "src/main.vl"
                 fn_sym->return_type = "void";
             }
         }
-#line 245 "src/main.vl"
-        cur = cur->next;
-        __loop_cont_322: __attribute__((unused));
-    }
-    __loop_break_322: __attribute__((unused));
-#line 249 "src/main.vl"
-    check_pact_bounds(st, prog);
-#line 252 "src/main.vl"
-    cur = prog->first_decl;
-#line 253 "src/main.vl"
-    for (int32_t it = 0; ((cur != NULL)); it++) {
 #line 254 "src/main.vl"
-        if (((cur->kind == DECL_FUNCTION) && (cur->body != NULL))) {
-#line 255 "src/main.vl"
-            st->current_file = cur->file_path;
-#line 256 "src/main.vl"
-            st->current_func_ret_type = cur->return_type;
-#line 257 "src/main.vl"
-            st->current_func_name = cur->name;
+        cur = cur->next;
+        __loop_cont_340: __attribute__((unused));
+    }
+    __loop_break_340: __attribute__((unused));
 #line 258 "src/main.vl"
-            st->current_zone_depth = 0;
-#line 259 "src/main.vl"
-            st->current_loop_depth = 0;
-#line 260 "src/main.vl"
-            st->check_depth = 0;
+    check_pact_bounds(st, prog);
 #line 261 "src/main.vl"
+    cur = prog->first_decl;
+#line 262 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 263 "src/main.vl"
+        if (((cur->kind == DECL_FUNCTION) && (cur->body != NULL))) {
+#line 264 "src/main.vl"
+            st->current_file = cur->file_path;
+#line 265 "src/main.vl"
+            diag_set_current_file(cur->file_path);
+#line 266 "src/main.vl"
+            st->current_func_ret_type = cur->return_type;
+#line 267 "src/main.vl"
+            st->current_func_name = cur->name;
+#line 268 "src/main.vl"
+            st->current_zone_depth = 0;
+#line 269 "src/main.vl"
+            st->current_loop_depth = 0;
+#line 270 "src/main.vl"
+            st->check_depth = 0;
+#line 271 "src/main.vl"
             bool prev_strict = st->strict_safety;
-#line 262 "src/main.vl"
+#line 272 "src/main.vl"
             if (((cur->module_path != NULL) && ((cur->module_path != NULL && "std" != NULL) ? (strcmp(cur->module_path, "std") == 0) : (cur->module_path == "std")))) {
-#line 262 "src/main.vl"
+#line 272 "src/main.vl"
                 st->strict_safety = false;
             }
-#line 263 "src/main.vl"
+#line 273 "src/main.vl"
             enter_scope(st);
-#line 264 "src/main.vl"
-            ParamNode* cur_p = cur->first_param;
-#line 265 "src/main.vl"
-            for (int32_t it = 0; ((cur_p != NULL)); it++) {
-#line 266 "src/main.vl"
-                define_parameter(st, cur_p->name, cur_p->type_name, cur_p->line, cur_p->col);
-#line 267 "src/main.vl"
-                cur_p = cur_p->next;
-                __loop_cont_324: __attribute__((unused));
-            }
-            __loop_break_324: __attribute__((unused));
-#line 269 "src/main.vl"
-            check_statement(st, cur->return_type, cur->body);
-#line 270 "src/main.vl"
-            exit_scope(st);
-#line 271 "src/main.vl"
-            st->strict_safety = prev_strict;
-#line 272 "src/main.vl"
-            st->current_loop_depth = 0;
 #line 274 "src/main.vl"
-            if ((((((cur->name != NULL && "main" != NULL) ? (strcmp(cur->name, "main") != 0) : (cur->name != "main")) && (cur->return_type != NULL)) && ((cur->return_type != NULL && "void" != NULL) ? (strcmp(cur->return_type, "void") != 0) : (cur->return_type != "void"))) && velo_cmp_gt_u_s(((usize)strlen(cur->return_type)), 0))) {
+            ParamNode* cur_p = cur->first_param;
 #line 275 "src/main.vl"
-                if ((!stmt_always_returns(st, cur->body))) {
+            for (int32_t it = 0; ((cur_p != NULL)); it++) {
 #line 276 "src/main.vl"
-                    StringBuilder msb = create_sb(96);
+                define_parameter(st, cur_p->name, cur_p->type_name, cur_p->line, cur_p->col);
 #line 277 "src/main.vl"
-                    sb_append_str((&(msb)), "missing return statement on control path in function '");
-#line 278 "src/main.vl"
-                    sb_append_str((&(msb)), cur->name);
+                cur_p = cur_p->next;
+                __loop_cont_342: __attribute__((unused));
+            }
+            __loop_break_342: __attribute__((unused));
 #line 279 "src/main.vl"
-                    sb_append_char((&(msb)), '\'');
+            check_statement(st, cur->return_type, cur->body);
 #line 280 "src/main.vl"
-                    report_error("semantic", cur->line, cur->col, sb_to_string((&(msb))));
+            exit_scope(st);
 #line 281 "src/main.vl"
+            st->strict_safety = prev_strict;
+#line 282 "src/main.vl"
+            st->current_loop_depth = 0;
+#line 284 "src/main.vl"
+            if ((((((cur->name != NULL && "main" != NULL) ? (strcmp(cur->name, "main") != 0) : (cur->name != "main")) && (cur->return_type != NULL)) && ((cur->return_type != NULL && "void" != NULL) ? (strcmp(cur->return_type, "void") != 0) : (cur->return_type != "void"))) && velo_cmp_gt_u_s(((usize)strlen(cur->return_type)), 0))) {
+#line 285 "src/main.vl"
+                if ((!stmt_always_returns(st, cur->body))) {
+#line 286 "src/main.vl"
+                    StringBuilder msb = create_sb(96);
+#line 287 "src/main.vl"
+                    sb_append_str((&(msb)), "[VELO-E0027] missing return statement on control path in function '");
+#line 288 "src/main.vl"
+                    sb_append_str((&(msb)), cur->name);
+#line 289 "src/main.vl"
+                    sb_append_char((&(msb)), '\'');
+#line 290 "src/main.vl"
+                    report_error("semantic", cur->line, cur->col, sb_to_string((&(msb))));
+#line 291 "src/main.vl"
                     st->error_count += 1;
                 }
             }
         }
-#line 285 "src/main.vl"
-        if (((cur->kind == DECL_TEST) && (cur->body != NULL))) {
-#line 286 "src/main.vl"
-            st->current_file = cur->file_path;
-#line 287 "src/main.vl"
-            st->current_func_ret_type = "void";
-#line 288 "src/main.vl"
-            st->current_func_name = cur->name;
-#line 289 "src/main.vl"
-            st->current_zone_depth = 0;
-#line 290 "src/main.vl"
-            st->current_loop_depth = 0;
-#line 291 "src/main.vl"
-            st->check_depth = 0;
-#line 292 "src/main.vl"
-            enter_scope(st);
-#line 293 "src/main.vl"
-            check_statement(st, "void", cur->body);
-#line 294 "src/main.vl"
-            exit_scope(st);
 #line 295 "src/main.vl"
+        if (((cur->kind == DECL_TEST) && (cur->body != NULL))) {
+#line 296 "src/main.vl"
+            st->current_file = cur->file_path;
+#line 297 "src/main.vl"
+            diag_set_current_file(cur->file_path);
+#line 298 "src/main.vl"
+            st->current_func_ret_type = "void";
+#line 299 "src/main.vl"
+            st->current_func_name = cur->name;
+#line 300 "src/main.vl"
+            st->current_zone_depth = 0;
+#line 301 "src/main.vl"
+            st->current_loop_depth = 0;
+#line 302 "src/main.vl"
+            st->check_depth = 0;
+#line 303 "src/main.vl"
+            enter_scope(st);
+#line 304 "src/main.vl"
+            check_statement(st, "void", cur->body);
+#line 305 "src/main.vl"
+            exit_scope(st);
+#line 306 "src/main.vl"
             st->current_loop_depth = 0;
         }
-#line 297 "src/main.vl"
+#line 308 "src/main.vl"
         cur = cur->next;
-        __loop_cont_323: __attribute__((unused));
+        __loop_cont_341: __attribute__((unused));
     }
-    __loop_break_323: __attribute__((unused));
-#line 300 "src/main.vl"
+    __loop_break_341: __attribute__((unused));
+#line 311 "src/main.vl"
     return velo_cmp_eq_u_s(st->error_count, 0);
 }
 
@@ -32022,9 +33124,9 @@ const char* check_str_call(SymbolTable* st, ExprNode* expr, const char* member) 
             argc += 1;
 #line 79 "src/main.vl"
             cur_a = cur_a->next;
-            __loop_cont_325: __attribute__((unused));
+            __loop_cont_343: __attribute__((unused));
         }
-        __loop_break_325: __attribute__((unused));
+        __loop_break_343: __attribute__((unused));
 #line 80 "src/main.vl"
         if (velo_cmp_ne_u_s(argc, 1)) {
 #line 81 "src/main.vl"
@@ -32060,9 +33162,9 @@ const char* check_str_call(SymbolTable* st, ExprNode* expr, const char* member) 
             argc += 1;
 #line 93 "src/main.vl"
             cur_a = cur_a->next;
-            __loop_cont_326: __attribute__((unused));
+            __loop_cont_344: __attribute__((unused));
         }
-        __loop_break_326: __attribute__((unused));
+        __loop_break_344: __attribute__((unused));
 #line 94 "src/main.vl"
         if (velo_cmp_lt_u_s(argc, 1)) {
 #line 95 "src/main.vl"
@@ -32123,9 +33225,9 @@ const char* check_str_call(SymbolTable* st, ExprNode* expr, const char* member) 
 #line 120 "src/main.vl"
                         fi += 1;
                     }
-                    __loop_cont_327: __attribute__((unused));
+                    __loop_cont_345: __attribute__((unused));
                 }
-                __loop_break_327: __attribute__((unused));
+                __loop_break_345: __attribute__((unused));
 #line 123 "src/main.vl"
                 size_t additional_args = (argc - 1);
 #line 124 "src/main.vl"
@@ -32193,9 +33295,9 @@ const char* check_str_call(SymbolTable* st, ExprNode* expr, const char* member) 
         argc += 1;
 #line 151 "src/main.vl"
         cur_a = cur_a->next;
-        __loop_cont_328: __attribute__((unused));
+        __loop_cont_346: __attribute__((unused));
     }
-    __loop_break_328: __attribute__((unused));
+    __loop_break_346: __attribute__((unused));
 #line 152 "src/main.vl"
     if ((argc != ((size_t)(arity)))) {
 #line 153 "src/main.vl"
@@ -32242,9 +33344,9 @@ const char* check_str_call(SymbolTable* st, ExprNode* expr, const char* member) 
         }
 #line 168 "src/main.vl"
         cur = cur->next;
-        __loop_cont_329: __attribute__((unused));
+        __loop_cont_347: __attribute__((unused));
     }
-    __loop_break_329: __attribute__((unused));
+    __loop_break_347: __attribute__((unused));
 #line 170 "src/main.vl"
     if (((((member != NULL && "contains" != NULL) ? (strcmp(member, "contains") == 0) : (member == "contains")) || ((member != NULL && "starts_with" != NULL) ? (strcmp(member, "starts_with") == 0) : (member == "starts_with"))) || ((member != NULL && "ends_with" != NULL) ? (strcmp(member, "ends_with") == 0) : (member == "ends_with")))) {
 #line 170 "src/main.vl"
@@ -32361,9 +33463,9 @@ bool is_interp_expr_resolvable(SymbolTable* st, ExprNode* expr) {
             }
 #line 213 "src/main.vl"
             cur = cur->next;
-            __loop_cont_330: __attribute__((unused));
+            __loop_cont_348: __attribute__((unused));
         }
-        __loop_break_330: __attribute__((unused));
+        __loop_break_348: __attribute__((unused));
 #line 215 "src/main.vl"
         return true;
     }
@@ -32409,9 +33511,9 @@ void check_string_lit_interp(SymbolTable* st, ExprNode* expr) {
             for (int32_t it = 0; ((((j < len) && velo_cmp_ne_u_s(raw[j], '}')) && velo_cmp_ne_u_s(raw[j], '{'))); it++) {
 #line 239 "src/main.vl"
                 j += 1;
-                __loop_cont_332: __attribute__((unused));
+                __loop_cont_350: __attribute__((unused));
             }
-            __loop_break_332: __attribute__((unused));
+            __loop_break_350: __attribute__((unused));
 #line 241 "src/main.vl"
             if ((((j < len) && velo_cmp_eq_u_s(raw[j], '}')) && (j > (i + 1)))) {
 #line 242 "src/main.vl"
@@ -32431,9 +33533,9 @@ void check_string_lit_interp(SymbolTable* st, ExprNode* expr) {
         }
 #line 251 "src/main.vl"
         i += 1;
-        __loop_cont_331: __attribute__((unused));
+        __loop_cont_349: __attribute__((unused));
     }
-    __loop_break_331: __attribute__((unused));
+    __loop_break_349: __attribute__((unused));
 }
 
 #line 24 "src/main.vl"
@@ -33149,9 +34251,9 @@ const char* check_time_call(SymbolTable* st, ExprNode* expr, const char* member)
         argc += 1;
 #line 85 "src/main.vl"
         cur_a = cur_a->next;
-        __loop_cont_333: __attribute__((unused));
+        __loop_cont_351: __attribute__((unused));
     }
-    __loop_break_333: __attribute__((unused));
+    __loop_break_351: __attribute__((unused));
 #line 86 "src/main.vl"
     if ((argc != ((size_t)(arity)))) {
 #line 87 "src/main.vl"
@@ -33198,9 +34300,9 @@ const char* check_time_call(SymbolTable* st, ExprNode* expr, const char* member)
         }
 #line 102 "src/main.vl"
         cur = cur->next;
-        __loop_cont_334: __attribute__((unused));
+        __loop_cont_352: __attribute__((unused));
     }
-    __loop_break_334: __attribute__((unused));
+    __loop_break_352: __attribute__((unused));
 #line 104 "src/main.vl"
     return time_member_ret(member);
 }
@@ -33414,9 +34516,9 @@ const char* check_os_call(SymbolTable* st, ExprNode* expr, const char* member) {
         argc += 1;
 #line 90 "src/main.vl"
         cur_a = cur_a->next;
-        __loop_cont_335: __attribute__((unused));
+        __loop_cont_353: __attribute__((unused));
     }
-    __loop_break_335: __attribute__((unused));
+    __loop_break_353: __attribute__((unused));
 #line 91 "src/main.vl"
     if ((argc != ((size_t)(arity)))) {
 #line 92 "src/main.vl"
@@ -33506,9 +34608,9 @@ const char* check_os_call(SymbolTable* st, ExprNode* expr, const char* member) {
         idx += 1;
 #line 126 "src/main.vl"
         cur = cur->next;
-        __loop_cont_336: __attribute__((unused));
+        __loop_cont_354: __attribute__((unused));
     }
-    __loop_break_336: __attribute__((unused));
+    __loop_break_354: __attribute__((unused));
 #line 128 "src/main.vl"
     return os_member_ret(member);
 }
@@ -33973,9 +35075,9 @@ const char* check_fs_call(SymbolTable* st, ExprNode* expr, const char* member) {
         argc += 1;
 #line 153 "src/main.vl"
         cur_a = cur_a->next;
-        __loop_cont_337: __attribute__((unused));
+        __loop_cont_355: __attribute__((unused));
     }
-    __loop_break_337: __attribute__((unused));
+    __loop_break_355: __attribute__((unused));
 #line 154 "src/main.vl"
     if ((argc != ((size_t)(arity)))) {
 #line 155 "src/main.vl"
@@ -34091,9 +35193,9 @@ const char* check_fs_call(SymbolTable* st, ExprNode* expr, const char* member) {
         k_idx += 1;
 #line 200 "src/main.vl"
         cur = cur->next;
-        __loop_cont_338: __attribute__((unused));
+        __loop_cont_356: __attribute__((unused));
     }
-    __loop_break_338: __attribute__((unused));
+    __loop_break_356: __attribute__((unused));
 #line 202 "src/main.vl"
     return fs_member_ret(member);
 }
@@ -34435,9 +35537,9 @@ const char* io_member_sig(const char* member) {
         sb_append_str((&(msb)), io_kind_param(io_arg_kind(member, i)));
 #line 144 "src/main.vl"
         i += 1;
-        __loop_cont_339: __attribute__((unused));
+        __loop_cont_357: __attribute__((unused));
     }
-    __loop_break_339: __attribute__((unused));
+    __loop_break_357: __attribute__((unused));
 #line 146 "src/main.vl"
     sb_append_str((&(msb)), ")");
 #line 147 "src/main.vl"
@@ -34618,9 +35720,9 @@ const char* check_io_call(SymbolTable* st, ExprNode* expr, const char* member) {
         idx += 1;
 #line 248 "src/main.vl"
         cur = cur->next;
-        __loop_cont_340: __attribute__((unused));
+        __loop_cont_358: __attribute__((unused));
     }
-    __loop_break_340: __attribute__((unused));
+    __loop_break_358: __attribute__((unused));
 #line 250 "src/main.vl"
     return io_member_ret(member);
 }
@@ -34650,9 +35752,9 @@ const char* check_simd_constructor(SymbolTable* st, ExprNode* expr) {
         argc += 1;
 #line 22 "src/main.vl"
         cur_a = cur_a->next;
-        __loop_cont_341: __attribute__((unused));
+        __loop_cont_359: __attribute__((unused));
     }
-    __loop_break_341: __attribute__((unused));
+    __loop_break_359: __attribute__((unused));
 #line 24 "src/main.vl"
     if (((name != NULL && "f32x4" != NULL) ? (strcmp(name, "f32x4") == 0) : (name == "f32x4"))) {
 #line 25 "src/main.vl"
@@ -34689,9 +35791,9 @@ const char* check_simd_constructor(SymbolTable* st, ExprNode* expr) {
             }
 #line 42 "src/main.vl"
             cur = cur->next;
-            __loop_cont_342: __attribute__((unused));
+            __loop_cont_360: __attribute__((unused));
         }
-        __loop_break_342: __attribute__((unused));
+        __loop_break_360: __attribute__((unused));
 #line 44 "src/main.vl"
         return "f32x4";
     }
@@ -34764,9 +35866,9 @@ const char* check_simd_constructor(SymbolTable* st, ExprNode* expr) {
             }
 #line 84 "src/main.vl"
             cur = cur->next;
-            __loop_cont_343: __attribute__((unused));
+            __loop_cont_361: __attribute__((unused));
         }
-        __loop_break_343: __attribute__((unused));
+        __loop_break_361: __attribute__((unused));
 #line 86 "src/main.vl"
         return "i32x4";
     }
@@ -35068,9 +36170,9 @@ const char* check_simd_call(SymbolTable* st, ExprNode* expr, const char* member)
         argc += 1;
 #line 228 "src/main.vl"
         cur_a = cur_a->next;
-        __loop_cont_344: __attribute__((unused));
+        __loop_cont_362: __attribute__((unused));
     }
-    __loop_break_344: __attribute__((unused));
+    __loop_break_362: __attribute__((unused));
 #line 230 "src/main.vl"
     if (((member != NULL && "dot" != NULL) ? (strcmp(member, "dot") == 0) : (member == "dot"))) {
 #line 231 "src/main.vl"
@@ -35278,9 +36380,9 @@ const char* check_act_call(SymbolTable* st, ExprNode* expr, const char* act_type
     for (int32_t it = 0; (((i < len) && velo_cmp_ne_u_s(clean[i], '('))); it++) {
 #line 35 "src/main.vl"
         i += 1;
-        __loop_cont_345: __attribute__((unused));
+        __loop_cont_363: __attribute__((unused));
     }
-    __loop_break_345: __attribute__((unused));
+    __loop_break_363: __attribute__((unused));
 #line 36 "src/main.vl"
     if ((i < len)) {
 #line 36 "src/main.vl"
@@ -35296,13 +36398,13 @@ const char* check_act_call(SymbolTable* st, ExprNode* expr, const char* act_type
         for (int32_t it = 0; (((p_scan < len) && (velo_cmp_eq_u_s(clean[p_scan], ' ') || velo_cmp_eq_u_s(clean[p_scan], '\t')))); it++) {
 #line 41 "src/main.vl"
             p_scan += 1;
-            __loop_cont_347: __attribute__((unused));
+            __loop_cont_365: __attribute__((unused));
         }
-        __loop_break_347: __attribute__((unused));
+        __loop_break_365: __attribute__((unused));
 #line 42 "src/main.vl"
         if (((p_scan >= len) || velo_cmp_eq_u_s(clean[p_scan], ')'))) {
 #line 42 "src/main.vl"
-            goto __loop_break_346;
+            goto __loop_break_364;
         }
 #line 43 "src/main.vl"
         p_count += 1;
@@ -35310,17 +36412,17 @@ const char* check_act_call(SymbolTable* st, ExprNode* expr, const char* act_type
         for (int32_t it = 0; ((((p_scan < len) && velo_cmp_ne_u_s(clean[p_scan], ',')) && velo_cmp_ne_u_s(clean[p_scan], ')'))); it++) {
 #line 44 "src/main.vl"
             p_scan += 1;
-            __loop_cont_348: __attribute__((unused));
+            __loop_cont_366: __attribute__((unused));
         }
-        __loop_break_348: __attribute__((unused));
+        __loop_break_366: __attribute__((unused));
 #line 45 "src/main.vl"
         if (((p_scan < len) && velo_cmp_eq_u_s(clean[p_scan], ','))) {
 #line 45 "src/main.vl"
             p_scan += 1;
         }
-        __loop_cont_346: __attribute__((unused));
+        __loop_cont_364: __attribute__((unused));
     }
-    __loop_break_346: __attribute__((unused));
+    __loop_break_364: __attribute__((unused));
 #line 48 "src/main.vl"
     if ((expr->arg_count != p_count)) {
 #line 49 "src/main.vl"
@@ -35338,13 +36440,13 @@ const char* check_act_call(SymbolTable* st, ExprNode* expr, const char* act_type
         for (int32_t it = 0; (((i < len) && (velo_cmp_eq_u_s(clean[i], ' ') || velo_cmp_eq_u_s(clean[i], '\t')))); it++) {
 #line 56 "src/main.vl"
             i += 1;
-            __loop_cont_350: __attribute__((unused));
+            __loop_cont_368: __attribute__((unused));
         }
-        __loop_break_350: __attribute__((unused));
+        __loop_break_368: __attribute__((unused));
 #line 57 "src/main.vl"
         if (((i >= len) || velo_cmp_eq_u_s(clean[i], ')'))) {
 #line 57 "src/main.vl"
-            goto __loop_break_349;
+            goto __loop_break_367;
         }
 #line 58 "src/main.vl"
         size_t start = i;
@@ -35352,18 +36454,18 @@ const char* check_act_call(SymbolTable* st, ExprNode* expr, const char* act_type
         for (int32_t it = 0; ((((i < len) && velo_cmp_ne_u_s(clean[i], ',')) && velo_cmp_ne_u_s(clean[i], ')'))); it++) {
 #line 59 "src/main.vl"
             i += 1;
-            __loop_cont_351: __attribute__((unused));
+            __loop_cont_369: __attribute__((unused));
         }
-        __loop_break_351: __attribute__((unused));
+        __loop_break_369: __attribute__((unused));
 #line 60 "src/main.vl"
         size_t end = i;
 #line 61 "src/main.vl"
         for (int32_t it = 0; (((end > start) && (velo_cmp_eq_u_s(clean[(end - 1)], ' ') || velo_cmp_eq_u_s(clean[(end - 1)], '\t')))); it++) {
 #line 61 "src/main.vl"
             end -= 1;
-            __loop_cont_352: __attribute__((unused));
+            __loop_cont_370: __attribute__((unused));
         }
-        __loop_break_352: __attribute__((unused));
+        __loop_break_370: __attribute__((unused));
 #line 62 "src/main.vl"
         const char* p_type = copy_slice_to_string(clean, start, (end - start));
 #line 64 "src/main.vl"
@@ -35380,7 +36482,7 @@ const char* check_act_call(SymbolTable* st, ExprNode* expr, const char* act_type
 #line 69 "src/main.vl"
                 StringBuilder msg_sb = create_sb(128);
 #line 70 "src/main.vl"
-                sb_append_str((&(msg_sb)), "Type mismatch in call argument ");
+                sb_append_str((&(msg_sb)), "[VELO-E0028] Type mismatch in call argument ");
 #line 71 "src/main.vl"
                 sb_append_int((&(msg_sb)), arg_idx);
 #line 72 "src/main.vl"
@@ -35408,9 +36510,9 @@ const char* check_act_call(SymbolTable* st, ExprNode* expr, const char* act_type
 #line 83 "src/main.vl"
             i += 1;
         }
-        __loop_cont_349: __attribute__((unused));
+        __loop_cont_367: __attribute__((unused));
     }
-    __loop_break_349: __attribute__((unused));
+    __loop_break_367: __attribute__((unused));
 #line 85 "src/main.vl"
     return ret_type;
 }
@@ -35490,7 +36592,7 @@ const char* check_variant_constructor(SymbolTable* st, ExprNode* expr, KindSym* 
 #line 126 "src/main.vl"
                     StringBuilder msg_sb = create_sb(128);
 #line 127 "src/main.vl"
-                    sb_append_str((&(msg_sb)), "Type mismatch in call argument ");
+                    sb_append_str((&(msg_sb)), "[VELO-E0028] Type mismatch in call argument ");
 #line 128 "src/main.vl"
                     sb_append_int((&(msg_sb)), arg_idx);
 #line 129 "src/main.vl"
@@ -35515,9 +36617,9 @@ const char* check_variant_constructor(SymbolTable* st, ExprNode* expr, KindSym* 
             cur_f = cur_f->next;
 #line 140 "src/main.vl"
             cur_a = cur_a->next;
-            __loop_cont_353: __attribute__((unused));
+            __loop_cont_371: __attribute__((unused));
         }
-        __loop_break_353: __attribute__((unused));
+        __loop_break_371: __attribute__((unused));
     } else {
 #line 143 "src/main.vl"
         if (velo_cmp_ne_u_s(expr->arg_count, 0)) {
@@ -35617,6 +36719,84 @@ bool check_thread_call(SymbolTable* st, ExprNode* expr, const char* member) {
     return true;
 }
 
+#line 167 "src/main.vl"
+void report_fn_defined_note(FunctionSym* fn_sym) {
+#line 168 "src/main.vl"
+    if (((((fn_sym == NULL) || (fn_sym->line <= 0)) || (fn_sym->file_path == NULL)) || velo_cmp_eq_u_s(((usize)strlen(fn_sym->file_path)), 0))) {
+#line 169 "src/main.vl"
+        return;
+    }
+#line 171 "src/main.vl"
+    StringBuilder sb = create_sb(96);
+#line 172 "src/main.vl"
+    sb_append_str((&(sb)), "function '");
+#line 173 "src/main.vl"
+    sb_append_str((&(sb)), fn_sym->name);
+#line 174 "src/main.vl"
+    sb_append_str((&(sb)), "' defined here");
+#line 175 "src/main.vl"
+    report_note(fn_sym->file_path, fn_sym->line, fn_sym->col, sb_to_string((&(sb))));
+}
+
+#line 179 "src/main.vl"
+void report_struct_defined_note(StructSym* st_sym) {
+#line 180 "src/main.vl"
+    if (((((st_sym == NULL) || (st_sym->line <= 0)) || (st_sym->file_path == NULL)) || velo_cmp_eq_u_s(((usize)strlen(st_sym->file_path)), 0))) {
+#line 181 "src/main.vl"
+        return;
+    }
+#line 183 "src/main.vl"
+    StringBuilder sb = create_sb(96);
+#line 184 "src/main.vl"
+    sb_append_str((&(sb)), "data '");
+#line 185 "src/main.vl"
+    sb_append_str((&(sb)), st_sym->name);
+#line 186 "src/main.vl"
+    sb_append_str((&(sb)), "' defined here");
+#line 187 "src/main.vl"
+    report_note(st_sym->file_path, st_sym->line, st_sym->col, sb_to_string((&(sb))));
+}
+
+#line 191 "src/main.vl"
+void check_fn_call_mismatch(SymbolTable* st, ExprNode* expr, FunctionSym* fn_sym) {
+#line 192 "src/main.vl"
+    size_t prev_err = st->error_count;
+#line 193 "src/main.vl"
+    if ((expr->arg_count != fn_sym->param_count)) {
+#line 194 "src/main.vl"
+        diag("VELO-E0002", expr->line, expr->col);
+#line 195 "src/main.vl"
+        st->error_count += 1;
+    }
+#line 197 "src/main.vl"
+    adapt_and_check_call_args(st, expr, fn_sym->first_param);
+#line 198 "src/main.vl"
+    if ((st->error_count > prev_err)) {
+#line 199 "src/main.vl"
+        report_fn_defined_note(fn_sym);
+    }
+}
+
+#line 204 "src/main.vl"
+void check_method_call_mismatch(SymbolTable* st, ExprNode* expr, FunctionSym* fn_sym, ParamSym* pcur) {
+#line 205 "src/main.vl"
+    size_t prev_err = st->error_count;
+#line 206 "src/main.vl"
+    if (((expr->arg_count + 1) != fn_sym->param_count)) {
+#line 207 "src/main.vl"
+        report_error("semantic", expr->line, expr->col, "Mismatched argument count in method call");
+#line 208 "src/main.vl"
+        st->error_count += 1;
+    }
+#line 210 "src/main.vl"
+    adapt_and_check_call_args(st, expr, pcur);
+#line 211 "src/main.vl"
+    if ((st->error_count > prev_err)) {
+#line 212 "src/main.vl"
+        report_fn_defined_note(fn_sym);
+    }
+}
+
 #line 12 "src/main.vl"
 const char* infer_array_lit(SymbolTable* st, ExprNode* expr) {
 #line 13 "src/main.vl"
@@ -35655,9 +36835,9 @@ const char* infer_array_lit(SymbolTable* st, ExprNode* expr) {
         }
 #line 28 "src/main.vl"
         cur = cur->next;
-        __loop_cont_354: __attribute__((unused));
+        __loop_cont_372: __attribute__((unused));
     }
-    __loop_break_354: __attribute__((unused));
+    __loop_break_372: __attribute__((unused));
 #line 30 "src/main.vl"
     StringBuilder sb = create_sb((((usize)strlen(elem_t)) + 16));
 #line 31 "src/main.vl"
@@ -35756,782 +36936,774 @@ const char* check_array_member_access(SymbolTable* st, ExprNode* expr, const cha
     return "unknown";
 }
 
-#line 34 "src/main.vl"
+#line 35 "src/main.vl"
 const char* widen_if_branch_types(const char* t1, const char* t2) {
-#line 35 "src/main.vl"
+#line 36 "src/main.vl"
     if (((t1 != NULL && t2 != NULL) ? (strcmp(t1, t2) == 0) : (t1 == t2))) {
-#line 35 "src/main.vl"
+#line 36 "src/main.vl"
         return t1;
     }
-#line 36 "src/main.vl"
+#line 37 "src/main.vl"
     if ((is_optional_type(t2) && (!is_optional_type(t1)))) {
-#line 36 "src/main.vl"
+#line 37 "src/main.vl"
         return t2;
     }
-#line 36 "src/main.vl"
+#line 37 "src/main.vl"
     if ((is_optional_type(t1) && (!is_optional_type(t2)))) {
-#line 36 "src/main.vl"
+#line 37 "src/main.vl"
         return t1;
     }
-#line 37 "src/main.vl"
+#line 38 "src/main.vl"
     if ((((t1 != NULL && "@void" != NULL) ? (strcmp(t1, "@void") == 0) : (t1 == "@void")) || ((t1 != NULL && "null" != NULL) ? (strcmp(t1, "null") == 0) : (t1 == "null")))) {
-#line 37 "src/main.vl"
+#line 38 "src/main.vl"
         if ((((t2 != NULL && "@void" != NULL) ? (strcmp(t2, "@void") == 0) : (t2 == "@void")) || ((t2 != NULL && "null" != NULL) ? (strcmp(t2, "null") == 0) : (t2 == "null")))) {
-#line 37 "src/main.vl"
+#line 38 "src/main.vl"
             return "@void";
         }
-#line 37 "src/main.vl"
+#line 38 "src/main.vl"
         return make_optional_type(t2);
     }
-#line 38 "src/main.vl"
+#line 39 "src/main.vl"
     if ((((t2 != NULL && "@void" != NULL) ? (strcmp(t2, "@void") == 0) : (t2 == "@void")) || ((t2 != NULL && "null" != NULL) ? (strcmp(t2, "null") == 0) : (t2 == "null")))) {
-#line 38 "src/main.vl"
+#line 39 "src/main.vl"
         return make_optional_type(t1);
     }
-#line 39 "src/main.vl"
+#line 40 "src/main.vl"
     if ((((t1 != NULL && "i64" != NULL) ? (strcmp(t1, "i64") == 0) : (t1 == "i64")) || ((t2 != NULL && "i64" != NULL) ? (strcmp(t2, "i64") == 0) : (t2 == "i64")))) {
-#line 39 "src/main.vl"
+#line 40 "src/main.vl"
         return "i64";
     }
-#line 39 "src/main.vl"
+#line 40 "src/main.vl"
     if ((((t1 != NULL && "u64" != NULL) ? (strcmp(t1, "u64") == 0) : (t1 == "u64")) || ((t2 != NULL && "u64" != NULL) ? (strcmp(t2, "u64") == 0) : (t2 == "u64")))) {
-#line 39 "src/main.vl"
+#line 40 "src/main.vl"
         return "u64";
     }
-#line 40 "src/main.vl"
+#line 41 "src/main.vl"
     if ((((t1 != NULL && "usize" != NULL) ? (strcmp(t1, "usize") == 0) : (t1 == "usize")) || ((t2 != NULL && "usize" != NULL) ? (strcmp(t2, "usize") == 0) : (t2 == "usize")))) {
-#line 40 "src/main.vl"
+#line 41 "src/main.vl"
         return "usize";
     }
-#line 40 "src/main.vl"
+#line 41 "src/main.vl"
     if ((((t1 != NULL && "f64" != NULL) ? (strcmp(t1, "f64") == 0) : (t1 == "f64")) || ((t2 != NULL && "f64" != NULL) ? (strcmp(t2, "f64") == 0) : (t2 == "f64")))) {
-#line 40 "src/main.vl"
+#line 41 "src/main.vl"
         return "f64";
     }
-#line 41 "src/main.vl"
+#line 42 "src/main.vl"
     return t1;
 }
 
-#line 44 "src/main.vl"
+#line 45 "src/main.vl"
 bool is_known_type(SymbolTable* st, const char* name) {
-#line 45 "src/main.vl"
+#line 46 "src/main.vl"
     if ((name == NULL)) {
-#line 45 "src/main.vl"
+#line 46 "src/main.vl"
         return false;
     }
-#line 46 "src/main.vl"
+#line 47 "src/main.vl"
     const char* clean = strip_pointer_prefix(name);
-#line 47 "src/main.vl"
-    if ((((is_act_type(clean) || is_primitive_type(clean)) || is_tuple_type(clean)) || is_fixed_array_type(clean))) {
-#line 47 "src/main.vl"
-        return true;
-    }
 #line 48 "src/main.vl"
-    if ((((((clean != NULL && "Allocator" != NULL) ? (strcmp(clean, "Allocator") == 0) : (clean == "Allocator")) || ((clean != NULL && "Thread" != NULL) ? (strcmp(clean, "Thread") == 0) : (clean == "Thread"))) || ((clean != NULL && "Mutex" != NULL) ? (strcmp(clean, "Mutex") == 0) : (clean == "Mutex"))) || ((clean != NULL && "File" != NULL) ? (strcmp(clean, "File") == 0) : (clean == "File")))) {
+    if ((((is_act_type(clean) || is_primitive_type(clean)) || is_tuple_type(clean)) || is_fixed_array_type(clean))) {
 #line 48 "src/main.vl"
         return true;
     }
 #line 49 "src/main.vl"
+    if ((((((clean != NULL && "Allocator" != NULL) ? (strcmp(clean, "Allocator") == 0) : (clean == "Allocator")) || ((clean != NULL && "Thread" != NULL) ? (strcmp(clean, "Thread") == 0) : (clean == "Thread"))) || ((clean != NULL && "Mutex" != NULL) ? (strcmp(clean, "Mutex") == 0) : (clean == "Mutex"))) || ((clean != NULL && "File" != NULL) ? (strcmp(clean, "File") == 0) : (clean == "File")))) {
+#line 49 "src/main.vl"
+        return true;
+    }
+#line 50 "src/main.vl"
     return ((is_shelf_type(clean) || (find_struct(st, clean) != NULL)) || (find_kind(st, clean) != NULL));
 }
 
-#line 53 "src/main.vl"
+#line 54 "src/main.vl"
 const char* infer_expr_type(SymbolTable* st, ExprNode* expr) {
-#line 54 "src/main.vl"
+#line 55 "src/main.vl"
     if ((expr == NULL)) {
-#line 54 "src/main.vl"
+#line 55 "src/main.vl"
         return "void";
     }
-#line 55 "src/main.vl"
+#line 56 "src/main.vl"
     if ((expr->kind == EXPR_INT)) {
-#line 55 "src/main.vl"
+#line 56 "src/main.vl"
         return infer_int_expr_type(st, expr);
     }
-#line 56 "src/main.vl"
+#line 57 "src/main.vl"
     if ((expr->kind == EXPR_FLOAT)) {
-#line 56 "src/main.vl"
+#line 57 "src/main.vl"
         if (((expr->type_name != NULL) && velo_cmp_gt_u_s(((usize)strlen(expr->type_name)), 0))) {
-#line 56 "src/main.vl"
+#line 57 "src/main.vl"
             return expr->type_name;
         }
-#line 56 "src/main.vl"
+#line 57 "src/main.vl"
         return "f32";
     }
-#line 57 "src/main.vl"
+#line 58 "src/main.vl"
     if ((expr->kind == EXPR_STRING)) {
-#line 57 "src/main.vl"
+#line 58 "src/main.vl"
         check_string_lit_interp(st, expr);
-#line 57 "src/main.vl"
+#line 58 "src/main.vl"
         return "string";
     }
-#line 57 "src/main.vl"
+#line 58 "src/main.vl"
     if ((expr->kind == EXPR_BOOL)) {
-#line 57 "src/main.vl"
+#line 58 "src/main.vl"
         return "bool";
     }
-#line 57 "src/main.vl"
+#line 58 "src/main.vl"
     if ((expr->kind == EXPR_NULL)) {
-#line 57 "src/main.vl"
+#line 58 "src/main.vl"
         return "@void";
     }
-#line 58 "src/main.vl"
+#line 59 "src/main.vl"
     if ((expr->kind == EXPR_VARIANT)) {
-#line 59 "src/main.vl"
+#line 60 "src/main.vl"
         if (((expr->type_name != NULL) && velo_cmp_gt_u_s(((usize)strlen(expr->type_name)), 0))) {
-#line 59 "src/main.vl"
+#line 60 "src/main.vl"
             return expr->type_name;
         }
-#line 60 "src/main.vl"
+#line 61 "src/main.vl"
         KindSym* k_sym = find_kind_by_variant(st, expr->member_name);
-#line 60 "src/main.vl"
+#line 61 "src/main.vl"
         if ((k_sym != NULL)) {
-#line 60 "src/main.vl"
+#line 61 "src/main.vl"
             check_kind_privacy(st, k_sym, k_sym->name, expr->line, expr->col);
-#line 60 "src/main.vl"
+#line 61 "src/main.vl"
             expr->type_name = k_sym->name;
-#line 60 "src/main.vl"
+#line 61 "src/main.vl"
             return k_sym->name;
         }
-#line 61 "src/main.vl"
-        diag("VELO-E0011", expr->line, expr->col);
-#line 61 "src/main.vl"
-        st->error_count += 1;
 #line 62 "src/main.vl"
+        diag_with_variant_hint(st, expr->line, expr->col, expr->member_name);
+#line 62 "src/main.vl"
+        st->error_count += 1;
+#line 63 "src/main.vl"
         return "unknown";
     }
-#line 65 "src/main.vl"
+#line 66 "src/main.vl"
     if (((expr->kind == EXPR_SHELF_LIT) || (expr->kind == EXPR_HEAP_SHELF_LIT))) {
-#line 65 "src/main.vl"
+#line 66 "src/main.vl"
         return shelf_inferred_type(st, expr);
     }
-#line 66 "src/main.vl"
+#line 67 "src/main.vl"
     if (((expr->kind == EXPR_MAP_LIT) || (expr->kind == EXPR_HEAP_MAP_LIT))) {
-#line 66 "src/main.vl"
+#line 67 "src/main.vl"
         return map_inferred_type(st, expr);
     }
-#line 67 "src/main.vl"
+#line 68 "src/main.vl"
     if (((expr->kind == EXPR_RING_LIT) || (expr->kind == EXPR_BITSET_LIT))) {
-#line 67 "src/main.vl"
+#line 68 "src/main.vl"
         return check_coll9_inferred_type(st, expr);
     }
-#line 68 "src/main.vl"
+#line 69 "src/main.vl"
     if ((expr->kind == EXPR_ARRAY_LIT)) {
-#line 68 "src/main.vl"
+#line 69 "src/main.vl"
         return infer_array_lit(st, expr);
     }
-#line 69 "src/main.vl"
+#line 70 "src/main.vl"
     if ((expr->kind == EXPR_TUPLE_LIT)) {
-#line 69 "src/main.vl"
+#line 70 "src/main.vl"
         return infer_tuple_lit(st, expr);
     }
-#line 70 "src/main.vl"
-    if ((expr->kind == EXPR_IDENT)) {
 #line 71 "src/main.vl"
-        const char* ren_name = resolve_import_rename(st, st->current_file, expr->str_val);
+    if ((expr->kind == EXPR_IDENT)) {
 #line 72 "src/main.vl"
-        Symbol* sym = resolve_variable(st, ren_name);
+        const char* ren_name = resolve_import_rename(st, st->current_file, expr->str_val);
 #line 73 "src/main.vl"
+        Symbol* sym = resolve_variable(st, ren_name);
+#line 74 "src/main.vl"
         if ((sym == NULL)) {
-#line 74 "src/main.vl"
+#line 75 "src/main.vl"
             if (is_reflect_builtin(ren_name)) {
-#line 74 "src/main.vl"
+#line 75 "src/main.vl"
                 return check_reflect_bare_constant(st, expr);
             }
-#line 75 "src/main.vl"
-            FunctionSym* fn_sym = find_function(st, ren_name);
 #line 76 "src/main.vl"
-            if ((fn_sym != NULL)) {
+            FunctionSym* fn_sym = find_function(st, ren_name);
 #line 77 "src/main.vl"
+            if ((fn_sym != NULL)) {
+#line 78 "src/main.vl"
                 check_fn_privacy(st, fn_sym, expr->str_val, expr->line, expr->col);
-#line 78 "src/main.vl"
+#line 79 "src/main.vl"
                 StringBuilder sb = create_sb(64);
-#line 78 "src/main.vl"
+#line 79 "src/main.vl"
                 sb_append_str((&(sb)), "act(");
-#line 78 "src/main.vl"
+#line 79 "src/main.vl"
                 ParamSym* cur_p = fn_sym->first_param;
-#line 78 "src/main.vl"
+#line 79 "src/main.vl"
                 size_t p_idx = 0;
-#line 79 "src/main.vl"
+#line 80 "src/main.vl"
                 for (int32_t it = 0; ((cur_p != NULL)); it++) {
-#line 79 "src/main.vl"
+#line 80 "src/main.vl"
                     if (velo_cmp_gt_u_s(p_idx, 0)) {
-#line 79 "src/main.vl"
+#line 80 "src/main.vl"
                         sb_append_str((&(sb)), ", ");
                     }
-#line 79 "src/main.vl"
+#line 80 "src/main.vl"
                     sb_append_str((&(sb)), cur_p->type_name);
-#line 79 "src/main.vl"
+#line 80 "src/main.vl"
                     p_idx += 1;
-#line 79 "src/main.vl"
+#line 80 "src/main.vl"
                     cur_p = cur_p->next;
-                    __loop_cont_355: __attribute__((unused));
+                    __loop_cont_373: __attribute__((unused));
                 }
-                __loop_break_355: __attribute__((unused));
-#line 80 "src/main.vl"
+                __loop_break_373: __attribute__((unused));
+#line 81 "src/main.vl"
                 sb_append_str((&(sb)), ") -> ");
-#line 80 "src/main.vl"
+#line 81 "src/main.vl"
                 sb_append_str((&(sb)), fn_sym->return_type);
-#line 80 "src/main.vl"
+#line 81 "src/main.vl"
                 return sb_to_string((&(sb)));
             }
-#line 82 "src/main.vl"
+#line 83 "src/main.vl"
             if (is_known_type(st, ren_name)) {
-#line 82 "src/main.vl"
+#line 83 "src/main.vl"
                 check_type_privacy(st, ren_name, expr->line, expr->col);
-#line 82 "src/main.vl"
+#line 83 "src/main.vl"
                 return ren_name;
             }
-#line 83 "src/main.vl"
+#line 84 "src/main.vl"
             if (((expr->str_val != NULL && "assert" != NULL) ? (strcmp(expr->str_val, "assert") == 0) : (expr->str_val == "assert"))) {
-#line 83 "src/main.vl"
+#line 84 "src/main.vl"
                 return "act(bool, string) -> void";
             }
-#line 84 "src/main.vl"
+#line 85 "src/main.vl"
             if ((((((((((((((expr->str_val != NULL && "io" != NULL) ? (strcmp(expr->str_val, "io") == 0) : (expr->str_val == "io")) || ((expr->str_val != NULL && "mem" != NULL) ? (strcmp(expr->str_val, "mem") == 0) : (expr->str_val == "mem"))) || ((expr->str_val != NULL && "fs" != NULL) ? (strcmp(expr->str_val, "fs") == 0) : (expr->str_val == "fs"))) || ((expr->str_val != NULL && "str" != NULL) ? (strcmp(expr->str_val, "str") == 0) : (expr->str_val == "str"))) || ((expr->str_val != NULL && "sys" != NULL) ? (strcmp(expr->str_val, "sys") == 0) : (expr->str_val == "sys"))) || ((expr->str_val != NULL && "thread" != NULL) ? (strcmp(expr->str_val, "thread") == 0) : (expr->str_val == "thread"))) || ((expr->str_val != NULL && "math" != NULL) ? (strcmp(expr->str_val, "math") == 0) : (expr->str_val == "math"))) || ((expr->str_val != NULL && "time" != NULL) ? (strcmp(expr->str_val, "time") == 0) : (expr->str_val == "time"))) || ((expr->str_val != NULL && "os" != NULL) ? (strcmp(expr->str_val, "os") == 0) : (expr->str_val == "os"))) || ((expr->str_val != NULL && "simd" != NULL) ? (strcmp(expr->str_val, "simd") == 0) : (expr->str_val == "simd"))) || ((expr->str_val != NULL && "shelf" != NULL) ? (strcmp(expr->str_val, "shelf") == 0) : (expr->str_val == "shelf"))) || ((expr->str_val != NULL && "map" != NULL) ? (strcmp(expr->str_val, "map") == 0) : (expr->str_val == "map")))) {
-#line 84 "src/main.vl"
+#line 85 "src/main.vl"
                 return expr->str_val;
             }
-#line 85 "src/main.vl"
-            diag("VELO-E0001", expr->line, expr->col);
-#line 85 "src/main.vl"
-            st->error_count += 1;
 #line 86 "src/main.vl"
+            diag_with_ident_hint(st, expr->line, expr->col, expr->str_val);
+#line 86 "src/main.vl"
+            st->error_count += 1;
+#line 87 "src/main.vl"
             return "unknown";
         }
-#line 88 "src/main.vl"
-        check_global_privacy(st, sym, expr->str_val, expr->line, expr->col);
 #line 89 "src/main.vl"
+        check_global_privacy(st, sym, expr->str_val, expr->line, expr->col);
+#line 90 "src/main.vl"
         return sym->type_name;
     }
-#line 92 "src/main.vl"
+#line 93 "src/main.vl"
     if ((expr->kind == EXPR_MEMBER)) {
-#line 93 "src/main.vl"
+#line 94 "src/main.vl"
         if ((((expr->target->kind == EXPR_IDENT) && ((expr->target->str_val != NULL && "math" != NULL) ? (strcmp(expr->target->str_val, "math") == 0) : (expr->target->str_val == "math"))) && (find_kind(st, expr->target->str_val) == NULL))) {
-#line 93 "src/main.vl"
+#line 94 "src/main.vl"
             return check_math_constant(st, expr);
         }
-#line 93 "src/main.vl"
+#line 94 "src/main.vl"
         if ((((expr->target->kind == EXPR_IDENT) && ((expr->target->str_val != NULL && "time" != NULL) ? (strcmp(expr->target->str_val, "time") == 0) : (expr->target->str_val == "time"))) && (find_kind(st, expr->target->str_val) == NULL))) {
-#line 93 "src/main.vl"
+#line 94 "src/main.vl"
             return check_time_constant(st, expr);
         }
-#line 93 "src/main.vl"
+#line 94 "src/main.vl"
         if ((((expr->target->kind == EXPR_IDENT) && ((expr->target->str_val != NULL && "os" != NULL) ? (strcmp(expr->target->str_val, "os") == 0) : (expr->target->str_val == "os"))) && (find_kind(st, expr->target->str_val) == NULL))) {
-#line 93 "src/main.vl"
+#line 94 "src/main.vl"
             return check_os_constant(st, expr);
         }
-#line 93 "src/main.vl"
+#line 94 "src/main.vl"
         if ((((expr->target->kind == EXPR_IDENT) && ((expr->target->str_val != NULL && "fs" != NULL) ? (strcmp(expr->target->str_val, "fs") == 0) : (expr->target->str_val == "fs"))) && (find_kind(st, expr->target->str_val) == NULL))) {
-#line 93 "src/main.vl"
+#line 94 "src/main.vl"
             return check_fs_constant(st, expr);
         }
-#line 93 "src/main.vl"
+#line 94 "src/main.vl"
         if ((((expr->target->kind == EXPR_IDENT) && ((expr->target->str_val != NULL && "simd" != NULL) ? (strcmp(expr->target->str_val, "simd") == 0) : (expr->target->str_val == "simd"))) && (find_kind(st, expr->target->str_val) == NULL))) {
-#line 93 "src/main.vl"
+#line 94 "src/main.vl"
             return check_simd_constant(st, expr);
         }
-#line 94 "src/main.vl"
-        if ((expr->target->kind == EXPR_IDENT)) {
 #line 95 "src/main.vl"
+        if ((expr->target->kind == EXPR_IDENT)) {
+#line 96 "src/main.vl"
             Symbol* g_sym = find_aliased_global(st, expr->target->str_val, expr->member_name, expr->line, expr->col);
-#line 96 "src/main.vl"
+#line 97 "src/main.vl"
             if ((g_sym != NULL)) {
-#line 96 "src/main.vl"
+#line 97 "src/main.vl"
                 return g_sym->type_name;
             }
-#line 97 "src/main.vl"
-            KindSym* k_sym = find_kind(st, expr->target->str_val);
 #line 98 "src/main.vl"
-            if ((k_sym != NULL)) {
+            KindSym* k_sym = find_kind(st, expr->target->str_val);
 #line 99 "src/main.vl"
-                check_kind_privacy(st, k_sym, expr->target->str_val, expr->line, expr->col);
+            if ((k_sym != NULL)) {
 #line 100 "src/main.vl"
+                check_kind_privacy(st, k_sym, expr->target->str_val, expr->line, expr->col);
+#line 101 "src/main.vl"
                 VariantSym* v_sym = find_variant(k_sym, expr->member_name);
-#line 101 "src/main.vl"
+#line 102 "src/main.vl"
                 if ((v_sym != NULL)) {
-#line 101 "src/main.vl"
+#line 102 "src/main.vl"
                     return k_sym->name;
                 }
+#line 103 "src/main.vl"
+                report_unknown_kind_variant(k_sym, expr->line, expr->col, expr->member_name);
+#line 103 "src/main.vl"
+                st->error_count += 1;
+#line 103 "src/main.vl"
+                return "unknown";
             }
         }
-#line 104 "src/main.vl"
-        const char* target_type = infer_expr_type(st, expr->target);
-#line 105 "src/main.vl"
-        const char* clean_type = resolve_import_rename(st, st->current_file, strip_pointer_prefix(target_type));
 #line 106 "src/main.vl"
+        const char* target_type = infer_expr_type(st, expr->target);
+#line 107 "src/main.vl"
+        const char* clean_type = resolve_import_rename(st, st->current_file, strip_pointer_prefix(target_type));
+#line 108 "src/main.vl"
         if (is_optional_type(target_type)) {
-#line 107 "src/main.vl"
+#line 109 "src/main.vl"
             if (((expr->member_name != NULL && "has" != NULL) ? (strcmp(expr->member_name, "has") == 0) : (expr->member_name == "has"))) {
-#line 107 "src/main.vl"
+#line 109 "src/main.vl"
                 return "bool";
             }
-#line 108 "src/main.vl"
+#line 110 "src/main.vl"
             if (((expr->member_name != NULL && "val" != NULL) ? (strcmp(expr->member_name, "val") == 0) : (expr->member_name == "val"))) {
-#line 108 "src/main.vl"
+#line 110 "src/main.vl"
                 return optional_inner_type(target_type);
             }
-#line 109 "src/main.vl"
-            StringBuilder emsb = create_sb(((((usize)strlen(expr->member_name)) + ((usize)strlen(target_type))) + 80));
-#line 110 "src/main.vl"
-            sb_append_str((&(emsb)), "Cannot access member '");
 #line 111 "src/main.vl"
-            sb_append_str((&(emsb)), expr->member_name);
+            StringBuilder emsb = create_sb(((((usize)strlen(expr->member_name)) + ((usize)strlen(target_type))) + 80));
 #line 112 "src/main.vl"
-            sb_append_str((&(emsb)), "' on optional type '");
+            sb_append_str((&(emsb)), "Cannot access member '");
 #line 113 "src/main.vl"
-            sb_append_str((&(emsb)), target_type);
+            sb_append_str((&(emsb)), expr->member_name);
 #line 114 "src/main.vl"
-            sb_append_str((&(emsb)), "' without unwrapping (use '?\\?', '!', or '.val')");
+            sb_append_str((&(emsb)), "' on optional type '");
 #line 115 "src/main.vl"
-            report_error("semantic", expr->line, expr->col, sb_to_string((&(emsb))));
+            sb_append_str((&(emsb)), target_type);
 #line 116 "src/main.vl"
-            st->error_count += 1;
+            sb_append_str((&(emsb)), "' without unwrapping (use '?\\?', '!', or '.val')");
 #line 117 "src/main.vl"
+            report_error("semantic", expr->line, expr->col, sb_to_string((&(emsb))));
+#line 118 "src/main.vl"
+            st->error_count += 1;
+#line 119 "src/main.vl"
             return "unknown";
         }
-#line 119 "src/main.vl"
+#line 121 "src/main.vl"
         if (is_or_type(target_type)) {
-#line 120 "src/main.vl"
+#line 122 "src/main.vl"
             if (((expr->member_name != NULL && "ok" != NULL) ? (strcmp(expr->member_name, "ok") == 0) : (expr->member_name == "ok"))) {
-#line 120 "src/main.vl"
+#line 122 "src/main.vl"
                 return "bool";
             }
-#line 121 "src/main.vl"
+#line 123 "src/main.vl"
             if (((expr->member_name != NULL && "val" != NULL) ? (strcmp(expr->member_name, "val") == 0) : (expr->member_name == "val"))) {
-#line 121 "src/main.vl"
+#line 123 "src/main.vl"
                 return or_type_success(target_type);
             }
-#line 122 "src/main.vl"
+#line 124 "src/main.vl"
             if (((expr->member_name != NULL && "err" != NULL) ? (strcmp(expr->member_name, "err") == 0) : (expr->member_name == "err"))) {
-#line 122 "src/main.vl"
+#line 124 "src/main.vl"
                 return or_type_error(target_type);
             }
-#line 123 "src/main.vl"
+#line 125 "src/main.vl"
             report_error("semantic", expr->line, expr->col, "Outcome type only provides .ok, .val, and .err");
-#line 123 "src/main.vl"
+#line 125 "src/main.vl"
             st->error_count += 1;
-#line 123 "src/main.vl"
+#line 125 "src/main.vl"
             return "unknown";
         }
-#line 125 "src/main.vl"
+#line 127 "src/main.vl"
         if (((target_type != NULL && "dyn" != NULL) ? (strcmp(target_type, "dyn") == 0) : (target_type == "dyn"))) {
-#line 125 "src/main.vl"
+#line 127 "src/main.vl"
             report_error("semantic", expr->line, expr->col, dyn_gate_error());
-#line 125 "src/main.vl"
+#line 127 "src/main.vl"
             st->error_count += 1;
-#line 125 "src/main.vl"
+#line 127 "src/main.vl"
             return "unknown";
         }
-#line 126 "src/main.vl"
+#line 128 "src/main.vl"
         if (is_shelf_type(target_type)) {
-#line 126 "src/main.vl"
+#line 128 "src/main.vl"
             return check_shelf_member_access(st, expr);
         }
-#line 127 "src/main.vl"
+#line 129 "src/main.vl"
         if (is_map_type(target_type)) {
-#line 127 "src/main.vl"
+#line 129 "src/main.vl"
             return check_map_member_access(st, expr);
         }
-#line 128 "src/main.vl"
+#line 130 "src/main.vl"
         if ((is_ring_type(target_type) || is_bitset_type(target_type))) {
-#line 128 "src/main.vl"
+#line 130 "src/main.vl"
             return check_coll9_member_access(st, expr);
         }
-#line 129 "src/main.vl"
+#line 131 "src/main.vl"
         if (is_simd_type(clean_type)) {
-#line 129 "src/main.vl"
+#line 131 "src/main.vl"
             return check_simd_member_access(st, expr, clean_type);
         }
-#line 130 "src/main.vl"
+#line 132 "src/main.vl"
         if (is_fixed_array_type(clean_type)) {
-#line 130 "src/main.vl"
+#line 132 "src/main.vl"
             return check_array_member_access(st, expr, clean_type);
         }
-#line 131 "src/main.vl"
+#line 133 "src/main.vl"
         if (is_tuple_type(clean_type)) {
-#line 131 "src/main.vl"
+#line 133 "src/main.vl"
             return check_tuple_member_access(st, expr, clean_type);
         }
-#line 132 "src/main.vl"
-        StructSym* st_sym = find_struct(st, clean_type);
-#line 133 "src/main.vl"
-        if ((st_sym == NULL)) {
-#line 133 "src/main.vl"
-            report_error("semantic", expr->line, expr->col, "Member access on non-struct type");
-#line 133 "src/main.vl"
-            st->error_count += 1;
-#line 133 "src/main.vl"
-            return "unknown";
-        }
 #line 134 "src/main.vl"
-        StructFieldSym* f_sym = find_struct_field(st_sym, expr->member_name);
+        StructSym* st_sym = find_struct(st, clean_type);
 #line 135 "src/main.vl"
-        if ((f_sym == NULL)) {
+        if ((st_sym == NULL)) {
 #line 135 "src/main.vl"
-            report_error("semantic", expr->line, expr->col, "Struct does not have member field");
+            report_error("semantic", expr->line, expr->col, "[VELO-E0032] Member access on non-struct type");
 #line 135 "src/main.vl"
             st->error_count += 1;
 #line 135 "src/main.vl"
             return "unknown";
         }
 #line 136 "src/main.vl"
-        if ((((velo_cmp_gt_u_s(((usize)strlen(target_type)), 0) && velo_cmp_eq_u_s(target_type[0], '@')) && st->strict_safety) && (st->current_unsafe_depth <= 0))) {
+        StructFieldSym* f_sym = find_struct_field(st_sym, expr->member_name);
 #line 137 "src/main.vl"
-            diag("VELO-E0020", expr->line, expr->col);
+        if ((f_sym == NULL)) {
+#line 137 "src/main.vl"
+            diag_with_field_hint(st_sym, expr->line, expr->col, "VELO-E0031", expr->member_name);
 #line 137 "src/main.vl"
             st->error_count += 1;
+#line 137 "src/main.vl"
+            return "unknown";
         }
+#line 138 "src/main.vl"
+        if ((((velo_cmp_gt_u_s(((usize)strlen(target_type)), 0) && velo_cmp_eq_u_s(target_type[0], '@')) && st->strict_safety) && (st->current_unsafe_depth <= 0))) {
 #line 139 "src/main.vl"
+            diag("VELO-E0020", expr->line, expr->col);
+#line 139 "src/main.vl"
+            st->error_count += 1;
+        }
+#line 141 "src/main.vl"
         return f_sym->type_name;
     }
-#line 142 "src/main.vl"
+#line 144 "src/main.vl"
     if ((expr->kind == EXPR_INDEX)) {
-#line 143 "src/main.vl"
+#line 145 "src/main.vl"
         const char* target_type = infer_expr_type(st, expr->target);
-#line 143 "src/main.vl"
+#line 145 "src/main.vl"
         const char* clean_type = strip_pointer_prefix(target_type);
-#line 144 "src/main.vl"
+#line 146 "src/main.vl"
         if (is_simd_type(clean_type)) {
-#line 144 "src/main.vl"
+#line 146 "src/main.vl"
             return check_simd_index(st, expr, clean_type);
         }
-#line 145 "src/main.vl"
+#line 147 "src/main.vl"
         if (is_shelf_type(target_type)) {
-#line 145 "src/main.vl"
+#line 147 "src/main.vl"
             return check_shelf_index_read(st, expr);
         }
-#line 146 "src/main.vl"
+#line 148 "src/main.vl"
         if (is_map_type(target_type)) {
-#line 146 "src/main.vl"
+#line 148 "src/main.vl"
             return check_map_index_read(st, expr);
         }
-#line 147 "src/main.vl"
+#line 149 "src/main.vl"
         if ((is_ring_type(target_type) || is_bitset_type(target_type))) {
-#line 147 "src/main.vl"
+#line 149 "src/main.vl"
             return check_coll9_index(st, expr);
         }
-#line 148 "src/main.vl"
+#line 150 "src/main.vl"
         if (is_fixed_array_type(clean_type)) {
-#line 148 "src/main.vl"
+#line 150 "src/main.vl"
             return check_array_index(st, expr, clean_type);
         }
-#line 149 "src/main.vl"
+#line 151 "src/main.vl"
         if (((target_type != NULL && "string" != NULL) ? (strcmp(target_type, "string") == 0) : (target_type == "string"))) {
-#line 149 "src/main.vl"
+#line 151 "src/main.vl"
             return "u8";
         }
-#line 150 "src/main.vl"
+#line 152 "src/main.vl"
         if ((velo_cmp_gt_u_s(((usize)strlen(target_type)), 0) && velo_cmp_eq_u_s(target_type[0], '@'))) {
-#line 151 "src/main.vl"
+#line 153 "src/main.vl"
             if ((st->strict_safety && (st->current_unsafe_depth <= 0))) {
-#line 152 "src/main.vl"
+#line 154 "src/main.vl"
                 diag("VELO-E0020", expr->line, expr->col);
-#line 152 "src/main.vl"
+#line 154 "src/main.vl"
                 st->error_count += 1;
             }
-#line 154 "src/main.vl"
+#line 156 "src/main.vl"
             return strip_pointer_prefix(target_type);
         }
-#line 156 "src/main.vl"
-        report_error("semantic", expr->line, expr->col, "Cannot index non-pointer / non-string type");
-#line 156 "src/main.vl"
+#line 158 "src/main.vl"
+        report_error("semantic", expr->line, expr->col, "[VELO-E0035] Cannot index non-pointer / non-string type");
+#line 158 "src/main.vl"
         st->error_count += 1;
-#line 156 "src/main.vl"
+#line 158 "src/main.vl"
         return "unknown";
     }
-#line 159 "src/main.vl"
-    if ((expr->kind == EXPR_DEREF)) {
-#line 160 "src/main.vl"
-        const char* sub_type = infer_expr_type(st, expr->operand);
 #line 161 "src/main.vl"
-        if ((velo_cmp_gt_u_s(((usize)strlen(sub_type)), 0) && velo_cmp_eq_u_s(sub_type[0], '@'))) {
+    if ((expr->kind == EXPR_DEREF)) {
 #line 162 "src/main.vl"
+        const char* sub_type = infer_expr_type(st, expr->operand);
+#line 163 "src/main.vl"
+        if ((velo_cmp_gt_u_s(((usize)strlen(sub_type)), 0) && velo_cmp_eq_u_s(sub_type[0], '@'))) {
+#line 164 "src/main.vl"
             if ((st->strict_safety && (st->current_unsafe_depth <= 0))) {
-#line 163 "src/main.vl"
+#line 165 "src/main.vl"
                 diag("VELO-E0020", expr->line, expr->col);
-#line 163 "src/main.vl"
+#line 165 "src/main.vl"
                 st->error_count += 1;
             }
-#line 165 "src/main.vl"
+#line 167 "src/main.vl"
             return strip_pointer_prefix(sub_type);
         }
-#line 167 "src/main.vl"
-        report_error("semantic", expr->line, expr->col, "Cannot dereference non-pointer value");
-#line 167 "src/main.vl"
+#line 169 "src/main.vl"
+        report_error("semantic", expr->line, expr->col, "[VELO-E0035] Cannot dereference non-pointer value");
+#line 169 "src/main.vl"
         st->error_count += 1;
-#line 167 "src/main.vl"
+#line 169 "src/main.vl"
         return "unknown";
     }
-#line 170 "src/main.vl"
+#line 172 "src/main.vl"
     if ((expr->kind == EXPR_ADDRESS_OF)) {
-#line 170 "src/main.vl"
+#line 172 "src/main.vl"
         return prepend_pointer_prefix(infer_expr_type(st, expr->operand));
     }
-#line 171 "src/main.vl"
+#line 173 "src/main.vl"
     if ((expr->kind == EXPR_CAST)) {
-#line 172 "src/main.vl"
+#line 174 "src/main.vl"
         if (velo_str_eq(infer_expr_type(st, expr->operand), "dyn")) {
-#line 172 "src/main.vl"
+#line 174 "src/main.vl"
             check_dyn_unbox_target(st, expr->type_name, expr->line, expr->col);
         }
-#line 173 "src/main.vl"
+#line 175 "src/main.vl"
         return expr->type_name;
     }
-#line 176 "src/main.vl"
+#line 178 "src/main.vl"
     if ((expr->kind == EXPR_CALL)) {
-#line 177 "src/main.vl"
+#line 179 "src/main.vl"
         if (is_module_alias_call(st, expr)) {
-#line 177 "src/main.vl"
+#line 179 "src/main.vl"
             return check_aliased_member_call(st, expr);
         }
-#line 178 "src/main.vl"
-        if ((expr->callee->kind == EXPR_MEMBER)) {
-#line 179 "src/main.vl"
-            ExprNode* target = expr->callee->target;
 #line 180 "src/main.vl"
-            const char* member = expr->callee->member_name;
+        if ((expr->callee->kind == EXPR_MEMBER)) {
 #line 181 "src/main.vl"
-            if ((target->kind == EXPR_IDENT)) {
+            ExprNode* target = expr->callee->target;
 #line 182 "src/main.vl"
-                if (((target->str_val != NULL && "mem" != NULL) ? (strcmp(target->str_val, "mem") == 0) : (target->str_val == "mem"))) {
+            const char* member = expr->callee->member_name;
 #line 183 "src/main.vl"
+            if ((target->kind == EXPR_IDENT)) {
+#line 184 "src/main.vl"
+                if (((target->str_val != NULL && "mem" != NULL) ? (strcmp(target->str_val, "mem") == 0) : (target->str_val == "mem"))) {
+#line 185 "src/main.vl"
                     return check_mem_call_ret(st, expr, member);
                 }
-#line 186 "src/main.vl"
+#line 188 "src/main.vl"
                 if (((target->str_val != NULL && "thread" != NULL) ? (strcmp(target->str_val, "thread") == 0) : (target->str_val == "thread"))) {
-#line 187 "src/main.vl"
+#line 189 "src/main.vl"
                     if ((!check_thread_call(st, expr, member))) {
-#line 187 "src/main.vl"
+#line 189 "src/main.vl"
                         return "unknown";
                     }
-#line 187 "src/main.vl"
+#line 189 "src/main.vl"
                     if (((member != NULL && "spawn" != NULL) ? (strcmp(member, "spawn") == 0) : (member == "spawn"))) {
-#line 187 "src/main.vl"
+#line 189 "src/main.vl"
                         return "@Thread";
                     }
-#line 187 "src/main.vl"
+#line 189 "src/main.vl"
                     if (((member != NULL && "join" != NULL) ? (strcmp(member, "join") == 0) : (member == "join"))) {
-#line 187 "src/main.vl"
+#line 189 "src/main.vl"
                         return "i32";
                     }
-#line 187 "src/main.vl"
+#line 189 "src/main.vl"
                     if (((member != NULL && "mutex" != NULL) ? (strcmp(member, "mutex") == 0) : (member == "mutex"))) {
-#line 187 "src/main.vl"
+#line 189 "src/main.vl"
                         return "@Mutex";
                     }
-#line 187 "src/main.vl"
+#line 189 "src/main.vl"
                     return "void";
                 }
-#line 189 "src/main.vl"
+#line 191 "src/main.vl"
                 if (((target->str_val != NULL && "fs" != NULL) ? (strcmp(target->str_val, "fs") == 0) : (target->str_val == "fs"))) {
-#line 189 "src/main.vl"
+#line 191 "src/main.vl"
                     return check_fs_call(st, expr, member);
                 }
-#line 190 "src/main.vl"
+#line 192 "src/main.vl"
                 if (((target->str_val != NULL && "str" != NULL) ? (strcmp(target->str_val, "str") == 0) : (target->str_val == "str"))) {
-#line 190 "src/main.vl"
+#line 192 "src/main.vl"
                     return check_str_call(st, expr, member);
                 }
-#line 191 "src/main.vl"
+#line 193 "src/main.vl"
                 if (((target->str_val != NULL && "io" != NULL) ? (strcmp(target->str_val, "io") == 0) : (target->str_val == "io"))) {
-#line 191 "src/main.vl"
+#line 193 "src/main.vl"
                     return check_io_call(st, expr, member);
                 }
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                 if (((target->str_val != NULL && "math" != NULL) ? (strcmp(target->str_val, "math") == 0) : (target->str_val == "math"))) {
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                     return check_math_call(st, expr, member);
                 }
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                 if (((target->str_val != NULL && "time" != NULL) ? (strcmp(target->str_val, "time") == 0) : (target->str_val == "time"))) {
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                     return check_time_call(st, expr, member);
                 }
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                 if (((target->str_val != NULL && "os" != NULL) ? (strcmp(target->str_val, "os") == 0) : (target->str_val == "os"))) {
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                     return check_os_call(st, expr, member);
                 }
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                 if (((target->str_val != NULL && "simd" != NULL) ? (strcmp(target->str_val, "simd") == 0) : (target->str_val == "simd"))) {
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                     return check_simd_call(st, expr, member);
                 }
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                 if (((target->str_val != NULL && "shelf" != NULL) ? (strcmp(target->str_val, "shelf") == 0) : (target->str_val == "shelf"))) {
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                     return check_shelf_module_call(st, expr, member);
                 }
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                 if (((target->str_val != NULL && "map" != NULL) ? (strcmp(target->str_val, "map") == 0) : (target->str_val == "map"))) {
-#line 192 "src/main.vl"
+#line 194 "src/main.vl"
                     return check_map_module_call(st, expr, member);
                 }
             }
         }
-#line 195 "src/main.vl"
+#line 197 "src/main.vl"
         if ((((expr->callee->kind == EXPR_MEMBER) && (expr->callee->target != NULL)) && is_shelf_type(infer_expr_type(st, expr->callee->target)))) {
-#line 195 "src/main.vl"
+#line 197 "src/main.vl"
             return check_shelf_member_call(st, expr);
         }
-#line 196 "src/main.vl"
+#line 198 "src/main.vl"
         if ((((expr->callee->kind == EXPR_MEMBER) && (expr->callee->target != NULL)) && is_map_type(infer_expr_type(st, expr->callee->target)))) {
-#line 196 "src/main.vl"
+#line 198 "src/main.vl"
             return check_map_member_call(st, expr);
         }
-#line 197 "src/main.vl"
+#line 199 "src/main.vl"
         if ((((expr->callee->kind == EXPR_MEMBER) && (expr->callee->target != NULL)) && (is_ring_type(infer_expr_type(st, expr->callee->target)) || is_bitset_type(infer_expr_type(st, expr->callee->target))))) {
-#line 197 "src/main.vl"
+#line 199 "src/main.vl"
             return check_coll9_member_call(st, expr);
         }
-#line 199 "src/main.vl"
-        if (((expr->callee->kind == EXPR_MEMBER) && (expr->callee->target->kind == EXPR_IDENT))) {
-#line 200 "src/main.vl"
-            KindSym* k_sym = find_kind(st, expr->callee->target->str_val);
 #line 201 "src/main.vl"
-            if ((k_sym != NULL)) {
+        if (((expr->callee->kind == EXPR_MEMBER) && (expr->callee->target->kind == EXPR_IDENT))) {
 #line 202 "src/main.vl"
+            KindSym* k_sym = find_kind(st, expr->callee->target->str_val);
+#line 203 "src/main.vl"
+            if ((k_sym != NULL)) {
+#line 204 "src/main.vl"
                 VariantSym* v_sym = find_variant(k_sym, expr->callee->member_name);
-#line 203 "src/main.vl"
+#line 205 "src/main.vl"
                 if ((v_sym != NULL)) {
-#line 203 "src/main.vl"
+#line 205 "src/main.vl"
                     return check_variant_constructor(st, expr, k_sym, v_sym);
                 }
             }
         }
-#line 206 "src/main.vl"
-        if ((expr->callee->kind == EXPR_MEMBER)) {
-#line 207 "src/main.vl"
-            const char* target_type = infer_expr_type(st, expr->callee->target);
 #line 208 "src/main.vl"
-            const char* clean_type = strip_pointer_prefix(target_type);
+        if ((expr->callee->kind == EXPR_MEMBER)) {
 #line 209 "src/main.vl"
-            StructSym* st_sym = find_struct(st, clean_type);
+            const char* target_type = infer_expr_type(st, expr->callee->target);
 #line 210 "src/main.vl"
-            if (((st_sym != NULL) && (find_struct_field(st_sym, expr->callee->member_name) != NULL))) {
+            const char* clean_type = strip_pointer_prefix(target_type);
 #line 211 "src/main.vl"
+            StructSym* st_sym = find_struct(st, clean_type);
+#line 212 "src/main.vl"
+            if (((st_sym != NULL) && (find_struct_field(st_sym, expr->callee->member_name) != NULL))) {
+#line 213 "src/main.vl"
                 StructFieldSym* f_sym = find_struct_field(st_sym, expr->callee->member_name);
-#line 212 "src/main.vl"
+#line 214 "src/main.vl"
                 if (is_act_type(f_sym->type_name)) {
-#line 212 "src/main.vl"
+#line 214 "src/main.vl"
                     return check_act_call(st, expr, f_sym->type_name);
                 }
             }
-#line 214 "src/main.vl"
-            FunctionSym* fn_sym = find_function(st, expr->callee->member_name);
-#line 215 "src/main.vl"
-            if ((fn_sym != NULL)) {
 #line 216 "src/main.vl"
+            FunctionSym* fn_sym = find_function(st, expr->callee->member_name);
+#line 217 "src/main.vl"
+            if ((fn_sym != NULL)) {
+#line 218 "src/main.vl"
                 check_fn_privacy(st, fn_sym, expr->callee->member_name, expr->line, expr->col);
-#line 217 "src/main.vl"
-                if (((expr->arg_count + 1) != fn_sym->param_count)) {
-#line 217 "src/main.vl"
-                    report_error("semantic", expr->line, expr->col, "Mismatched argument count in method call");
-#line 217 "src/main.vl"
-                    st->error_count += 1;
-                }
-#line 218 "src/main.vl"
+#line 219 "src/main.vl"
                 if ((fn_sym->first_param != NULL)) {
-#line 218 "src/main.vl"
+#line 219 "src/main.vl"
                     check_method_receiver(st, expr->callee->target, target_type, fn_sym->first_param->type_name);
                 }
-#line 219 "src/main.vl"
+#line 220 "src/main.vl"
                 ParamSym* pcur = fn_sym->first_param;
-#line 220 "src/main.vl"
+#line 221 "src/main.vl"
                 if ((pcur != NULL)) {
-#line 220 "src/main.vl"
+#line 221 "src/main.vl"
                     pcur = pcur->next;
                 }
-#line 221 "src/main.vl"
-                adapt_and_check_call_args(st, expr, pcur);
 #line 222 "src/main.vl"
+                check_method_call_mismatch(st, expr, fn_sym, pcur);
+#line 223 "src/main.vl"
                 return fn_sym->return_type;
             }
         }
-#line 225 "src/main.vl"
+#line 226 "src/main.vl"
         if (((expr->callee->kind == EXPR_IDENT) && ((expr->callee->str_val != NULL && "assert" != NULL) ? (strcmp(expr->callee->str_val, "assert") == 0) : (expr->callee->str_val == "assert")))) {
-#line 226 "src/main.vl"
+#line 227 "src/main.vl"
             if ((velo_cmp_lt_u_s(expr->arg_count, 1) || velo_cmp_gt_u_s(expr->arg_count, 2))) {
-#line 226 "src/main.vl"
+#line 227 "src/main.vl"
                 report_error("semantic", expr->line, expr->col, "assert takes 1 or 2 arguments");
-#line 226 "src/main.vl"
+#line 227 "src/main.vl"
                 st->error_count += 1;
             }
-#line 227 "src/main.vl"
-            if ((expr->first_arg != NULL)) {
 #line 228 "src/main.vl"
+            if ((expr->first_arg != NULL)) {
+#line 229 "src/main.vl"
                 const char* ct = infer_expr_type(st, expr->first_arg);
-#line 229 "src/main.vl"
+#line 230 "src/main.vl"
                 if ((((ct != NULL && "bool" != NULL) ? (strcmp(ct, "bool") != 0) : (ct != "bool")) && ((ct != NULL && "unknown" != NULL) ? (strcmp(ct, "unknown") != 0) : (ct != "unknown")))) {
-#line 229 "src/main.vl"
+#line 230 "src/main.vl"
                     report_error("semantic", expr->line, expr->col, "assert condition must be a boolean expression");
-#line 229 "src/main.vl"
+#line 230 "src/main.vl"
                     st->error_count += 1;
                 }
-#line 230 "src/main.vl"
+#line 231 "src/main.vl"
                 if (((expr->first_arg->next != NULL) && velo_str_neq(infer_expr_type(st, expr->first_arg->next), "string"))) {
-#line 230 "src/main.vl"
+#line 231 "src/main.vl"
                     report_error("semantic", expr->line, expr->col, "assert message must be a string");
-#line 230 "src/main.vl"
+#line 231 "src/main.vl"
                     st->error_count += 1;
                 }
             }
-#line 232 "src/main.vl"
+#line 233 "src/main.vl"
             return "void";
         }
-#line 234 "src/main.vl"
+#line 235 "src/main.vl"
         if (((expr->callee->kind == EXPR_IDENT) && is_reflect_builtin(expr->callee->str_val))) {
-#line 234 "src/main.vl"
+#line 235 "src/main.vl"
             return check_reflect_builtin(st, expr);
         }
-#line 235 "src/main.vl"
+#line 236 "src/main.vl"
         if (((expr->callee->kind == EXPR_IDENT) && is_simd_constructor(expr->callee->str_val))) {
-#line 235 "src/main.vl"
+#line 236 "src/main.vl"
             return check_simd_constructor(st, expr);
         }
-#line 236 "src/main.vl"
+#line 237 "src/main.vl"
         if (((expr->callee->kind == EXPR_IDENT) && ((expr->callee->str_val != NULL && "sizeof" != NULL) ? (strcmp(expr->callee->str_val, "sizeof") == 0) : (expr->callee->str_val == "sizeof")))) {
-#line 236 "src/main.vl"
+#line 237 "src/main.vl"
             if (velo_cmp_ne_u_s(expr->arg_count, 1)) {
-#line 236 "src/main.vl"
+#line 237 "src/main.vl"
                 report_error("semantic", expr->line, expr->col, "sizeof takes exactly 1 argument");
-#line 236 "src/main.vl"
+#line 237 "src/main.vl"
                 st->error_count += 1;
             }
-#line 236 "src/main.vl"
+#line 237 "src/main.vl"
             return "usize";
         }
-#line 237 "src/main.vl"
+#line 238 "src/main.vl"
         if (((expr->callee->kind == EXPR_IDENT) && is_mmio_builtin(expr->callee->str_val))) {
-#line 237 "src/main.vl"
+#line 238 "src/main.vl"
             return check_mmio_builtin(st, expr);
         }
-#line 238 "src/main.vl"
-        if ((expr->callee->kind == EXPR_IDENT)) {
 #line 239 "src/main.vl"
-            const char* ren_callee = resolve_import_rename(st, st->current_file, expr->callee->str_val);
+        if ((expr->callee->kind == EXPR_IDENT)) {
 #line 240 "src/main.vl"
-            FunctionSym* fn_sym = find_function(st, ren_callee);
+            const char* ren_callee = resolve_import_rename(st, st->current_file, expr->callee->str_val);
 #line 241 "src/main.vl"
-            if ((fn_sym != NULL)) {
+            FunctionSym* fn_sym = find_function(st, ren_callee);
 #line 242 "src/main.vl"
-                check_fn_privacy(st, fn_sym, expr->callee->str_val, expr->line, expr->col);
+            if ((fn_sym != NULL)) {
 #line 243 "src/main.vl"
+                check_fn_privacy(st, fn_sym, expr->callee->str_val, expr->line, expr->col);
+#line 244 "src/main.vl"
                 if (((fn_sym->is_extern && st->strict_safety) && (st->current_unsafe_depth <= 0))) {
-#line 244 "src/main.vl"
+#line 245 "src/main.vl"
                     report_error("semantic", expr->line, expr->col, "Call to foreign 'extern act' requires an 'unsafe { ... }' block when compiling with --strict-safety.");
-#line 244 "src/main.vl"
-                    st->error_count += 1;
-                }
-#line 246 "src/main.vl"
-                if ((expr->arg_count != fn_sym->param_count)) {
-#line 246 "src/main.vl"
-                    diag("VELO-E0002", expr->line, expr->col);
-#line 246 "src/main.vl"
+#line 245 "src/main.vl"
                     st->error_count += 1;
                 }
 #line 247 "src/main.vl"
-                adapt_and_check_call_args(st, expr, fn_sym->first_param);
+                check_fn_call_mismatch(st, expr, fn_sym);
 #line 248 "src/main.vl"
                 check_shelf_call_args(st, expr, fn_sym);
 #line 249 "src/main.vl"
@@ -36547,7 +37719,7 @@ const char* infer_expr_type(SymbolTable* st, ExprNode* expr) {
                 return check_act_call(st, expr, var_sym->type_name);
             }
 #line 254 "src/main.vl"
-            report_error("semantic", expr->line, expr->col, "Call to undefined function");
+            diag_with_fn_hint(st, expr->line, expr->col, expr->callee->str_val);
 #line 255 "src/main.vl"
             st->error_count += 1;
 #line 256 "src/main.vl"
@@ -36874,7 +38046,7 @@ bool require_bool_condition(SymbolTable* st, ExprNode* expr) {
 #line 390 "src/main.vl"
         StringBuilder sb = create_sb(96);
 #line 391 "src/main.vl"
-        sb_append_str((&(sb)), "Condition must be of type 'bool', got '");
+        sb_append_str((&(sb)), "[VELO-E0034] Condition must be of type 'bool', got '");
 #line 392 "src/main.vl"
         sb_append_str((&(sb)), cond_t);
 #line 393 "src/main.vl"
@@ -36961,9 +38133,9 @@ const char* extract_type_arg_name(ExprNode* expr) {
         for (int32_t it = 0; (((cur != NULL) && (cur->kind == EXPR_ADDRESS_OF))); it++) {
 #line 44 "src/main.vl"
             cur = cur->operand;
-            __loop_cont_356: __attribute__((unused));
+            __loop_cont_374: __attribute__((unused));
         }
-        __loop_break_356: __attribute__((unused));
+        __loop_break_374: __attribute__((unused));
 #line 45 "src/main.vl"
         if (((cur != NULL) && (cur->kind == EXPR_IDENT))) {
 #line 46 "src/main.vl"
@@ -37187,9 +38359,9 @@ const char* check_reflect_field_value(SymbolTable* st, ExprNode* expr) {
         cur_f = cur_f->next;
 #line 168 "src/main.vl"
         fi += 1;
-        __loop_cont_357: __attribute__((unused));
+        __loop_cont_375: __attribute__((unused));
     }
-    __loop_break_357: __attribute__((unused));
+    __loop_break_375: __attribute__((unused));
 #line 170 "src/main.vl"
     if ((cur_f != NULL)) {
 #line 171 "src/main.vl"
@@ -37432,9 +38604,9 @@ const char* mono_eval_const_str(Monomorphizer* m, ExprNode* e) {
                         cur_f = cur_f->next;
 #line 36 "src/main.vl"
                         fi += 1;
-                        __loop_cont_358: __attribute__((unused));
+                        __loop_cont_376: __attribute__((unused));
                     }
-                    __loop_break_358: __attribute__((unused));
+                    __loop_break_376: __attribute__((unused));
 #line 37 "src/main.vl"
                     if ((cur_f != NULL)) {
 #line 38 "src/main.vl"
@@ -37616,9 +38788,9 @@ const char* mono_infer_field_value_type(ScopeEntry* scope, ExprNode* e) {
                 cur_f = cur_f->next;
 #line 97 "src/main.vl"
                 fi += 1;
-                __loop_cont_359: __attribute__((unused));
+                __loop_cont_377: __attribute__((unused));
             }
-            __loop_break_359: __attribute__((unused));
+            __loop_break_377: __attribute__((unused));
 #line 98 "src/main.vl"
             if ((cur_f != NULL)) {
 #line 98 "src/main.vl"
@@ -37654,9 +38826,9 @@ bool mono_has_ident_in_reflect_expr(ExprNode* e, const char* name) {
                 }
 #line 112 "src/main.vl"
                 a = a->next;
-                __loop_cont_360: __attribute__((unused));
+                __loop_cont_378: __attribute__((unused));
             }
-            __loop_break_360: __attribute__((unused));
+            __loop_break_378: __attribute__((unused));
         }
     }
 #line 116 "src/main.vl"
@@ -37690,9 +38862,9 @@ bool mono_has_ident_in_reflect_expr(ExprNode* e, const char* name) {
         }
 #line 123 "src/main.vl"
         cur_a = cur_a->next;
-        __loop_cont_361: __attribute__((unused));
+        __loop_cont_379: __attribute__((unused));
     }
-    __loop_break_361: __attribute__((unused));
+    __loop_break_379: __attribute__((unused));
 #line 125 "src/main.vl"
     return false;
 }
@@ -37747,9 +38919,9 @@ bool mono_has_ident_in_reflect_stmt(StmtNode* s, const char* name) {
             }
 #line 142 "src/main.vl"
             cur = cur->next;
-            __loop_cont_362: __attribute__((unused));
+            __loop_cont_380: __attribute__((unused));
         }
-        __loop_break_362: __attribute__((unused));
+        __loop_break_380: __attribute__((unused));
     }
 #line 145 "src/main.vl"
     if ((s->kind == STMT_UNSAFE)) {
@@ -37854,9 +39026,9 @@ ExprNode* mono_subst_ident_in_expr(ExprNode* e, const char* name, int64_t val, i
             }
 #line 172 "src/main.vl"
             cur = cur->next;
-            __loop_cont_363: __attribute__((unused));
+            __loop_cont_381: __attribute__((unused));
         }
-        __loop_break_363: __attribute__((unused));
+        __loop_break_381: __attribute__((unused));
 #line 174 "src/main.vl"
         return make_struct_lit_expr(e->type_name, first_fi, e->line, e->col);
     }
@@ -37892,9 +39064,9 @@ ExprNode* mono_subst_ident_in_expr(ExprNode* e, const char* name, int64_t val, i
             }
 #line 182 "src/main.vl"
             cur = cur->next;
-            __loop_cont_364: __attribute__((unused));
+            __loop_cont_382: __attribute__((unused));
         }
-        __loop_break_364: __attribute__((unused));
+        __loop_break_382: __attribute__((unused));
 #line 184 "src/main.vl"
         ExprNode* lit = make_shelf_lit_expr(first_a, e->arg_count, e->type_name, e->line, e->col);
 #line 185 "src/main.vl"
@@ -37937,9 +39109,9 @@ ExprNode* mono_subst_ident_in_expr(ExprNode* e, const char* name, int64_t val, i
             }
 #line 194 "src/main.vl"
             cur = cur->next;
-            __loop_cont_365: __attribute__((unused));
+            __loop_cont_383: __attribute__((unused));
         }
-        __loop_break_365: __attribute__((unused));
+        __loop_break_383: __attribute__((unused));
 #line 196 "src/main.vl"
         return make_variant_expr(e->type_name, e->member_name, first_a, e->arg_count, e->line, e->col);
     }
@@ -37977,9 +39149,9 @@ ExprNode* mono_subst_ident_in_expr(ExprNode* e, const char* name, int64_t val, i
             }
 #line 205 "src/main.vl"
             cur = cur->next;
-            __loop_cont_366: __attribute__((unused));
+            __loop_cont_384: __attribute__((unused));
         }
-        __loop_break_366: __attribute__((unused));
+        __loop_break_384: __attribute__((unused));
 #line 207 "src/main.vl"
         ExprNode* res = make_call_expr(callee, first_a, e->arg_count, e->line, e->col);
 #line 208 "src/main.vl"
@@ -38066,9 +39238,9 @@ StmtNode* mono_subst_ident_in_stmt(StmtNode* s, const char* name, int64_t val, i
             }
 #line 236 "src/main.vl"
             cur = cur->next;
-            __loop_cont_367: __attribute__((unused));
+            __loop_cont_385: __attribute__((unused));
         }
-        __loop_break_367: __attribute__((unused));
+        __loop_break_385: __attribute__((unused));
 #line 238 "src/main.vl"
         return make_block_stmt(first_s, s->stmt_count, s->line, s->col);
     }
@@ -38110,9 +39282,9 @@ StmtNode* mono_subst_ident_in_stmt(StmtNode* s, const char* name, int64_t val, i
             }
 #line 248 "src/main.vl"
             cur_ao = cur_ao->next;
-            __loop_cont_368: __attribute__((unused));
+            __loop_cont_386: __attribute__((unused));
         }
-        __loop_break_368: __attribute__((unused));
+        __loop_break_386: __attribute__((unused));
 #line 250 "src/main.vl"
         return make_asm_stmt(s->asm_template, first_ao, s->line, s->col);
     }
@@ -38164,9 +39336,9 @@ StmtNode* mono_subst_ident_in_stmt(StmtNode* s, const char* name, int64_t val, i
             }
 #line 267 "src/main.vl"
             cur_c = cur_c->next;
-            __loop_cont_369: __attribute__((unused));
+            __loop_cont_387: __attribute__((unused));
         }
-        __loop_break_369: __attribute__((unused));
+        __loop_break_387: __attribute__((unused));
 #line 269 "src/main.vl"
         return make_match_stmt(subj, first_c, s->case_count, s->line, s->col);
     }
@@ -38286,9 +39458,9 @@ StmtNode* mono_unroll_loop(Monomorphizer* m, StmtNode* s, ScopeEntry* scope, con
         }
 #line 313 "src/main.vl"
         k += 1;
-        __loop_cont_370: __attribute__((unused));
+        __loop_cont_388: __attribute__((unused));
     }
-    __loop_break_370: __attribute__((unused));
+    __loop_break_388: __attribute__((unused));
 #line 315 "src/main.vl"
     return make_block_stmt(first_unrolled, iter_count, s->line, s->col);
 }
@@ -38323,9 +39495,9 @@ bool mono_has_reflect_loops_in_stmt(StmtNode* s) {
             }
 #line 326 "src/main.vl"
             cur = cur->next;
-            __loop_cont_371: __attribute__((unused));
+            __loop_cont_389: __attribute__((unused));
         }
-        __loop_break_371: __attribute__((unused));
+        __loop_break_389: __attribute__((unused));
     }
 #line 329 "src/main.vl"
     if ((s->kind == STMT_UNSAFE)) {
@@ -38352,9 +39524,9 @@ bool mono_has_reflect_loops(StmtNode* first_decl) {
         }
 #line 339 "src/main.vl"
         cur = cur->next;
-        __loop_cont_372: __attribute__((unused));
+        __loop_cont_390: __attribute__((unused));
     }
-    __loop_break_372: __attribute__((unused));
+    __loop_break_390: __attribute__((unused));
 #line 341 "src/main.vl"
     return false;
 }
@@ -38437,9 +39609,9 @@ const char* mono_lit_elem_scan(ExprNode* e, ScopeEntry* scope, const char* fallb
         }
 #line 53 "src/main.vl"
         cur = cur->next;
-        __loop_cont_373: __attribute__((unused));
+        __loop_cont_391: __attribute__((unused));
     }
-    __loop_break_373: __attribute__((unused));
+    __loop_break_391: __attribute__((unused));
 #line 55 "src/main.vl"
     if ((!is_mixed)) {
 #line 55 "src/main.vl"
@@ -38533,9 +39705,9 @@ const char* mono_infer_type(ExprNode* e, ScopeEntry* scope) {
             }
 #line 84 "src/main.vl"
             cur = cur->next;
-            __loop_cont_374: __attribute__((unused));
+            __loop_cont_392: __attribute__((unused));
         }
-        __loop_break_374: __attribute__((unused));
+        __loop_break_392: __attribute__((unused));
     }
 #line 87 "src/main.vl"
     if (((e->kind == EXPR_SHELF_LIT) || (e->kind == EXPR_HEAP_SHELF_LIT))) {
@@ -38638,9 +39810,9 @@ const char* mono_infer_type(ExprNode* e, ScopeEntry* scope) {
             count += 1;
 #line 132 "src/main.vl"
             cur = cur->next;
-            __loop_cont_375: __attribute__((unused));
+            __loop_cont_393: __attribute__((unused));
         }
-        __loop_break_375: __attribute__((unused));
+        __loop_break_393: __attribute__((unused));
 #line 134 "src/main.vl"
         sb_append_char((&(sb)), ')');
 #line 135 "src/main.vl"
@@ -38707,9 +39879,9 @@ const char* mono_infer_type(ExprNode* e, ScopeEntry* scope) {
             expect_key = (!expect_key);
 #line 162 "src/main.vl"
             cur = cur->next;
-            __loop_cont_376: __attribute__((unused));
+            __loop_cont_394: __attribute__((unused));
         }
-        __loop_break_376: __attribute__((unused));
+        __loop_break_394: __attribute__((unused));
 #line 164 "src/main.vl"
         const char* hpfx = "";
 #line 165 "src/main.vl"
@@ -39141,9 +40313,9 @@ ExprNode* mono_clone_expr(Monomorphizer* m, ExprNode* e, ScopeEntry* scope, cons
             }
 #line 71 "src/main.vl"
             cur = cur->next;
-            __loop_cont_377: __attribute__((unused));
+            __loop_cont_395: __attribute__((unused));
         }
-        __loop_break_377: __attribute__((unused));
+        __loop_break_395: __attribute__((unused));
 #line 73 "src/main.vl"
         return make_struct_lit_expr(stype, first_fi, e->line, e->col);
     }
@@ -39182,9 +40354,9 @@ ExprNode* mono_clone_expr(Monomorphizer* m, ExprNode* e, ScopeEntry* scope, cons
             }
 #line 82 "src/main.vl"
             cur = cur->next;
-            __loop_cont_378: __attribute__((unused));
+            __loop_cont_396: __attribute__((unused));
         }
-        __loop_break_378: __attribute__((unused));
+        __loop_break_396: __attribute__((unused));
 #line 84 "src/main.vl"
         return make_variant_expr(kname, e->member_name, first_a, e->arg_count, e->line, e->col);
     }
@@ -39214,9 +40386,9 @@ ExprNode* mono_clone_expr(Monomorphizer* m, ExprNode* e, ScopeEntry* scope, cons
             }
 #line 91 "src/main.vl"
             cur = cur->next;
-            __loop_cont_379: __attribute__((unused));
+            __loop_cont_397: __attribute__((unused));
         }
-        __loop_break_379: __attribute__((unused));
+        __loop_break_397: __attribute__((unused));
 #line 93 "src/main.vl"
         ExprNode* lit = make_shelf_lit_expr(first_a, e->arg_count, e->type_name, e->line, e->col);
 #line 94 "src/main.vl"
@@ -39253,9 +40425,9 @@ ExprNode* mono_clone_expr(Monomorphizer* m, ExprNode* e, ScopeEntry* scope, cons
             }
 #line 102 "src/main.vl"
             cur = cur->next;
-            __loop_cont_380: __attribute__((unused));
+            __loop_cont_398: __attribute__((unused));
         }
-        __loop_break_380: __attribute__((unused));
+        __loop_break_398: __attribute__((unused));
 #line 104 "src/main.vl"
         ExprNode* lit = make_array_lit_expr(first_a, e->arg_count, e->line, e->col);
 #line 105 "src/main.vl"
@@ -39289,9 +40461,9 @@ ExprNode* mono_clone_expr(Monomorphizer* m, ExprNode* e, ScopeEntry* scope, cons
             }
 #line 113 "src/main.vl"
             cur = cur->next;
-            __loop_cont_381: __attribute__((unused));
+            __loop_cont_399: __attribute__((unused));
         }
-        __loop_break_381: __attribute__((unused));
+        __loop_break_399: __attribute__((unused));
 #line 115 "src/main.vl"
         ExprNode* lit = make_tuple_lit_expr(first_a, e->arg_count, e->line, e->col);
 #line 116 "src/main.vl"
@@ -39325,9 +40497,9 @@ ExprNode* mono_clone_expr(Monomorphizer* m, ExprNode* e, ScopeEntry* scope, cons
             }
 #line 124 "src/main.vl"
             cur = cur->next;
-            __loop_cont_382: __attribute__((unused));
+            __loop_cont_400: __attribute__((unused));
         }
-        __loop_break_382: __attribute__((unused));
+        __loop_break_400: __attribute__((unused));
 #line 126 "src/main.vl"
         ExprNode* lit = make_map_lit_expr(first_a, (e->arg_count / 2), e->line, e->col);
 #line 127 "src/main.vl"
@@ -39366,9 +40538,9 @@ ExprNode* mono_clone_expr(Monomorphizer* m, ExprNode* e, ScopeEntry* scope, cons
             }
 #line 136 "src/main.vl"
             cur = cur->next;
-            __loop_cont_383: __attribute__((unused));
+            __loop_cont_401: __attribute__((unused));
         }
-        __loop_break_383: __attribute__((unused));
+        __loop_break_401: __attribute__((unused));
 #line 138 "src/main.vl"
         if ((e->kind == EXPR_RING_LIT)) {
 #line 139 "src/main.vl"
@@ -39409,9 +40581,9 @@ ExprNode* mono_clone_expr(Monomorphizer* m, ExprNode* e, ScopeEntry* scope, cons
             }
 #line 153 "src/main.vl"
             cur = cur->next;
-            __loop_cont_384: __attribute__((unused));
+            __loop_cont_402: __attribute__((unused));
         }
-        __loop_break_384: __attribute__((unused));
+        __loop_break_402: __attribute__((unused));
 #line 155 "src/main.vl"
         ExprNode* callee = mono_clone_expr(m, e->callee, scope, params, args);
 #line 156 "src/main.vl"
@@ -39521,9 +40693,9 @@ ExprNode* mono_clone_expr(Monomorphizer* m, ExprNode* e, ScopeEntry* scope, cons
                             }
 #line 206 "src/main.vl"
                             ti += 1;
-                            __loop_cont_385: __attribute__((unused));
+                            __loop_cont_403: __attribute__((unused));
                         }
-                        __loop_break_385: __attribute__((unused));
+                        __loop_break_403: __attribute__((unused));
 #line 208 "src/main.vl"
                         for (int32_t it = 0; ((((cur_arg != NULL) && (p_scan != NULL)) && (count < exp_count))); it++) {
 #line 209 "src/main.vl"
@@ -39543,9 +40715,9 @@ ExprNode* mono_clone_expr(Monomorphizer* m, ExprNode* e, ScopeEntry* scope, cons
                             cur_arg = cur_arg->next;
 #line 215 "src/main.vl"
                             p_scan = p_scan->next;
-                            __loop_cont_386: __attribute__((unused));
+                            __loop_cont_404: __attribute__((unused));
                         }
-                        __loop_break_386: __attribute__((unused));
+                        __loop_break_404: __attribute__((unused));
 #line 217 "src/main.vl"
                         call_targs = sb_to_string((&(tsb)));
                     } else {
@@ -39707,9 +40879,9 @@ StmtNode* mono_clone_stmt(Monomorphizer* m, StmtNode* s, ScopeEntry* scope, cons
             }
 #line 63 "src/main.vl"
             cur_p = cur_p->next;
-            __loop_cont_387: __attribute__((unused));
+            __loop_cont_405: __attribute__((unused));
         }
-        __loop_break_387: __attribute__((unused));
+        __loop_break_405: __attribute__((unused));
 #line 65 "src/main.vl"
         return make_destructure_stmt(first_p, s->param_count, ve, s->is_mut, s->line, s->col);
     }
@@ -39818,9 +40990,9 @@ StmtNode* mono_clone_stmt(Monomorphizer* m, StmtNode* s, ScopeEntry* scope, cons
                         p_idx += 1;
 #line 111 "src/main.vl"
                         cur_p = cur_p->next;
-                        __loop_cont_389: __attribute__((unused));
+                        __loop_cont_407: __attribute__((unused));
                     }
-                    __loop_break_389: __attribute__((unused));
+                    __loop_break_407: __attribute__((unused));
                 }
 #line 114 "src/main.vl"
                 if ((first_s == NULL)) {
@@ -39837,9 +41009,9 @@ StmtNode* mono_clone_stmt(Monomorphizer* m, StmtNode* s, ScopeEntry* scope, cons
             }
 #line 117 "src/main.vl"
             cur = cur->next;
-            __loop_cont_388: __attribute__((unused));
+            __loop_cont_406: __attribute__((unused));
         }
-        __loop_break_388: __attribute__((unused));
+        __loop_break_406: __attribute__((unused));
 #line 119 "src/main.vl"
         return make_block_stmt(first_s, s->stmt_count, s->line, s->col);
     }
@@ -39886,9 +41058,9 @@ StmtNode* mono_clone_stmt(Monomorphizer* m, StmtNode* s, ScopeEntry* scope, cons
                 }
 #line 138 "src/main.vl"
                 cv = cv->next;
-                __loop_cont_391: __attribute__((unused));
+                __loop_cont_409: __attribute__((unused));
             }
-            __loop_break_391: __attribute__((unused));
+            __loop_break_409: __attribute__((unused));
 #line 140 "src/main.vl"
             StmtNode* c_body = mono_clone_stmt(m, cur_c->body, scope, params, args, ret_type);
 #line 141 "src/main.vl"
@@ -39907,9 +41079,9 @@ StmtNode* mono_clone_stmt(Monomorphizer* m, StmtNode* s, ScopeEntry* scope, cons
             }
 #line 144 "src/main.vl"
             cur_c = cur_c->next;
-            __loop_cont_390: __attribute__((unused));
+            __loop_cont_408: __attribute__((unused));
         }
-        __loop_break_390: __attribute__((unused));
+        __loop_break_408: __attribute__((unused));
 #line 146 "src/main.vl"
         return make_match_stmt(subj, first_case, s->case_count, s->line, s->col);
     }
@@ -40042,9 +41214,9 @@ StmtNode* mono_clone_stmt(Monomorphizer* m, StmtNode* s, ScopeEntry* scope, cons
             }
 #line 205 "src/main.vl"
             cur_ao = cur_ao->next;
-            __loop_cont_392: __attribute__((unused));
+            __loop_cont_410: __attribute__((unused));
         }
-        __loop_break_392: __attribute__((unused));
+        __loop_break_410: __attribute__((unused));
 #line 207 "src/main.vl"
         return make_asm_stmt(s->asm_template, first_ao, s->line, s->col);
     }
@@ -40072,9 +41244,9 @@ TypeAliasEntry* mono_find_alias(Monomorphizer* m, const char* name) {
         }
 #line 19 "src/main.vl"
         cur = cur->next;
-        __loop_cont_393: __attribute__((unused));
+        __loop_cont_411: __attribute__((unused));
     }
-    __loop_break_393: __attribute__((unused));
+    __loop_break_411: __attribute__((unused));
 #line 21 "src/main.vl"
     return NULL;
 }
@@ -40106,9 +41278,9 @@ void mono_register_aliases(Monomorphizer* m, ProgramNode* prog) {
         }
 #line 39 "src/main.vl"
         cur = cur->next;
-        __loop_cont_394: __attribute__((unused));
+        __loop_cont_412: __attribute__((unused));
     }
-    __loop_break_394: __attribute__((unused));
+    __loop_break_412: __attribute__((unused));
 }
 
 #line 44 "src/main.vl"
@@ -40128,9 +41300,9 @@ const char* mono_canon_type(Monomorphizer* m, const char* t) {
         depth += 1;
 #line 50 "src/main.vl"
         base = copy_slice_to_string(base, 1, (((usize)strlen(base)) - 1));
-        __loop_cont_395: __attribute__((unused));
+        __loop_cont_413: __attribute__((unused));
     }
-    __loop_break_395: __attribute__((unused));
+    __loop_break_413: __attribute__((unused));
 #line 52 "src/main.vl"
     TypeAliasEntry* entry = mono_find_alias(m, base);
 #line 53 "src/main.vl"
@@ -40143,9 +41315,9 @@ const char* mono_canon_type(Monomorphizer* m, const char* t) {
             sb_append_char((&(sb)), '@');
 #line 57 "src/main.vl"
             depth -= 1;
-            __loop_cont_396: __attribute__((unused));
+            __loop_cont_414: __attribute__((unused));
         }
-        __loop_break_396: __attribute__((unused));
+        __loop_break_414: __attribute__((unused));
 #line 59 "src/main.vl"
         sb_append_str((&(sb)), entry->target);
 #line 60 "src/main.vl"
@@ -40169,9 +41341,9 @@ const char* mono_canon_type(Monomorphizer* m, const char* t) {
                 sb_append_char((&(sb)), '@');
 #line 68 "src/main.vl"
                 depth -= 1;
-                __loop_cont_397: __attribute__((unused));
+                __loop_cont_415: __attribute__((unused));
             }
-            __loop_break_397: __attribute__((unused));
+            __loop_break_415: __attribute__((unused));
 #line 69 "src/main.vl"
             sb_append_char((&(sb)), '[');
 #line 70 "src/main.vl"
@@ -40257,9 +41429,9 @@ void mono_alias_resolve_expr(Monomorphizer* m, ExprNode* e) {
             mono_alias_resolve_expr(m, cur->value);
 #line 107 "src/main.vl"
             cur = cur->next;
-            __loop_cont_398: __attribute__((unused));
+            __loop_cont_416: __attribute__((unused));
         }
-        __loop_break_398: __attribute__((unused));
+        __loop_break_416: __attribute__((unused));
     } else
 #line 109 "src/main.vl"
     if (((e->kind == EXPR_ARRAY_LIT) || (e->kind == EXPR_TUPLE_LIT))) {
@@ -40271,9 +41443,9 @@ void mono_alias_resolve_expr(Monomorphizer* m, ExprNode* e) {
             mono_alias_resolve_expr(m, cur_a);
 #line 113 "src/main.vl"
             cur_a = cur_a->next;
-            __loop_cont_399: __attribute__((unused));
+            __loop_cont_417: __attribute__((unused));
         }
-        __loop_break_399: __attribute__((unused));
+        __loop_break_417: __attribute__((unused));
     } else
 #line 115 "src/main.vl"
     if ((e->kind == EXPR_CALL)) {
@@ -40285,9 +41457,9 @@ void mono_alias_resolve_expr(Monomorphizer* m, ExprNode* e) {
             mono_alias_resolve_expr(m, cur_a);
 #line 119 "src/main.vl"
             cur_a = cur_a->next;
-            __loop_cont_400: __attribute__((unused));
+            __loop_cont_418: __attribute__((unused));
         }
-        __loop_break_400: __attribute__((unused));
+        __loop_break_418: __attribute__((unused));
     }
 }
 
@@ -40308,9 +41480,9 @@ void mono_alias_resolve_stmt(Monomorphizer* m, StmtNode* s) {
             mono_alias_resolve_stmt(m, cur);
 #line 131 "src/main.vl"
             cur = cur->next;
-            __loop_cont_401: __attribute__((unused));
+            __loop_cont_419: __attribute__((unused));
         }
-        __loop_break_401: __attribute__((unused));
+        __loop_break_419: __attribute__((unused));
     } else
 #line 133 "src/main.vl"
     if ((s->kind == STMT_VAR_DECL)) {
@@ -40329,9 +41501,9 @@ void mono_alias_resolve_stmt(Monomorphizer* m, StmtNode* s) {
             cur_p->type_name = mono_canon_type(m, cur_p->type_name);
 #line 140 "src/main.vl"
             cur_p = cur_p->next;
-            __loop_cont_402: __attribute__((unused));
+            __loop_cont_420: __attribute__((unused));
         }
-        __loop_break_402: __attribute__((unused));
+        __loop_break_420: __attribute__((unused));
 #line 142 "src/main.vl"
         mono_alias_resolve_expr(m, s->val_expr);
     } else
@@ -40391,9 +41563,9 @@ void mono_alias_resolve_stmt(Monomorphizer* m, StmtNode* s) {
             }
 #line 166 "src/main.vl"
             cur_ao = cur_ao->next;
-            __loop_cont_403: __attribute__((unused));
+            __loop_cont_421: __attribute__((unused));
         }
-        __loop_break_403: __attribute__((unused));
+        __loop_break_421: __attribute__((unused));
     } else
 #line 168 "src/main.vl"
     if ((s->kind == STMT_DEFER)) {
@@ -40421,16 +41593,16 @@ void mono_alias_resolve_stmt(Monomorphizer* m, StmtNode* s) {
                 mono_alias_resolve_expr(m, cur_val);
 #line 179 "src/main.vl"
                 cur_val = cur_val->next;
-                __loop_cont_405: __attribute__((unused));
+                __loop_cont_423: __attribute__((unused));
             }
-            __loop_break_405: __attribute__((unused));
+            __loop_break_423: __attribute__((unused));
 #line 181 "src/main.vl"
             mono_alias_resolve_stmt(m, cur_case->body);
 #line 182 "src/main.vl"
             cur_case = cur_case->next;
-            __loop_cont_404: __attribute__((unused));
+            __loop_cont_422: __attribute__((unused));
         }
-        __loop_break_404: __attribute__((unused));
+        __loop_break_422: __attribute__((unused));
     } else
 #line 184 "src/main.vl"
     if ((s->kind == STMT_EXPR)) {
@@ -40460,9 +41632,9 @@ void mono_alias_resolve_prog(Monomorphizer* m, ProgramNode* prog) {
                 cur_f->type_name = mono_canon_type(m, cur_f->type_name);
 #line 198 "src/main.vl"
                 cur_f = cur_f->next;
-                __loop_cont_407: __attribute__((unused));
+                __loop_cont_425: __attribute__((unused));
             }
-            __loop_break_407: __attribute__((unused));
+            __loop_break_425: __attribute__((unused));
 #line 201 "src/main.vl"
             FieldNode* cur_fd = cur->first_field;
 #line 202 "src/main.vl"
@@ -40471,9 +41643,9 @@ void mono_alias_resolve_prog(Monomorphizer* m, ProgramNode* prog) {
                 mono_alias_resolve_expr(m, cur_fd->default_value);
 #line 204 "src/main.vl"
                 cur_fd = cur_fd->next;
-                __loop_cont_408: __attribute__((unused));
+                __loop_cont_426: __attribute__((unused));
             }
-            __loop_break_408: __attribute__((unused));
+            __loop_break_426: __attribute__((unused));
         } else
 #line 206 "src/main.vl"
         if ((cur->kind == DECL_KIND)) {
@@ -40491,14 +41663,14 @@ void mono_alias_resolve_prog(Monomorphizer* m, ProgramNode* prog) {
                     cur_vf->type_name = mono_canon_type(m, cur_vf->type_name);
 #line 213 "src/main.vl"
                     cur_vf = cur_vf->next;
-                    __loop_cont_410: __attribute__((unused));
+                    __loop_cont_428: __attribute__((unused));
                 }
-                __loop_break_410: __attribute__((unused));
+                __loop_break_428: __attribute__((unused));
 #line 215 "src/main.vl"
                 v = v->next;
-                __loop_cont_409: __attribute__((unused));
+                __loop_cont_427: __attribute__((unused));
             }
-            __loop_break_409: __attribute__((unused));
+            __loop_break_427: __attribute__((unused));
         } else
 #line 217 "src/main.vl"
         if (((cur->kind == DECL_FUNCTION) || (cur->kind == DECL_EXTERN))) {
@@ -40510,9 +41682,9 @@ void mono_alias_resolve_prog(Monomorphizer* m, ProgramNode* prog) {
                 cur_p->type_name = mono_canon_type(m, cur_p->type_name);
 #line 221 "src/main.vl"
                 cur_p = cur_p->next;
-                __loop_cont_411: __attribute__((unused));
+                __loop_cont_429: __attribute__((unused));
             }
-            __loop_break_411: __attribute__((unused));
+            __loop_break_429: __attribute__((unused));
 #line 223 "src/main.vl"
             cur->return_type = mono_canon_type(m, cur->return_type);
 #line 224 "src/main.vl"
@@ -40520,9 +41692,9 @@ void mono_alias_resolve_prog(Monomorphizer* m, ProgramNode* prog) {
         }
 #line 226 "src/main.vl"
         cur = cur->next;
-        __loop_cont_406: __attribute__((unused));
+        __loop_cont_424: __attribute__((unused));
     }
-    __loop_break_406: __attribute__((unused));
+    __loop_break_424: __attribute__((unused));
 }
 
 #line 14 "src/main.vl"
@@ -40561,9 +41733,9 @@ StmtNode* mono_instantiate_struct(Monomorphizer* m, GenericTemplate* tmpl, const
         count += 1;
 #line 27 "src/main.vl"
         cur_f = cur_f->next;
-        __loop_cont_412: __attribute__((unused));
+        __loop_cont_430: __attribute__((unused));
     }
-    __loop_break_412: __attribute__((unused));
+    __loop_break_430: __attribute__((unused));
 #line 29 "src/main.vl"
     StmtNode* inst_s = make_data_decl(mangled_name, first_f, count, tmpl->node->align_bytes, tmpl->node->is_packed, tmpl->node->line, tmpl->node->col);
 #line 30 "src/main.vl"
@@ -40619,9 +41791,9 @@ StmtNode* mono_instantiate_kind(Monomorphizer* m, GenericTemplate* tmpl, const c
         count += 1;
 #line 53 "src/main.vl"
         cur_v = cur_v->next;
-        __loop_cont_413: __attribute__((unused));
+        __loop_cont_431: __attribute__((unused));
     }
-    __loop_break_413: __attribute__((unused));
+    __loop_break_431: __attribute__((unused));
 #line 55 "src/main.vl"
     StmtNode* inst_k = make_kind_decl(mangled_name, first_v, count, tmpl->node->line, tmpl->node->col);
 #line 56 "src/main.vl"
@@ -40680,9 +41852,9 @@ StmtNode* mono_instantiate_func(Monomorphizer* m, GenericTemplate* tmpl, const c
         count += 1;
 #line 80 "src/main.vl"
         cur_p = cur_p->next;
-        __loop_cont_414: __attribute__((unused));
+        __loop_cont_432: __attribute__((unused));
     }
-    __loop_break_414: __attribute__((unused));
+    __loop_break_432: __attribute__((unused));
 #line 82 "src/main.vl"
     const char* rt = mono_subst(tmpl->node->return_type, tmpl->type_params, type_args);
 #line 83 "src/main.vl"
@@ -40772,9 +41944,9 @@ ProgramNode* monomorphize_program(ProgramNode* prog) {
         }
 #line 120 "src/main.vl"
         cur = nxt;
-        __loop_cont_415: __attribute__((unused));
+        __loop_cont_433: __attribute__((unused));
     }
-    __loop_break_415: __attribute__((unused));
+    __loop_break_433: __attribute__((unused));
 #line 123 "src/main.vl"
     if (((m.first_template == NULL) && (!mono_has_reflect_loops(reg_first)))) {
 #line 124 "src/main.vl"
@@ -40806,9 +41978,9 @@ ProgramNode* monomorphize_program(ProgramNode* prog) {
                 f->type_name = mono_normalize_type(f->type_name);
 #line 140 "src/main.vl"
                 f = f->next;
-                __loop_cont_417: __attribute__((unused));
+                __loop_cont_435: __attribute__((unused));
             }
-            __loop_break_417: __attribute__((unused));
+            __loop_break_435: __attribute__((unused));
 #line 142 "src/main.vl"
             if ((trans_first == NULL)) {
 #line 142 "src/main.vl"
@@ -40837,9 +42009,9 @@ ProgramNode* monomorphize_program(ProgramNode* prog) {
                 }
 #line 151 "src/main.vl"
                 v = v->next;
-                __loop_cont_418: __attribute__((unused));
+                __loop_cont_436: __attribute__((unused));
             }
-            __loop_break_418: __attribute__((unused));
+            __loop_break_436: __attribute__((unused));
 #line 153 "src/main.vl"
             if ((trans_first == NULL)) {
 #line 153 "src/main.vl"
@@ -40895,9 +42067,9 @@ ProgramNode* monomorphize_program(ProgramNode* prog) {
                 scope = sc;
 #line 171 "src/main.vl"
                 cur_p = cur_p->next;
-                __loop_cont_419: __attribute__((unused));
+                __loop_cont_437: __attribute__((unused));
             }
-            __loop_break_419: __attribute__((unused));
+            __loop_break_437: __attribute__((unused));
 #line 173 "src/main.vl"
             mono_check_type((&(m)), r->return_type);
 #line 174 "src/main.vl"
@@ -40955,9 +42127,9 @@ ProgramNode* monomorphize_program(ProgramNode* prog) {
         }
 #line 188 "src/main.vl"
         r = nxt;
-        __loop_cont_416: __attribute__((unused));
+        __loop_cont_434: __attribute__((unused));
     }
-    __loop_break_416: __attribute__((unused));
+    __loop_break_434: __attribute__((unused));
 #line 192 "src/main.vl"
     for (int32_t it = 0; ((m.worklist_head != NULL)); it++) {
 #line 193 "src/main.vl"
@@ -41006,9 +42178,9 @@ ProgramNode* monomorphize_program(ProgramNode* prog) {
                 m.first_inst = entry;
             }
         }
-        __loop_cont_420: __attribute__((unused));
+        __loop_cont_438: __attribute__((unused));
     }
-    __loop_break_420: __attribute__((unused));
+    __loop_break_438: __attribute__((unused));
 #line 219 "src/main.vl"
     StmtNode* final_first = NULL;
 #line 220 "src/main.vl"
@@ -41040,9 +42212,9 @@ ProgramNode* monomorphize_program(ProgramNode* prog) {
         }
 #line 232 "src/main.vl"
         e = e->next;
-        __loop_cont_421: __attribute__((unused));
+        __loop_cont_439: __attribute__((unused));
     }
-    __loop_break_421: __attribute__((unused));
+    __loop_break_439: __attribute__((unused));
 #line 236 "src/main.vl"
     StmtNode* rd = trans_first;
 #line 237 "src/main.vl"
@@ -41067,9 +42239,9 @@ ProgramNode* monomorphize_program(ProgramNode* prog) {
         total_count += 1;
 #line 243 "src/main.vl"
         rd = nxt;
-        __loop_cont_422: __attribute__((unused));
+        __loop_cont_440: __attribute__((unused));
     }
-    __loop_break_422: __attribute__((unused));
+    __loop_break_440: __attribute__((unused));
 #line 247 "src/main.vl"
     e = m.first_inst;
 #line 248 "src/main.vl"
@@ -41095,9 +42267,9 @@ ProgramNode* monomorphize_program(ProgramNode* prog) {
         }
 #line 255 "src/main.vl"
         e = e->next;
-        __loop_cont_423: __attribute__((unused));
+        __loop_cont_441: __attribute__((unused));
     }
-    __loop_break_423: __attribute__((unused));
+    __loop_break_441: __attribute__((unused));
 #line 258 "src/main.vl"
     ProgramNode* final_prog = ((ProgramNode*)velo_mem_alloc(sizeof(ProgramNode), (size_t)(1)));
 #line 259 "src/main.vl"
@@ -41353,9 +42525,9 @@ bool is_intrinsic_namespace(const char* ns) {
         }
 #line 134 "src/main.vl"
         i += 1;
-        __loop_cont_424: __attribute__((unused));
+        __loop_cont_442: __attribute__((unused));
     }
-    __loop_break_424: __attribute__((unused));
+    __loop_break_442: __attribute__((unused));
 #line 136 "src/main.vl"
     return false;
 }
@@ -41385,9 +42557,9 @@ bool is_intrinsic_member(const char* ns, const char* member) {
         }
 #line 149 "src/main.vl"
         i += 1;
-        __loop_cont_425: __attribute__((unused));
+        __loop_cont_443: __attribute__((unused));
     }
-    __loop_break_425: __attribute__((unused));
+    __loop_break_443: __attribute__((unused));
 #line 151 "src/main.vl"
     return false;
 }
@@ -41452,9 +42624,9 @@ const char* resolve_path_type_and_c(SymbolTable* st, const char* path, StringBui
         }
 #line 58 "src/main.vl"
         k += 1;
-        __loop_cont_426: __attribute__((unused));
+        __loop_cont_444: __attribute__((unused));
     }
-    __loop_break_426: __attribute__((unused));
+    __loop_break_444: __attribute__((unused));
 #line 62 "src/main.vl"
     if ((dot_pos == (-1))) {
 #line 63 "src/main.vl"
@@ -41492,9 +42664,9 @@ const char* resolve_path_type_and_c(SymbolTable* st, const char* path, StringBui
         for (int32_t it = 0; (((seg_end < plen) && velo_cmp_ne_u_s(path[seg_end], '.'))); it++) {
 #line 82 "src/main.vl"
             seg_end += 1;
-            __loop_cont_428: __attribute__((unused));
+            __loop_cont_446: __attribute__((unused));
         }
-        __loop_break_428: __attribute__((unused));
+        __loop_break_446: __attribute__((unused));
 #line 84 "src/main.vl"
         const char* field_name = copy_slice_to_string(path, seg_start, (seg_end - seg_start));
 #line 85 "src/main.vl"
@@ -41529,9 +42701,9 @@ const char* resolve_path_type_and_c(SymbolTable* st, const char* path, StringBui
         }
 #line 104 "src/main.vl"
         seg_start = (seg_end + 1);
-        __loop_cont_427: __attribute__((unused));
+        __loop_cont_445: __attribute__((unused));
     }
-    __loop_break_427: __attribute__((unused));
+    __loop_break_445: __attribute__((unused));
 #line 106 "src/main.vl"
     return curr_type;
 }
@@ -41606,9 +42778,9 @@ int32_t build_interp_fmt_and_args(SymbolTable* st, const char* raw, int32_t line
             for (int32_t it = 0; ((((scan_j < len) && velo_cmp_ne_u_s(raw[scan_j], '}')) && velo_cmp_ne_u_s(raw[scan_j], '{'))); it++) {
 #line 138 "src/main.vl"
                 scan_j += 1;
-                __loop_cont_430: __attribute__((unused));
+                __loop_cont_448: __attribute__((unused));
             }
-            __loop_break_430: __attribute__((unused));
+            __loop_break_448: __attribute__((unused));
 #line 140 "src/main.vl"
             if ((((scan_j < len) && velo_cmp_eq_u_s(raw[scan_j], '}')) && (scan_j > (scan_i + 1)))) {
 #line 141 "src/main.vl"
@@ -41619,9 +42791,9 @@ int32_t build_interp_fmt_and_args(SymbolTable* st, const char* raw, int32_t line
         }
 #line 145 "src/main.vl"
         scan_i += 1;
-        __loop_cont_429: __attribute__((unused));
+        __loop_cont_447: __attribute__((unused));
     }
-    __loop_break_429: __attribute__((unused));
+    __loop_break_447: __attribute__((unused));
 #line 148 "src/main.vl"
     if ((!has_interp)) {
 #line 148 "src/main.vl"
@@ -41658,9 +42830,9 @@ int32_t build_interp_fmt_and_args(SymbolTable* st, const char* raw, int32_t line
 #line 164 "src/main.vl"
                     close_idx += 1;
                 }
-                __loop_cont_432: __attribute__((unused));
+                __loop_cont_450: __attribute__((unused));
             }
-            __loop_break_432: __attribute__((unused));
+            __loop_break_450: __attribute__((unused));
 #line 167 "src/main.vl"
             if ((((close_idx < len) && velo_cmp_eq_u_s(depth, 0)) && (close_idx > (idx + 1)))) {
 #line 168 "src/main.vl"
@@ -41706,15 +42878,15 @@ int32_t build_interp_fmt_and_args(SymbolTable* st, const char* raw, int32_t line
                         }
 #line 191 "src/main.vl"
                         pi += 1;
-                        __loop_cont_433: __attribute__((unused));
+                        __loop_cont_451: __attribute__((unused));
                     }
-                    __loop_break_433: __attribute__((unused));
+                    __loop_break_451: __attribute__((unused));
 #line 193 "src/main.vl"
                     sb_append_char(out_fmt, '}');
 #line 194 "src/main.vl"
                     idx = (close_idx + 1);
 #line 195 "src/main.vl"
-                    goto __loop_cont_431;
+                    goto __loop_cont_449;
                 }
 #line 197 "src/main.vl"
                 const char* c_expr_str = sb_to_string((&(c_sb)));
@@ -41834,9 +43006,9 @@ int32_t build_interp_fmt_and_args(SymbolTable* st, const char* raw, int32_t line
 #line 249 "src/main.vl"
             idx += 1;
         }
-        __loop_cont_431: __attribute__((unused));
+        __loop_cont_449: __attribute__((unused));
     }
-    __loop_break_431: __attribute__((unused));
+    __loop_break_449: __attribute__((unused));
 #line 252 "src/main.vl"
     if ((arg_count == 0)) {
 #line 252 "src/main.vl"
@@ -42086,9 +43258,9 @@ void emit_io_stdlib_call(StringBuilder* sb, SymbolTable* st, const char* member,
         }
 #line 176 "src/main.vl"
         cur = cur->next;
-        __loop_cont_434: __attribute__((unused));
+        __loop_cont_452: __attribute__((unused));
     }
-    __loop_break_434: __attribute__((unused));
+    __loop_break_452: __attribute__((unused));
 #line 178 "src/main.vl"
     sb_append_char(sb, ')');
 }
@@ -42228,9 +43400,9 @@ void emit_str_call(StringBuilder* sb, SymbolTable* st, const char* member, ExprN
         }
 #line 252 "src/main.vl"
         a = a->next;
-        __loop_cont_435: __attribute__((unused));
+        __loop_cont_453: __attribute__((unused));
     }
-    __loop_break_435: __attribute__((unused));
+    __loop_break_453: __attribute__((unused));
 #line 254 "src/main.vl"
     sb_append_char(sb, ')');
 }
@@ -42525,9 +43697,9 @@ const char* map_type_to_c(const char* type_name) {
             buf[i] = base_c[i];
 #line 160 "src/main.vl"
             i += 1;
-            __loop_cont_436: __attribute__((unused));
+            __loop_cont_454: __attribute__((unused));
         }
-        __loop_break_436: __attribute__((unused));
+        __loop_break_454: __attribute__((unused));
 #line 162 "src/main.vl"
         buf[((usize)strlen(base_c))] = '*';
 #line 163 "src/main.vl"
@@ -42701,9 +43873,9 @@ bool is_shelf_form(const char* type_name) {
     for (int32_t it = 0; (((at < len) && velo_cmp_eq_u_s(type_name[at], '@'))); it++) {
 #line 21 "src/main.vl"
         at += 1;
-        __loop_cont_437: __attribute__((unused));
+        __loop_cont_455: __attribute__((unused));
     }
-    __loop_break_437: __attribute__((unused));
+    __loop_break_455: __attribute__((unused));
 #line 22 "src/main.vl"
     if (((((((len >= (at + 11)) && velo_cmp_eq_u_s(type_name[at], 'h')) && velo_cmp_eq_u_s(type_name[(at + 1)], 'e')) && velo_cmp_eq_u_s(type_name[(at + 2)], 'a')) && velo_cmp_eq_u_s(type_name[(at + 3)], 'p')) && velo_cmp_eq_u_s(type_name[(at + 4)], ' '))) {
 #line 23 "src/main.vl"
@@ -42738,9 +43910,9 @@ const char* shelf_raw_elem(const char* type_name) {
     for (int32_t it = 0; (((at < len) && velo_cmp_eq_u_s(type_name[at], '@'))); it++) {
 #line 36 "src/main.vl"
         at += 1;
-        __loop_cont_438: __attribute__((unused));
+        __loop_cont_456: __attribute__((unused));
     }
-    __loop_break_438: __attribute__((unused));
+    __loop_break_456: __attribute__((unused));
 #line 37 "src/main.vl"
     if (((((((len >= (at + 11)) && velo_cmp_eq_u_s(type_name[at], 'h')) && velo_cmp_eq_u_s(type_name[(at + 1)], 'e')) && velo_cmp_eq_u_s(type_name[(at + 2)], 'a')) && velo_cmp_eq_u_s(type_name[(at + 3)], 'p')) && velo_cmp_eq_u_s(type_name[(at + 4)], ' '))) {
 #line 38 "src/main.vl"
@@ -42927,9 +44099,9 @@ void emit_shelf_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         count += 1;
 #line 51 "src/main.vl"
         cur = cur->next;
-        __loop_cont_439: __attribute__((unused));
+        __loop_cont_457: __attribute__((unused));
     }
-    __loop_break_439: __attribute__((unused));
+    __loop_break_457: __attribute__((unused));
 #line 53 "src/main.vl"
     sb_append_str(sb, "velo_shelf_create_lit((usize)sizeof(");
 #line 54 "src/main.vl"
@@ -42984,9 +44156,9 @@ void emit_shelf_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         sb_append_char(sb, ')');
 #line 80 "src/main.vl"
         cur = cur->next;
-        __loop_cont_440: __attribute__((unused));
+        __loop_cont_458: __attribute__((unused));
     }
-    __loop_break_440: __attribute__((unused));
+    __loop_break_458: __attribute__((unused));
 #line 82 "src/main.vl"
     sb_append_str(sb, " }, ");
 #line 83 "src/main.vl"
@@ -43420,15 +44592,15 @@ void emit_map_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
 #line 93 "src/main.vl"
         if ((v_node == NULL)) {
 #line 93 "src/main.vl"
-            goto __loop_break_441;
+            goto __loop_break_459;
         }
 #line 94 "src/main.vl"
         count += 1;
 #line 94 "src/main.vl"
         cur = v_node->next;
-        __loop_cont_441: __attribute__((unused));
+        __loop_cont_459: __attribute__((unused));
     }
-    __loop_break_441: __attribute__((unused));
+    __loop_break_459: __attribute__((unused));
 #line 96 "src/main.vl"
     const char* fn_lit = "velo_map_create_lit((usize)sizeof(";
 #line 97 "src/main.vl"
@@ -43474,7 +44646,7 @@ void emit_map_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
 #line 105 "src/main.vl"
         if ((v_node == NULL)) {
 #line 105 "src/main.vl"
-            goto __loop_break_442;
+            goto __loop_break_460;
         }
 #line 106 "src/main.vl"
         if ((!first)) {
@@ -43491,9 +44663,9 @@ void emit_map_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         sb_append_char(sb, ')');
 #line 108 "src/main.vl"
         cur = v_node->next;
-        __loop_cont_442: __attribute__((unused));
+        __loop_cont_460: __attribute__((unused));
     }
-    __loop_break_442: __attribute__((unused));
+    __loop_break_460: __attribute__((unused));
 #line 110 "src/main.vl"
     sb_append_str(sb, " }, (");
 #line 111 "src/main.vl"
@@ -43516,7 +44688,7 @@ void emit_map_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
 #line 116 "src/main.vl"
         if ((v_node == NULL)) {
 #line 116 "src/main.vl"
-            goto __loop_break_443;
+            goto __loop_break_461;
         }
 #line 117 "src/main.vl"
         if ((!first)) {
@@ -43533,9 +44705,9 @@ void emit_map_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         sb_append_char(sb, ')');
 #line 119 "src/main.vl"
         cur = v_node->next;
-        __loop_cont_443: __attribute__((unused));
+        __loop_cont_461: __attribute__((unused));
     }
-    __loop_break_443: __attribute__((unused));
+    __loop_break_461: __attribute__((unused));
 #line 121 "src/main.vl"
     sb_append_str(sb, " })");
 }
@@ -44541,9 +45713,9 @@ void emit_bitset_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         count += 1;
 #line 49 "src/main.vl"
         cur = cur->next;
-        __loop_cont_444: __attribute__((unused));
+        __loop_cont_462: __attribute__((unused));
     }
-    __loop_break_444: __attribute__((unused));
+    __loop_break_462: __attribute__((unused));
 #line 51 "src/main.vl"
     sb_append_str(sb, "velo_bitset_create_lit(");
 #line 52 "src/main.vl"
@@ -44571,9 +45743,9 @@ void emit_bitset_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         sb_append_char(sb, ')');
 #line 62 "src/main.vl"
         cur = cur->next;
-        __loop_cont_445: __attribute__((unused));
+        __loop_cont_463: __attribute__((unused));
     }
-    __loop_break_445: __attribute__((unused));
+    __loop_break_463: __attribute__((unused));
 #line 64 "src/main.vl"
     sb_append_str(sb, " })");
 }
@@ -44752,9 +45924,9 @@ void emit_ring_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         count += 1;
 #line 60 "src/main.vl"
         cur = cur->next;
-        __loop_cont_446: __attribute__((unused));
+        __loop_cont_464: __attribute__((unused));
     }
-    __loop_break_446: __attribute__((unused));
+    __loop_break_464: __attribute__((unused));
 #line 62 "src/main.vl"
     sb_append_str(sb, "velo_ring_create_lit((usize)sizeof(");
 #line 63 "src/main.vl"
@@ -44795,9 +45967,9 @@ void emit_ring_literal(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         sb_append_char(sb, ')');
 #line 80 "src/main.vl"
         cur = cur->next;
-        __loop_cont_447: __attribute__((unused));
+        __loop_cont_465: __attribute__((unused));
     }
-    __loop_break_447: __attribute__((unused));
+    __loop_break_465: __attribute__((unused));
 #line 82 "src/main.vl"
     sb_append_str(sb, " })");
 }
@@ -45604,9 +46776,9 @@ void emit_source_path(StringBuilder* sb, SymbolTable* st) {
             }
 #line 20 "src/main.vl"
             i += 1;
-            __loop_cont_448: __attribute__((unused));
+            __loop_cont_466: __attribute__((unused));
         }
-        __loop_break_448: __attribute__((unused));
+        __loop_break_466: __attribute__((unused));
     } else {
 #line 23 "src/main.vl"
         sb_append_str(sb, "<source>");
@@ -45677,9 +46849,9 @@ void emit_match_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t
                     sb_append_str(sb, ":\n");
 #line 35 "src/main.vl"
                     val = val->next;
-                    __loop_cont_450: __attribute__((unused));
+                    __loop_cont_468: __attribute__((unused));
                 }
-                __loop_break_450: __attribute__((unused));
+                __loop_break_468: __attribute__((unused));
 #line 37 "src/main.vl"
                 sb_append_indent(sb, indent);
 #line 38 "src/main.vl"
@@ -45734,9 +46906,9 @@ void emit_match_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t
                             cur_b = cur_b->next;
 #line 62 "src/main.vl"
                             cur_f = cur_f->next;
-                            __loop_cont_451: __attribute__((unused));
+                            __loop_cont_469: __attribute__((unused));
                         }
-                        __loop_break_451: __attribute__((unused));
+                        __loop_break_469: __attribute__((unused));
                     } else
 #line 64 "src/main.vl"
                     if ((v_sym->payload_type != NULL)) {
@@ -45780,9 +46952,9 @@ void emit_match_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t
             sb_append_str(sb, "}\n");
 #line 86 "src/main.vl"
             cur_case = cur_case->next;
-            __loop_cont_449: __attribute__((unused));
+            __loop_cont_467: __attribute__((unused));
         }
-        __loop_break_449: __attribute__((unused));
+        __loop_break_467: __attribute__((unused));
 #line 88 "src/main.vl"
         sb_append_indent(sb, indent);
 #line 89 "src/main.vl"
@@ -45805,9 +46977,9 @@ void emit_match_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t
         }
 #line 100 "src/main.vl"
         chk_c = chk_c->next;
-        __loop_cont_452: __attribute__((unused));
+        __loop_cont_470: __attribute__((unused));
     }
-    __loop_break_452: __attribute__((unused));
+    __loop_break_470: __attribute__((unused));
 #line 103 "src/main.vl"
     if ((is_str_type || has_string_case)) {
 #line 104 "src/main.vl"
@@ -45878,9 +47050,9 @@ void emit_match_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t
                     first_val = false;
 #line 141 "src/main.vl"
                     val = val->next;
-                    __loop_cont_454: __attribute__((unused));
+                    __loop_cont_472: __attribute__((unused));
                 }
-                __loop_break_454: __attribute__((unused));
+                __loop_break_472: __attribute__((unused));
 #line 143 "src/main.vl"
                 sb_append_str(sb, ") {\n");
 #line 144 "src/main.vl"
@@ -45894,9 +47066,9 @@ void emit_match_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t
             }
 #line 149 "src/main.vl"
             cur_case = cur_case->next;
-            __loop_cont_453: __attribute__((unused));
+            __loop_cont_471: __attribute__((unused));
         }
-        __loop_break_453: __attribute__((unused));
+        __loop_break_471: __attribute__((unused));
 #line 152 "src/main.vl"
         if ((default_case != NULL)) {
 #line 153 "src/main.vl"
@@ -45961,9 +47133,9 @@ void emit_match_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t
                 sb_append_str(sb, ":\n");
 #line 188 "src/main.vl"
                 val = val->next;
-                __loop_cont_456: __attribute__((unused));
+                __loop_cont_474: __attribute__((unused));
             }
-            __loop_break_456: __attribute__((unused));
+            __loop_break_474: __attribute__((unused));
 #line 190 "src/main.vl"
             sb_append_indent(sb, indent);
 #line 191 "src/main.vl"
@@ -45981,9 +47153,9 @@ void emit_match_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t
         sb_append_str(sb, "}\n");
 #line 198 "src/main.vl"
         cur_case = cur_case->next;
-        __loop_cont_455: __attribute__((unused));
+        __loop_cont_473: __attribute__((unused));
     }
-    __loop_break_455: __attribute__((unused));
+    __loop_break_473: __attribute__((unused));
 #line 200 "src/main.vl"
     sb_append_indent(sb, indent);
 #line 201 "src/main.vl"
@@ -46003,9 +47175,9 @@ bool or_types_contains(OrTypeNode* list, const char* type_name) {
         }
 #line 25 "src/main.vl"
         cur = cur->next;
-        __loop_cont_457: __attribute__((unused));
+        __loop_cont_475: __attribute__((unused));
     }
-    __loop_break_457: __attribute__((unused));
+    __loop_break_475: __attribute__((unused));
 #line 27 "src/main.vl"
     return false;
 }
@@ -46059,9 +47231,9 @@ void scan_stmt_or_types(StmtNode* s, OrTypeNode** list) {
             scan_stmt_or_types(cur, list);
 #line 50 "src/main.vl"
             cur = cur->next;
-            __loop_cont_458: __attribute__((unused));
+            __loop_cont_476: __attribute__((unused));
         }
-        __loop_break_458: __attribute__((unused));
+        __loop_break_476: __attribute__((unused));
     } else
 #line 52 "src/main.vl"
     if ((s->kind == STMT_IF)) {
@@ -46101,9 +47273,9 @@ void scan_stmt_or_types(StmtNode* s, OrTypeNode** list) {
             }
 #line 65 "src/main.vl"
             c = c->next;
-            __loop_cont_459: __attribute__((unused));
+            __loop_cont_477: __attribute__((unused));
         }
-        __loop_break_459: __attribute__((unused));
+        __loop_break_477: __attribute__((unused));
     }
 }
 
@@ -46126,9 +47298,9 @@ void scan_program_or_types(ProgramNode* prog, OrTypeNode** list) {
                 }
 #line 79 "src/main.vl"
                 cur_f = cur_f->next;
-                __loop_cont_461: __attribute__((unused));
+                __loop_cont_479: __attribute__((unused));
             }
-            __loop_break_461: __attribute__((unused));
+            __loop_break_479: __attribute__((unused));
         } else
 #line 81 "src/main.vl"
         if ((cur->kind == DECL_KIND)) {
@@ -46152,14 +47324,14 @@ void scan_program_or_types(ProgramNode* prog, OrTypeNode** list) {
                     }
 #line 92 "src/main.vl"
                     cf = cf->next;
-                    __loop_cont_463: __attribute__((unused));
+                    __loop_cont_481: __attribute__((unused));
                 }
-                __loop_break_463: __attribute__((unused));
+                __loop_break_481: __attribute__((unused));
 #line 94 "src/main.vl"
                 cv = cv->next;
-                __loop_cont_462: __attribute__((unused));
+                __loop_cont_480: __attribute__((unused));
             }
-            __loop_break_462: __attribute__((unused));
+            __loop_break_480: __attribute__((unused));
         } else
 #line 96 "src/main.vl"
         if (((cur->kind == DECL_FUNCTION) || (cur->kind == DECL_EXTERN))) {
@@ -46179,9 +47351,9 @@ void scan_program_or_types(ProgramNode* prog, OrTypeNode** list) {
                 }
 #line 105 "src/main.vl"
                 cur_p = cur_p->next;
-                __loop_cont_464: __attribute__((unused));
+                __loop_cont_482: __attribute__((unused));
             }
-            __loop_break_464: __attribute__((unused));
+            __loop_break_482: __attribute__((unused));
 #line 107 "src/main.vl"
             if ((cur->body != NULL)) {
 #line 108 "src/main.vl"
@@ -46198,9 +47370,9 @@ void scan_program_or_types(ProgramNode* prog, OrTypeNode** list) {
         }
 #line 115 "src/main.vl"
         cur = cur->next;
-        __loop_cont_460: __attribute__((unused));
+        __loop_cont_478: __attribute__((unused));
     }
-    __loop_break_460: __attribute__((unused));
+    __loop_break_478: __attribute__((unused));
 }
 
 #line 119 "src/main.vl"
@@ -46264,9 +47436,9 @@ void emit_or_type_declarations(StringBuilder* sb, OrTypeNode* list) {
         sb_append_str(sb, ";\n\n");
 #line 149 "src/main.vl"
         cur = cur->next;
-        __loop_cont_465: __attribute__((unused));
+        __loop_cont_483: __attribute__((unused));
     }
-    __loop_break_465: __attribute__((unused));
+    __loop_break_483: __attribute__((unused));
 }
 
 #line 154 "src/main.vl"
@@ -46401,9 +47573,9 @@ void emit_fail_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t 
         emit_c_cleanup(sb, st, cur_d, (indent + 1), defers);
 #line 200 "src/main.vl"
         cur_d = cur_d->next;
-        __loop_cont_466: __attribute__((unused));
+        __loop_cont_484: __attribute__((unused));
     }
-    __loop_break_466: __attribute__((unused));
+    __loop_break_484: __attribute__((unused));
 #line 202 "src/main.vl"
     sb_append_indent(sb, (indent + 1));
 #line 203 "src/main.vl"
@@ -46458,9 +47630,9 @@ void emit_or_return_var_decl(StringBuilder* sb, SymbolTable* st, StmtNode* stmt,
         emit_c_cleanup(sb, st, cur_d, (indent + 1), defers);
 #line 221 "src/main.vl"
         cur_d = cur_d->next;
-        __loop_cont_467: __attribute__((unused));
+        __loop_cont_485: __attribute__((unused));
     }
-    __loop_break_467: __attribute__((unused));
+    __loop_break_485: __attribute__((unused));
 #line 223 "src/main.vl"
     sb_append_indent(sb, (indent + 1));
 #line 223 "src/main.vl"
@@ -46533,9 +47705,9 @@ void emit_or_return_assign(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, i
         emit_c_cleanup(sb, st, cur_d, (indent + 1), defers);
 #line 240 "src/main.vl"
         cur_d = cur_d->next;
-        __loop_cont_468: __attribute__((unused));
+        __loop_cont_486: __attribute__((unused));
     }
-    __loop_break_468: __attribute__((unused));
+    __loop_break_486: __attribute__((unused));
 #line 242 "src/main.vl"
     sb_append_indent(sb, (indent + 1));
 #line 242 "src/main.vl"
@@ -46610,9 +47782,9 @@ void emit_or_return_expr(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int
         emit_c_cleanup(sb, st, cur_d, (indent + 1), defers);
 #line 259 "src/main.vl"
         cur_d = cur_d->next;
-        __loop_cont_469: __attribute__((unused));
+        __loop_cont_487: __attribute__((unused));
     }
-    __loop_break_469: __attribute__((unused));
+    __loop_break_487: __attribute__((unused));
 #line 261 "src/main.vl"
     sb_append_indent(sb, (indent + 1));
 #line 261 "src/main.vl"
@@ -46829,9 +48001,9 @@ void emit_return_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_
             emit_c_cleanup(sb, st, cur_d, (indent + 1), defers);
 #line 351 "src/main.vl"
             cur_d = cur_d->next;
-            __loop_cont_470: __attribute__((unused));
+            __loop_cont_488: __attribute__((unused));
         }
-        __loop_break_470: __attribute__((unused));
+        __loop_break_488: __attribute__((unused));
 #line 353 "src/main.vl"
         sb_append_indent(sb, (indent + 1));
 #line 354 "src/main.vl"
@@ -46860,9 +48032,9 @@ void emit_return_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_
         emit_c_cleanup(sb, st, cur_d, indent, defers);
 #line 368 "src/main.vl"
         cur_d = cur_d->next;
-        __loop_cont_471: __attribute__((unused));
+        __loop_cont_489: __attribute__((unused));
     }
-    __loop_break_471: __attribute__((unused));
+    __loop_break_489: __attribute__((unused));
 #line 370 "src/main.vl"
     sb_append_indent(sb, indent);
 #line 371 "src/main.vl"
@@ -46934,9 +48106,9 @@ void emit_array_var_decl(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int
             }
 #line 44 "src/main.vl"
             cur = cur->next;
-            __loop_cont_472: __attribute__((unused));
+            __loop_cont_490: __attribute__((unused));
         }
-        __loop_break_472: __attribute__((unused));
+        __loop_break_490: __attribute__((unused));
 #line 46 "src/main.vl"
         sb_append_str(sb, " };\n");
 #line 47 "src/main.vl"
@@ -47015,9 +48187,9 @@ void emit_array_lit(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         }
 #line 87 "src/main.vl"
         cur = cur->next;
-        __loop_cont_473: __attribute__((unused));
+        __loop_cont_491: __attribute__((unused));
     }
-    __loop_break_473: __attribute__((unused));
+    __loop_break_491: __attribute__((unused));
 #line 89 "src/main.vl"
     sb_append_str(sb, " })");
 }
@@ -47095,9 +48267,9 @@ bool tuple_types_contains(TupleTypeNode* list, const char* type_name) {
         }
 #line 26 "src/main.vl"
         cur = cur->next;
-        __loop_cont_474: __attribute__((unused));
+        __loop_cont_492: __attribute__((unused));
     }
-    __loop_break_474: __attribute__((unused));
+    __loop_break_492: __attribute__((unused));
 #line 28 "src/main.vl"
     return false;
 }
@@ -47152,9 +48324,9 @@ void tuple_types_add(TupleTypeNode** list, const char* type_name) {
         tuple_types_add(list, tuple_elem_type(type_name, i));
 #line 53 "src/main.vl"
         i += 1;
-        __loop_cont_475: __attribute__((unused));
+        __loop_cont_493: __attribute__((unused));
     }
-    __loop_break_475: __attribute__((unused));
+    __loop_break_493: __attribute__((unused));
 #line 56 "src/main.vl"
     TupleTypeNode* node = ((TupleTypeNode*)velo_mem_alloc(sizeof(TupleTypeNode), (size_t)(1)));
 #line 57 "src/main.vl"
@@ -47189,9 +48361,9 @@ void scan_expr_tuple_types(ExprNode* e, TupleTypeNode** list) {
             scan_expr_tuple_types(cur, list);
 #line 72 "src/main.vl"
             cur = cur->next;
-            __loop_cont_476: __attribute__((unused));
+            __loop_cont_494: __attribute__((unused));
         }
-        __loop_break_476: __attribute__((unused));
+        __loop_break_494: __attribute__((unused));
     } else
 #line 74 "src/main.vl"
     if ((e->kind == EXPR_BINARY)) {
@@ -47241,9 +48413,9 @@ void scan_expr_tuple_types(ExprNode* e, TupleTypeNode** list) {
             scan_expr_tuple_types(cur, list);
 #line 93 "src/main.vl"
             cur = cur->next;
-            __loop_cont_477: __attribute__((unused));
+            __loop_cont_495: __attribute__((unused));
         }
-        __loop_break_477: __attribute__((unused));
+        __loop_break_495: __attribute__((unused));
     } else
 #line 95 "src/main.vl"
     if ((e->kind == EXPR_IF)) {
@@ -47264,9 +48436,9 @@ void scan_expr_tuple_types(ExprNode* e, TupleTypeNode** list) {
             scan_expr_tuple_types(cur_init->value, list);
 #line 103 "src/main.vl"
             cur_init = cur_init->next;
-            __loop_cont_478: __attribute__((unused));
+            __loop_cont_496: __attribute__((unused));
         }
-        __loop_break_478: __attribute__((unused));
+        __loop_break_496: __attribute__((unused));
     }
 }
 
@@ -47297,9 +48469,9 @@ void scan_stmt_tuple_types(StmtNode* s, TupleTypeNode** list) {
             }
 #line 120 "src/main.vl"
             cur_p = cur_p->next;
-            __loop_cont_479: __attribute__((unused));
+            __loop_cont_497: __attribute__((unused));
         }
-        __loop_break_479: __attribute__((unused));
+        __loop_break_497: __attribute__((unused));
     } else
 #line 122 "src/main.vl"
     if ((s->kind == STMT_VAR_DECL)) {
@@ -47333,9 +48505,9 @@ void scan_stmt_tuple_types(StmtNode* s, TupleTypeNode** list) {
             scan_stmt_tuple_types(cur, list);
 #line 135 "src/main.vl"
             cur = cur->next;
-            __loop_cont_480: __attribute__((unused));
+            __loop_cont_498: __attribute__((unused));
         }
-        __loop_break_480: __attribute__((unused));
+        __loop_break_498: __attribute__((unused));
     } else
 #line 137 "src/main.vl"
     if ((s->kind == STMT_IF)) {
@@ -47388,16 +48560,16 @@ void scan_stmt_tuple_types(StmtNode* s, TupleTypeNode** list) {
                 scan_expr_tuple_types(v, list);
 #line 156 "src/main.vl"
                 v = v->next;
-                __loop_cont_482: __attribute__((unused));
+                __loop_cont_500: __attribute__((unused));
             }
-            __loop_break_482: __attribute__((unused));
+            __loop_break_500: __attribute__((unused));
 #line 157 "src/main.vl"
             scan_stmt_tuple_types(c->body, list);
 #line 158 "src/main.vl"
             c = c->next;
-            __loop_cont_481: __attribute__((unused));
+            __loop_cont_499: __attribute__((unused));
         }
-        __loop_break_481: __attribute__((unused));
+        __loop_break_499: __attribute__((unused));
     }
 }
 
@@ -47427,9 +48599,9 @@ void scan_program_tuple_types(ProgramNode* prog, TupleTypeNode** list) {
                 tuple_types_add(list, cur_p->type_name);
 #line 172 "src/main.vl"
                 cur_p = cur_p->next;
-                __loop_cont_484: __attribute__((unused));
+                __loop_cont_502: __attribute__((unused));
             }
-            __loop_break_484: __attribute__((unused));
+            __loop_break_502: __attribute__((unused));
 #line 174 "src/main.vl"
             scan_stmt_tuple_types(cur->body, list);
         } else
@@ -47443,9 +48615,9 @@ void scan_program_tuple_types(ProgramNode* prog, TupleTypeNode** list) {
                 tuple_types_add(list, cur_f->type_name);
 #line 179 "src/main.vl"
                 cur_f = cur_f->next;
-                __loop_cont_485: __attribute__((unused));
+                __loop_cont_503: __attribute__((unused));
             }
-            __loop_break_485: __attribute__((unused));
+            __loop_break_503: __attribute__((unused));
         } else
 #line 181 "src/main.vl"
         if ((cur->kind == DECL_EXTERN)) {
@@ -47462,9 +48634,9 @@ void scan_program_tuple_types(ProgramNode* prog, TupleTypeNode** list) {
                 tuple_types_add(list, cur_p->type_name);
 #line 186 "src/main.vl"
                 cur_p = cur_p->next;
-                __loop_cont_486: __attribute__((unused));
+                __loop_cont_504: __attribute__((unused));
             }
-            __loop_break_486: __attribute__((unused));
+            __loop_break_504: __attribute__((unused));
         } else
 #line 188 "src/main.vl"
         if ((cur->kind == STMT_VAR_DECL)) {
@@ -47473,9 +48645,9 @@ void scan_program_tuple_types(ProgramNode* prog, TupleTypeNode** list) {
         }
 #line 191 "src/main.vl"
         cur = cur->next;
-        __loop_cont_483: __attribute__((unused));
+        __loop_cont_501: __attribute__((unused));
     }
-    __loop_break_483: __attribute__((unused));
+    __loop_break_501: __attribute__((unused));
 }
 
 #line 195 "src/main.vl"
@@ -47516,9 +48688,9 @@ void emit_tuple_declarations(StringBuilder* sb, TupleTypeNode* list) {
             sb_append_str(sb, ";\n");
 #line 213 "src/main.vl"
             i += 1;
-            __loop_cont_488: __attribute__((unused));
+            __loop_cont_506: __attribute__((unused));
         }
-        __loop_break_488: __attribute__((unused));
+        __loop_break_506: __attribute__((unused));
 #line 215 "src/main.vl"
         sb_append_str(sb, "} ");
 #line 216 "src/main.vl"
@@ -47527,9 +48699,9 @@ void emit_tuple_declarations(StringBuilder* sb, TupleTypeNode* list) {
         sb_append_str(sb, ";\n#endif\n\n");
 #line 218 "src/main.vl"
         cur = cur->next;
-        __loop_cont_487: __attribute__((unused));
+        __loop_cont_505: __attribute__((unused));
     }
-    __loop_break_487: __attribute__((unused));
+    __loop_break_505: __attribute__((unused));
 }
 
 #line 222 "src/main.vl"
@@ -47572,9 +48744,9 @@ void emit_tuple_lit(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         idx += 1;
 #line 242 "src/main.vl"
         cur = cur->next;
-        __loop_cont_489: __attribute__((unused));
+        __loop_cont_507: __attribute__((unused));
     }
-    __loop_break_489: __attribute__((unused));
+    __loop_break_507: __attribute__((unused));
 #line 244 "src/main.vl"
     sb_append_str(sb, " }");
 }
@@ -47648,9 +48820,9 @@ void emit_destructure_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, i
             emit_c_cleanup(sb, st, cur_d, (indent + 1), defers);
 #line 276 "src/main.vl"
             cur_d = cur_d->next;
-            __loop_cont_490: __attribute__((unused));
+            __loop_cont_508: __attribute__((unused));
         }
-        __loop_break_490: __attribute__((unused));
+        __loop_break_508: __attribute__((unused));
 #line 278 "src/main.vl"
         sb_append_indent(sb, (indent + 1));
 #line 278 "src/main.vl"
@@ -47700,9 +48872,9 @@ void emit_destructure_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, i
             idx += 1;
 #line 297 "src/main.vl"
             cur_p = cur_p->next;
-            __loop_cont_491: __attribute__((unused));
+            __loop_cont_509: __attribute__((unused));
         }
-        __loop_break_491: __attribute__((unused));
+        __loop_break_509: __attribute__((unused));
 #line 299 "src/main.vl"
         return;
     }
@@ -47755,9 +48927,9 @@ void emit_destructure_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, i
         idx += 1;
 #line 327 "src/main.vl"
         cur_p = cur_p->next;
-        __loop_cont_492: __attribute__((unused));
+        __loop_cont_510: __attribute__((unused));
     }
-    __loop_break_492: __attribute__((unused));
+    __loop_break_510: __attribute__((unused));
 }
 
 #line 13 "src/main.vl"
@@ -49336,9 +50508,9 @@ void emit_asm_section(StringBuilder* sb, SymbolTable* st, AsmOperandNode* first_
         }
 #line 201 "src/main.vl"
         cur = cur->next;
-        __loop_cont_493: __attribute__((unused));
+        __loop_cont_511: __attribute__((unused));
     }
-    __loop_break_493: __attribute__((unused));
+    __loop_break_511: __attribute__((unused));
 }
 
 #line 206 "src/main.vl"
@@ -49368,9 +50540,9 @@ void emit_asm_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t i
         }
 #line 215 "src/main.vl"
         cur = cur->next;
-        __loop_cont_494: __attribute__((unused));
+        __loop_cont_512: __attribute__((unused));
     }
-    __loop_break_494: __attribute__((unused));
+    __loop_break_512: __attribute__((unused));
 #line 217 "src/main.vl"
     sb_append_indent(sb, indent);
 #line 218 "src/main.vl"
@@ -49579,9 +50751,9 @@ int32_t block_scope_depth(DeferNode** defers) {
         }
 #line 59 "src/main.vl"
         cur = cur->next;
-        __loop_cont_495: __attribute__((unused));
+        __loop_cont_513: __attribute__((unused));
     }
-    __loop_break_495: __attribute__((unused));
+    __loop_break_513: __attribute__((unused));
 #line 59 "src/main.vl"
     return count;
 }
@@ -49606,9 +50778,9 @@ int32_t count_block_defers(DeferNode** defers) {
         }
 #line 60 "src/main.vl"
         cur = cur->next;
-        __loop_cont_496: __attribute__((unused));
+        __loop_cont_514: __attribute__((unused));
     }
-    __loop_break_496: __attribute__((unused));
+    __loop_break_514: __attribute__((unused));
 #line 60 "src/main.vl"
     return count;
 }
@@ -49631,9 +50803,9 @@ bool has_active_defers(DeferNode** defers) {
         }
 #line 66 "src/main.vl"
         cur = cur->next;
-        __loop_cont_497: __attribute__((unused));
+        __loop_cont_515: __attribute__((unused));
     }
-    __loop_break_497: __attribute__((unused));
+    __loop_break_515: __attribute__((unused));
 #line 67 "src/main.vl"
     return false;
 }
@@ -49753,9 +50925,9 @@ void emit_c_block_stmts(StringBuilder* sb, SymbolTable* st, StmtNode* block, int
         }
 #line 108 "src/main.vl"
         cur = cur->next;
-        __loop_cont_498: __attribute__((unused));
+        __loop_cont_516: __attribute__((unused));
     }
-    __loop_break_498: __attribute__((unused));
+    __loop_break_516: __attribute__((unused));
 #line 110 "src/main.vl"
     if (((!block_exited) && (defers != NULL))) {
 #line 111 "src/main.vl"
@@ -49766,9 +50938,9 @@ void emit_c_block_stmts(StringBuilder* sb, SymbolTable* st, StmtNode* block, int
             emit_c_cleanup(sb, st, cur_d, indent, defers);
 #line 113 "src/main.vl"
             cur_d = cur_d->next;
-            __loop_cont_499: __attribute__((unused));
+            __loop_cont_517: __attribute__((unused));
         }
-        __loop_break_499: __attribute__((unused));
+        __loop_break_517: __attribute__((unused));
     }
 #line 116 "src/main.vl"
     pop_block_scope(defers, prev_scope);
@@ -50415,9 +51587,9 @@ void emit_c_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t ind
             emit_c_cleanup(sb, st, df_cur, (indent + 1), defers);
 #line 333 "src/main.vl"
             df_cur = df_cur->next;
-            __loop_cont_500: __attribute__((unused));
+            __loop_cont_518: __attribute__((unused));
         }
-        __loop_break_500: __attribute__((unused));
+        __loop_break_518: __attribute__((unused));
 #line 334 "src/main.vl"
         (*(defers)) = zone_df_target;
 #line 334 "src/main.vl"
@@ -50481,15 +51653,15 @@ void emit_c_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t ind
 #line 352 "src/main.vl"
                 target_loop_id = cur_d->loop_id;
 #line 352 "src/main.vl"
-                goto __loop_break_501;
+                goto __loop_break_519;
             }
 #line 353 "src/main.vl"
             emit_c_cleanup(sb, st, cur_d, indent, defers);
 #line 353 "src/main.vl"
             cur_d = cur_d->next;
-            __loop_cont_501: __attribute__((unused));
+            __loop_cont_519: __attribute__((unused));
         }
-        __loop_break_501: __attribute__((unused));
+        __loop_break_519: __attribute__((unused));
 #line 358 "src/main.vl"
         if (velo_cmp_eq_u_s(target_loop_id, 0)) {
 #line 358 "src/main.vl"
@@ -50523,15 +51695,15 @@ void emit_c_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t ind
 #line 366 "src/main.vl"
                 target_loop_id = cur_d->loop_id;
 #line 366 "src/main.vl"
-                goto __loop_break_502;
+                goto __loop_break_520;
             }
 #line 367 "src/main.vl"
             emit_c_cleanup(sb, st, cur_d, indent, defers);
 #line 367 "src/main.vl"
             cur_d = cur_d->next;
-            __loop_cont_502: __attribute__((unused));
+            __loop_cont_520: __attribute__((unused));
         }
-        __loop_break_502: __attribute__((unused));
+        __loop_break_520: __attribute__((unused));
 #line 369 "src/main.vl"
         if (velo_cmp_eq_u_s(target_loop_id, 0)) {
 #line 369 "src/main.vl"
@@ -50749,7 +51921,7 @@ void emit_or_catch_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
 #line 68 "src/main.vl"
                 last_s = cur;
 #line 68 "src/main.vl"
-                goto __loop_break_503;
+                goto __loop_break_521;
             }
 #line 69 "src/main.vl"
             emit_c_stmt(sb, st, cur, 2, defers);
@@ -50760,9 +51932,9 @@ void emit_or_catch_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
             }
 #line 71 "src/main.vl"
             cur = cur->next;
-            __loop_cont_503: __attribute__((unused));
+            __loop_cont_521: __attribute__((unused));
         }
-        __loop_break_503: __attribute__((unused));
+        __loop_break_521: __attribute__((unused));
 #line 73 "src/main.vl"
         if ((last_s != NULL)) {
 #line 74 "src/main.vl"
@@ -50799,9 +51971,9 @@ void emit_or_catch_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
                 emit_c_cleanup(sb, st, cur_d, 2, defers);
 #line 85 "src/main.vl"
                 cur_d = cur_d->next;
-                __loop_cont_504: __attribute__((unused));
+                __loop_cont_522: __attribute__((unused));
             }
-            __loop_break_504: __attribute__((unused));
+            __loop_break_522: __attribute__((unused));
         }
     }
 #line 90 "src/main.vl"
@@ -50866,9 +52038,9 @@ void emit_struct_lit_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
                 }
 #line 27 "src/main.vl"
                 ae = ae->next;
-                __loop_cont_506: __attribute__((unused));
+                __loop_cont_524: __attribute__((unused));
             }
-            __loop_break_506: __attribute__((unused));
+            __loop_break_524: __attribute__((unused));
 #line 29 "src/main.vl"
             sb_append_str(sb, " }");
         } else {
@@ -50879,9 +52051,9 @@ void emit_struct_lit_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         need_sep = true;
 #line 34 "src/main.vl"
         cur_init = cur_init->next;
-        __loop_cont_505: __attribute__((unused));
+        __loop_cont_523: __attribute__((unused));
     }
-    __loop_break_505: __attribute__((unused));
+    __loop_break_523: __attribute__((unused));
 #line 36 "src/main.vl"
     StructSym* st_sym = find_struct(st, resolved_type);
 #line 37 "src/main.vl"
@@ -50903,9 +52075,9 @@ void emit_struct_lit_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
                 }
 #line 44 "src/main.vl"
                 seen = seen->next;
-                __loop_cont_508: __attribute__((unused));
+                __loop_cont_526: __attribute__((unused));
             }
-            __loop_break_508: __attribute__((unused));
+            __loop_break_526: __attribute__((unused));
 #line 46 "src/main.vl"
             if (((!covered) && sf->has_default)) {
 #line 47 "src/main.vl"
@@ -50926,9 +52098,9 @@ void emit_struct_lit_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
             }
 #line 54 "src/main.vl"
             sf = sf->next;
-            __loop_cont_507: __attribute__((unused));
+            __loop_cont_525: __attribute__((unused));
         }
-        __loop_break_507: __attribute__((unused));
+        __loop_break_525: __attribute__((unused));
     }
 #line 57 "src/main.vl"
     sb_append_str(sb, " }");
@@ -51005,9 +52177,9 @@ void emit_reflect_call(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
             cur_f = cur_f->next;
 #line 27 "src/main.vl"
             fi += 1;
-            __loop_cont_509: __attribute__((unused));
+            __loop_cont_527: __attribute__((unused));
         }
-        __loop_break_509: __attribute__((unused));
+        __loop_break_527: __attribute__((unused));
 #line 29 "src/main.vl"
         if ((cur_f == NULL)) {
 #line 29 "src/main.vl"
@@ -51085,9 +52257,9 @@ void emit_reflect_call(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
             cur_f = cur_f->next;
 #line 67 "src/main.vl"
             fi += 1;
-            __loop_cont_510: __attribute__((unused));
+            __loop_cont_528: __attribute__((unused));
         }
-        __loop_break_510: __attribute__((unused));
+        __loop_break_528: __attribute__((unused));
 #line 69 "src/main.vl"
         if ((cur_f != NULL)) {
 #line 70 "src/main.vl"
@@ -51141,9 +52313,9 @@ void emit_reflect_call(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         }
 #line 101 "src/main.vl"
         cur_f = cur_f->next;
-        __loop_cont_511: __attribute__((unused));
+        __loop_cont_529: __attribute__((unused));
     }
-    __loop_break_511: __attribute__((unused));
+    __loop_break_529: __attribute__((unused));
 #line 103 "src/main.vl"
     sb_append_str(sb, " })[(int)(");
 #line 104 "src/main.vl"
@@ -51173,9 +52345,9 @@ void emit_call_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
             }
 #line 38 "src/main.vl"
             cur_a = cur_a->next;
-            __loop_cont_512: __attribute__((unused));
+            __loop_cont_530: __attribute__((unused));
         }
-        __loop_break_512: __attribute__((unused));
+        __loop_break_530: __attribute__((unused));
 #line 40 "src/main.vl"
         sb_append_char(sb, ')');
 #line 41 "src/main.vl"
@@ -51238,9 +52410,9 @@ void emit_call_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
                             cur_f = cur_f->next;
 #line 59 "src/main.vl"
                             cur_a = cur_a->next;
-                            __loop_cont_513: __attribute__((unused));
+                            __loop_cont_531: __attribute__((unused));
                         }
-                        __loop_break_513: __attribute__((unused));
+                        __loop_break_531: __attribute__((unused));
 #line 61 "src/main.vl"
                         sb_append_str(sb, " }");
                     } else {
@@ -51702,9 +52874,9 @@ void emit_call_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
                     }
 #line 185 "src/main.vl"
                     cur_a = cur_a->next;
-                    __loop_cont_514: __attribute__((unused));
+                    __loop_cont_532: __attribute__((unused));
                 }
-                __loop_break_514: __attribute__((unused));
+                __loop_break_532: __attribute__((unused));
 #line 187 "src/main.vl"
                 sb_append_char(sb, ')');
 #line 188 "src/main.vl"
@@ -51736,9 +52908,9 @@ void emit_call_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
                 }
 #line 199 "src/main.vl"
                 i += 1;
-                __loop_cont_515: __attribute__((unused));
+                __loop_cont_533: __attribute__((unused));
             }
-            __loop_break_515: __attribute__((unused));
+            __loop_break_533: __attribute__((unused));
         } else {
 #line 201 "src/main.vl"
             sb_append_str(sb, "<source>");
@@ -51800,9 +52972,9 @@ void emit_call_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
             }
 #line 220 "src/main.vl"
             cur_arg = cur_arg->next;
-            __loop_cont_516: __attribute__((unused));
+            __loop_cont_534: __attribute__((unused));
         }
-        __loop_break_516: __attribute__((unused));
+        __loop_break_534: __attribute__((unused));
 #line 221 "src/main.vl"
         sb_append_char(sb, ')');
 #line 221 "src/main.vl"
@@ -51825,9 +52997,9 @@ void emit_call_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
         }
 #line 233 "src/main.vl"
         cur_arg = cur_arg->next;
-        __loop_cont_517: __attribute__((unused));
+        __loop_cont_535: __attribute__((unused));
     }
-    __loop_break_517: __attribute__((unused));
+    __loop_break_535: __attribute__((unused));
 #line 235 "src/main.vl"
     sb_append_char(sb, ')');
 }
@@ -52096,9 +53268,9 @@ void emit_c_expr(StringBuilder* sb, SymbolTable* st, ExprNode* expr) {
                     cur_f = cur_f->next;
 #line 104 "src/main.vl"
                     cur_a = cur_a->next;
-                    __loop_cont_518: __attribute__((unused));
+                    __loop_cont_536: __attribute__((unused));
                 }
-                __loop_break_518: __attribute__((unused));
+                __loop_break_536: __attribute__((unused));
 #line 106 "src/main.vl"
                 sb_append_str(sb, " }");
             } else {
@@ -53010,9 +54182,9 @@ size_t count_test_decls(ProgramNode* prog) {
         }
 #line 17 "src/main.vl"
         cur = cur->next;
-        __loop_cont_519: __attribute__((unused));
+        __loop_cont_537: __attribute__((unused));
     }
-    __loop_break_519: __attribute__((unused));
+    __loop_break_537: __attribute__((unused));
 #line 19 "src/main.vl"
     return count;
 }
@@ -53038,9 +54210,9 @@ void emit_test_prototypes(StringBuilder* sb, ProgramNode* prog) {
         }
 #line 33 "src/main.vl"
         cur = cur->next;
-        __loop_cont_520: __attribute__((unused));
+        __loop_cont_538: __attribute__((unused));
     }
-    __loop_break_520: __attribute__((unused));
+    __loop_break_538: __attribute__((unused));
 #line 35 "src/main.vl"
     if (velo_cmp_gt_u_s(idx, 0)) {
 #line 35 "src/main.vl"
@@ -53091,9 +54263,9 @@ void emit_test_functions(StringBuilder* sb, SymbolTable* st, ProgramNode* prog) 
                 emit_c_cleanup(sb, st, cur_d, 1, (&(defers)));
 #line 61 "src/main.vl"
                 cur_d = cur_d->next;
-                __loop_cont_522: __attribute__((unused));
+                __loop_cont_540: __attribute__((unused));
             }
-            __loop_break_522: __attribute__((unused));
+            __loop_break_540: __attribute__((unused));
 #line 63 "src/main.vl"
             exit_scope(st);
 #line 65 "src/main.vl"
@@ -53103,9 +54275,9 @@ void emit_test_functions(StringBuilder* sb, SymbolTable* st, ProgramNode* prog) 
         }
 #line 68 "src/main.vl"
         cur = cur->next;
-        __loop_cont_521: __attribute__((unused));
+        __loop_cont_539: __attribute__((unused));
     }
-    __loop_break_521: __attribute__((unused));
+    __loop_break_539: __attribute__((unused));
 }
 
 #line 73 "src/main.vl"
@@ -53162,9 +54334,9 @@ void emit_test_harness_main(StringBuilder* sb, ProgramNode* prog) {
         }
 #line 103 "src/main.vl"
         cur = cur->next;
-        __loop_cont_523: __attribute__((unused));
+        __loop_cont_541: __attribute__((unused));
     }
-    __loop_break_523: __attribute__((unused));
+    __loop_break_541: __attribute__((unused));
 #line 105 "src/main.vl"
     sb_append_str(sb, "    };\n");
 #line 106 "src/main.vl"
@@ -53275,9 +54447,9 @@ void emit_act_typedef(StringBuilder* sb, const char* act_type) {
     for (int32_t it = 0; (((i < len) && velo_cmp_ne_u_s(clean[i], '('))); it++) {
 #line 43 "src/main.vl"
         i += 1;
-        __loop_cont_524: __attribute__((unused));
+        __loop_cont_542: __attribute__((unused));
     }
-    __loop_break_524: __attribute__((unused));
+    __loop_break_542: __attribute__((unused));
 #line 44 "src/main.vl"
     if ((i < len)) {
 #line 44 "src/main.vl"
@@ -53291,13 +54463,13 @@ void emit_act_typedef(StringBuilder* sb, const char* act_type) {
         for (int32_t it = 0; (((i < len) && (velo_cmp_eq_u_s(clean[i], ' ') || velo_cmp_eq_u_s(clean[i], '\t')))); it++) {
 #line 48 "src/main.vl"
             i += 1;
-            __loop_cont_526: __attribute__((unused));
+            __loop_cont_544: __attribute__((unused));
         }
-        __loop_break_526: __attribute__((unused));
+        __loop_break_544: __attribute__((unused));
 #line 49 "src/main.vl"
         if (((i >= len) || velo_cmp_eq_u_s(clean[i], ')'))) {
 #line 49 "src/main.vl"
-            goto __loop_break_525;
+            goto __loop_break_543;
         }
 #line 50 "src/main.vl"
         size_t start = i;
@@ -53305,18 +54477,18 @@ void emit_act_typedef(StringBuilder* sb, const char* act_type) {
         for (int32_t it = 0; ((((i < len) && velo_cmp_ne_u_s(clean[i], ',')) && velo_cmp_ne_u_s(clean[i], ')'))); it++) {
 #line 51 "src/main.vl"
             i += 1;
-            __loop_cont_527: __attribute__((unused));
+            __loop_cont_545: __attribute__((unused));
         }
-        __loop_break_527: __attribute__((unused));
+        __loop_break_545: __attribute__((unused));
 #line 52 "src/main.vl"
         size_t end = i;
 #line 53 "src/main.vl"
         for (int32_t it = 0; (((end > start) && (velo_cmp_eq_u_s(clean[(end - 1)], ' ') || velo_cmp_eq_u_s(clean[(end - 1)], '\t')))); it++) {
 #line 53 "src/main.vl"
             end -= 1;
-            __loop_cont_528: __attribute__((unused));
+            __loop_cont_546: __attribute__((unused));
         }
-        __loop_break_528: __attribute__((unused));
+        __loop_break_546: __attribute__((unused));
 #line 54 "src/main.vl"
         const char* p_str = copy_slice_to_string(clean, start, (end - start));
 #line 55 "src/main.vl"
@@ -53335,9 +54507,9 @@ void emit_act_typedef(StringBuilder* sb, const char* act_type) {
 #line 59 "src/main.vl"
             i += 1;
         }
-        __loop_cont_525: __attribute__((unused));
+        __loop_cont_543: __attribute__((unused));
     }
-    __loop_break_525: __attribute__((unused));
+    __loop_break_543: __attribute__((unused));
 #line 62 "src/main.vl"
     if (velo_cmp_eq_u_s(p_count, 0)) {
 #line 63 "src/main.vl"
@@ -53372,9 +54544,9 @@ void scan_stmt_act_types(StmtNode* s, ActTypeNode** list) {
             scan_stmt_act_types(cur, list);
 #line 79 "src/main.vl"
             cur = cur->next;
-            __loop_cont_529: __attribute__((unused));
+            __loop_cont_547: __attribute__((unused));
         }
-        __loop_break_529: __attribute__((unused));
+        __loop_break_547: __attribute__((unused));
     } else
 #line 81 "src/main.vl"
     if ((s->kind == STMT_IF)) {
@@ -53414,9 +54586,9 @@ void scan_stmt_act_types(StmtNode* s, ActTypeNode** list) {
             }
 #line 94 "src/main.vl"
             c = c->next;
-            __loop_cont_530: __attribute__((unused));
+            __loop_cont_548: __attribute__((unused));
         }
-        __loop_break_530: __attribute__((unused));
+        __loop_break_548: __attribute__((unused));
     }
 }
 
@@ -53439,9 +54611,9 @@ void scan_program_act_types(ProgramNode* prog, ActTypeNode** list) {
                 }
 #line 109 "src/main.vl"
                 cur_f = cur_f->next;
-                __loop_cont_532: __attribute__((unused));
+                __loop_cont_550: __attribute__((unused));
             }
-            __loop_break_532: __attribute__((unused));
+            __loop_break_550: __attribute__((unused));
         } else
 #line 111 "src/main.vl"
         if ((cur->kind == DECL_KIND)) {
@@ -53465,14 +54637,14 @@ void scan_program_act_types(ProgramNode* prog, ActTypeNode** list) {
                     }
 #line 122 "src/main.vl"
                     cf = cf->next;
-                    __loop_cont_534: __attribute__((unused));
+                    __loop_cont_552: __attribute__((unused));
                 }
-                __loop_break_534: __attribute__((unused));
+                __loop_break_552: __attribute__((unused));
 #line 124 "src/main.vl"
                 cv = cv->next;
-                __loop_cont_533: __attribute__((unused));
+                __loop_cont_551: __attribute__((unused));
             }
-            __loop_break_533: __attribute__((unused));
+            __loop_break_551: __attribute__((unused));
         } else
 #line 126 "src/main.vl"
         if (((cur->kind == DECL_FUNCTION) || (cur->kind == DECL_EXTERN))) {
@@ -53492,9 +54664,9 @@ void scan_program_act_types(ProgramNode* prog, ActTypeNode** list) {
                 }
 #line 135 "src/main.vl"
                 cur_p = cur_p->next;
-                __loop_cont_535: __attribute__((unused));
+                __loop_cont_553: __attribute__((unused));
             }
-            __loop_break_535: __attribute__((unused));
+            __loop_break_553: __attribute__((unused));
 #line 137 "src/main.vl"
             if ((cur->body != NULL)) {
 #line 138 "src/main.vl"
@@ -53511,9 +54683,9 @@ void scan_program_act_types(ProgramNode* prog, ActTypeNode** list) {
         }
 #line 145 "src/main.vl"
         cur = cur->next;
-        __loop_cont_531: __attribute__((unused));
+        __loop_cont_549: __attribute__((unused));
     }
-    __loop_break_531: __attribute__((unused));
+    __loop_break_549: __attribute__((unused));
 }
 
 #line 150 "src/main.vl"
@@ -53538,9 +54710,9 @@ void emit_param_list(StringBuilder* sb, ParamNode* first_param, size_t param_cou
             }
 #line 159 "src/main.vl"
             cur_p = cur_p->next;
-            __loop_cont_536: __attribute__((unused));
+            __loop_cont_554: __attribute__((unused));
         }
-        __loop_break_536: __attribute__((unused));
+        __loop_break_554: __attribute__((unused));
     }
 #line 162 "src/main.vl"
     sb_append_char(sb, ')');
@@ -53648,9 +54820,9 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
         }
 #line 194 "src/main.vl"
         cur = cur->next;
-        __loop_cont_537: __attribute__((unused));
+        __loop_cont_555: __attribute__((unused));
     }
-    __loop_break_537: __attribute__((unused));
+    __loop_break_555: __attribute__((unused));
 #line 196 "src/main.vl"
     sb_append_line(sb, "", 0);
 #line 199 "src/main.vl"
@@ -53681,9 +54853,9 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
         }
 #line 207 "src/main.vl"
         cur = cur->next;
-        __loop_cont_538: __attribute__((unused));
+        __loop_cont_556: __attribute__((unused));
     }
-    __loop_break_538: __attribute__((unused));
+    __loop_break_556: __attribute__((unused));
 #line 209 "src/main.vl"
     if (found_alias) {
 #line 209 "src/main.vl"
@@ -53705,9 +54877,9 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
             emit_act_typedef(sb, cur_act->type_name);
 #line 219 "src/main.vl"
             cur_act = cur_act->next;
-            __loop_cont_539: __attribute__((unused));
+            __loop_cont_557: __attribute__((unused));
         }
-        __loop_break_539: __attribute__((unused));
+        __loop_break_557: __attribute__((unused));
 #line 221 "src/main.vl"
         sb_append_str(sb, "\n");
     }
@@ -53758,9 +54930,9 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
                 cv = cv->next;
 #line 240 "src/main.vl"
                 vi += 1;
-                __loop_cont_541: __attribute__((unused));
+                __loop_cont_559: __attribute__((unused));
             }
-            __loop_break_541: __attribute__((unused));
+            __loop_break_559: __attribute__((unused));
 #line 242 "src/main.vl"
             sb_append_str(sb, "};\n\n");
 #line 244 "src/main.vl"
@@ -53797,9 +54969,9 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
                             sb_append_str(sb, ";\n");
 #line 257 "src/main.vl"
                             cf = cf->next;
-                            __loop_cont_543: __attribute__((unused));
+                            __loop_cont_561: __attribute__((unused));
                         }
-                        __loop_break_543: __attribute__((unused));
+                        __loop_break_561: __attribute__((unused));
 #line 259 "src/main.vl"
                         sb_append_str(sb, "} ");
 #line 259 "src/main.vl"
@@ -53813,9 +54985,9 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
                     }
 #line 261 "src/main.vl"
                     cv = cv->next;
-                    __loop_cont_542: __attribute__((unused));
+                    __loop_cont_560: __attribute__((unused));
                 }
-                __loop_break_542: __attribute__((unused));
+                __loop_break_560: __attribute__((unused));
 #line 264 "src/main.vl"
                 sb_append_str(sb, "struct ");
 #line 264 "src/main.vl"
@@ -53866,9 +55038,9 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
                     }
 #line 279 "src/main.vl"
                     cv = cv->next;
-                    __loop_cont_544: __attribute__((unused));
+                    __loop_cont_562: __attribute__((unused));
                 }
-                __loop_break_544: __attribute__((unused));
+                __loop_break_562: __attribute__((unused));
 #line 281 "src/main.vl"
                 sb_append_indent(sb, 1);
 #line 281 "src/main.vl"
@@ -53879,9 +55051,9 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
         }
 #line 285 "src/main.vl"
         cur = cur->next;
-        __loop_cont_540: __attribute__((unused));
+        __loop_cont_558: __attribute__((unused));
     }
-    __loop_break_540: __attribute__((unused));
+    __loop_break_558: __attribute__((unused));
 #line 289 "src/main.vl"
     cur = prog->first_decl;
 #line 290 "src/main.vl"
@@ -53937,17 +55109,17 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
                 sb_append_str(sb, ";\n");
 #line 308 "src/main.vl"
                 cur_f = cur_f->next;
-                __loop_cont_546: __attribute__((unused));
+                __loop_cont_564: __attribute__((unused));
             }
-            __loop_break_546: __attribute__((unused));
+            __loop_break_564: __attribute__((unused));
 #line 310 "src/main.vl"
             sb_append_str(sb, "};\n\n");
         }
 #line 312 "src/main.vl"
         cur = cur->next;
-        __loop_cont_545: __attribute__((unused));
+        __loop_cont_563: __attribute__((unused));
     }
-    __loop_break_545: __attribute__((unused));
+    __loop_break_563: __attribute__((unused));
 #line 316 "src/main.vl"
     TupleTypeNode* tuple_list = NULL;
 #line 317 "src/main.vl"
@@ -53997,9 +55169,9 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
         }
 #line 340 "src/main.vl"
         cur = cur->next;
-        __loop_cont_547: __attribute__((unused));
+        __loop_cont_565: __attribute__((unused));
     }
-    __loop_break_547: __attribute__((unused));
+    __loop_break_565: __attribute__((unused));
 #line 342 "src/main.vl"
     sb_append_line(sb, "", 0);
 #line 345 "src/main.vl"
@@ -54050,9 +55222,9 @@ void emit_type_declarations(StringBuilder* sb, SymbolTable* st, ProgramNode* pro
         }
 #line 362 "src/main.vl"
         cur = cur->next;
-        __loop_cont_548: __attribute__((unused));
+        __loop_cont_566: __attribute__((unused));
     }
-    __loop_break_548: __attribute__((unused));
+    __loop_break_566: __attribute__((unused));
 #line 364 "src/main.vl"
     sb_append_line(sb, "", 0);
 }
@@ -54104,9 +55276,9 @@ const char* emit_translation_unit(SymbolTable* st, ProgramNode* prog) {
         }
 #line 44 "src/main.vl"
         cur = cur->next;
-        __loop_cont_549: __attribute__((unused));
+        __loop_cont_567: __attribute__((unused));
     }
-    __loop_break_549: __attribute__((unused));
+    __loop_break_567: __attribute__((unused));
 #line 46 "src/main.vl"
     sb_append_line((&(sb)), "", 0);
 #line 49 "src/main.vl"
@@ -54170,9 +55342,9 @@ const char* emit_translation_unit(SymbolTable* st, ProgramNode* prog) {
                 define_parameter(st, cur_param->name, cur_param->type_name, cur_param->line, cur_param->col);
 #line 73 "src/main.vl"
                 cur_param = cur_param->next;
-                __loop_cont_551: __attribute__((unused));
+                __loop_cont_569: __attribute__((unused));
             }
-            __loop_break_551: __attribute__((unused));
+            __loop_break_569: __attribute__((unused));
 #line 76 "src/main.vl"
             bool prev_strict = st->strict_safety;
 #line 77 "src/main.vl"
@@ -54194,9 +55366,9 @@ const char* emit_translation_unit(SymbolTable* st, ProgramNode* prog) {
                 emit_c_cleanup((&(sb)), st, cur_d, 1, (&(defers)));
 #line 85 "src/main.vl"
                 cur_d = cur_d->next;
-                __loop_cont_552: __attribute__((unused));
+                __loop_cont_570: __attribute__((unused));
             }
-            __loop_break_552: __attribute__((unused));
+            __loop_break_570: __attribute__((unused));
 #line 88 "src/main.vl"
             if ((((cur->name != NULL && "main" != NULL) ? (strcmp(cur->name, "main") == 0) : (cur->name == "main")) && (!st->is_freestanding))) {
 #line 88 "src/main.vl"
@@ -54211,9 +55383,9 @@ const char* emit_translation_unit(SymbolTable* st, ProgramNode* prog) {
         }
 #line 92 "src/main.vl"
         cur = cur->next;
-        __loop_cont_550: __attribute__((unused));
+        __loop_cont_568: __attribute__((unused));
     }
-    __loop_break_550: __attribute__((unused));
+    __loop_break_568: __attribute__((unused));
 #line 95 "src/main.vl"
     if (st->is_test) {
 #line 96 "src/main.vl"
@@ -54261,16 +55433,16 @@ const char* extract_block_doc(const char* source, size_t block_start, size_t blo
 #line 25 "src/main.vl"
             p += 1;
         }
-        __loop_cont_553: __attribute__((unused));
+        __loop_cont_571: __attribute__((unused));
     }
-    __loop_break_553: __attribute__((unused));
+    __loop_break_571: __attribute__((unused));
 #line 29 "src/main.vl"
     for (int32_t it = 0; ((velo_cmp_gt_u_s(sb.len, 0) && (((velo_cmp_eq_u_s(sb.buffer[(sb.len - 1)], ' ') || velo_cmp_eq_u_s(sb.buffer[(sb.len - 1)], '\r')) || velo_cmp_eq_u_s(sb.buffer[(sb.len - 1)], '\n')) || velo_cmp_eq_u_s(sb.buffer[(sb.len - 1)], '>')))); it++) {
 #line 30 "src/main.vl"
         sb.len -= 1;
-        __loop_cont_554: __attribute__((unused));
+        __loop_cont_572: __attribute__((unused));
     }
-    __loop_break_554: __attribute__((unused));
+    __loop_break_572: __attribute__((unused));
 #line 32 "src/main.vl"
     if (velo_cmp_gt_u_s(sb.len, 0)) {
 #line 33 "src/main.vl"
@@ -54306,9 +55478,9 @@ const char* extract_doc_comment(const char* source, int32_t target_line) {
         }
 #line 52 "src/main.vl"
         i += 1;
-        __loop_cont_555: __attribute__((unused));
+        __loop_cont_573: __attribute__((unused));
     }
-    __loop_break_555: __attribute__((unused));
+    __loop_break_573: __attribute__((unused));
 #line 55 "src/main.vl"
     if (velo_cmp_eq_u_s(line_start, 0)) {
 #line 55 "src/main.vl"
@@ -54320,9 +55492,9 @@ const char* extract_doc_comment(const char* source, int32_t target_line) {
     for (int32_t it = 0; ((velo_cmp_gt_u_s(p, 0) && (((velo_cmp_eq_u_s(source[p], '\n') || velo_cmp_eq_u_s(source[p], '\r')) || velo_cmp_eq_u_s(source[p], ' ')) || velo_cmp_eq_u_s(source[p], '\t')))); it++) {
 #line 60 "src/main.vl"
         p -= 1;
-        __loop_cont_556: __attribute__((unused));
+        __loop_cont_574: __attribute__((unused));
     }
-    __loop_break_556: __attribute__((unused));
+    __loop_break_574: __attribute__((unused));
 #line 62 "src/main.vl"
     if (((velo_cmp_ge_u_s(p, 1) && velo_cmp_eq_u_s(source[(p - 1)], '*')) && velo_cmp_eq_u_s(source[p], '/'))) {
 #line 64 "src/main.vl"
@@ -54339,9 +55511,9 @@ const char* extract_doc_comment(const char* source, int32_t target_line) {
 #line 70 "src/main.vl"
                 b -= 1;
             }
-            __loop_cont_557: __attribute__((unused));
+            __loop_cont_575: __attribute__((unused));
         }
-        __loop_break_557: __attribute__((unused));
+        __loop_break_575: __attribute__((unused));
 #line 73 "src/main.vl"
         if (found_doc) {
 #line 74 "src/main.vl"
@@ -54372,18 +55544,18 @@ const char* extract_doc_comment(const char* source, int32_t target_line) {
 #line 90 "src/main.vl"
             k = 0;
         }
-        __loop_cont_558: __attribute__((unused));
+        __loop_cont_576: __attribute__((unused));
     }
-    __loop_break_558: __attribute__((unused));
+    __loop_break_576: __attribute__((unused));
 #line 95 "src/main.vl"
     size_t chk = l_start;
 #line 96 "src/main.vl"
     for (int32_t it = 0; (((chk < l_end) && ((velo_cmp_eq_u_s(source[chk], ' ') || velo_cmp_eq_u_s(source[chk], '\t')) || velo_cmp_eq_u_s(source[chk], '\r')))); it++) {
 #line 97 "src/main.vl"
         chk += 1;
-        __loop_cont_559: __attribute__((unused));
+        __loop_cont_577: __attribute__((unused));
     }
-    __loop_break_559: __attribute__((unused));
+    __loop_break_577: __attribute__((unused));
 #line 99 "src/main.vl"
     if (((((chk + 1) >= l_end) || velo_cmp_ne_u_s(source[chk], '/')) || velo_cmp_ne_u_s(source[(chk + 1)], '/'))) {
 #line 100 "src/main.vl"
@@ -54423,18 +55595,18 @@ const char* extract_doc_comment(const char* source, int32_t target_line) {
 #line 120 "src/main.vl"
                     m = 0;
                 }
-                __loop_cont_561: __attribute__((unused));
+                __loop_cont_579: __attribute__((unused));
             }
-            __loop_break_561: __attribute__((unused));
+            __loop_break_579: __attribute__((unused));
 #line 123 "src/main.vl"
             size_t cp = prev_s;
 #line 124 "src/main.vl"
             for (int32_t it = 0; (((cp < prev_e) && ((velo_cmp_eq_u_s(source[cp], ' ') || velo_cmp_eq_u_s(source[cp], '\t')) || velo_cmp_eq_u_s(source[cp], '\r')))); it++) {
 #line 125 "src/main.vl"
                 cp += 1;
-                __loop_cont_562: __attribute__((unused));
+                __loop_cont_580: __attribute__((unused));
             }
-            __loop_break_562: __attribute__((unused));
+            __loop_break_580: __attribute__((unused));
 #line 127 "src/main.vl"
             if (((((cp + 1) < prev_e) && velo_cmp_eq_u_s(source[cp], '/')) && velo_cmp_eq_u_s(source[(cp + 1)], '/'))) {
 #line 128 "src/main.vl"
@@ -54446,9 +55618,9 @@ const char* extract_doc_comment(const char* source, int32_t target_line) {
                 scanning = false;
             }
         }
-        __loop_cont_560: __attribute__((unused));
+        __loop_cont_578: __attribute__((unused));
     }
-    __loop_break_560: __attribute__((unused));
+    __loop_break_578: __attribute__((unused));
 #line 137 "src/main.vl"
     StringBuilder sb = create_sb(1024);
 #line 138 "src/main.vl"
@@ -54463,18 +55635,18 @@ const char* extract_doc_comment(const char* source, int32_t target_line) {
         for (int32_t it = 0; (((cur_e < slen) && velo_cmp_ne_u_s(source[cur_e], '\n'))); it++) {
 #line 143 "src/main.vl"
             cur_e += 1;
-            __loop_cont_564: __attribute__((unused));
+            __loop_cont_582: __attribute__((unused));
         }
-        __loop_break_564: __attribute__((unused));
+        __loop_break_582: __attribute__((unused));
 #line 146 "src/main.vl"
         size_t cstart = cur_s;
 #line 147 "src/main.vl"
         for (int32_t it = 0; (((cstart < cur_e) && ((velo_cmp_eq_u_s(source[cstart], ' ') || velo_cmp_eq_u_s(source[cstart], '\t')) || velo_cmp_eq_u_s(source[cstart], '\r')))); it++) {
 #line 148 "src/main.vl"
             cstart += 1;
-            __loop_cont_565: __attribute__((unused));
+            __loop_cont_583: __attribute__((unused));
         }
-        __loop_break_565: __attribute__((unused));
+        __loop_break_583: __attribute__((unused));
 #line 150 "src/main.vl"
         if (((((cstart + 1) < cur_e) && velo_cmp_eq_u_s(source[cstart], '/')) && velo_cmp_eq_u_s(source[(cstart + 1)], '/'))) {
 #line 151 "src/main.vl"
@@ -54495,9 +55667,9 @@ const char* extract_doc_comment(const char* source, int32_t target_line) {
             for (int32_t it = 0; (((cend > cstart) && (velo_cmp_eq_u_s(source[(cend - 1)], '\r') || velo_cmp_eq_u_s(source[(cend - 1)], ' ')))); it++) {
 #line 160 "src/main.vl"
                 cend -= 1;
-                __loop_cont_566: __attribute__((unused));
+                __loop_cont_584: __attribute__((unused));
             }
-            __loop_break_566: __attribute__((unused));
+            __loop_break_584: __attribute__((unused));
 #line 162 "src/main.vl"
             if ((cend > cstart)) {
 #line 163 "src/main.vl"
@@ -54515,9 +55687,9 @@ const char* extract_doc_comment(const char* source, int32_t target_line) {
         cur_s = (cur_e + 1);
 #line 172 "src/main.vl"
         cur_l += 1;
-        __loop_cont_563: __attribute__((unused));
+        __loop_cont_581: __attribute__((unused));
     }
-    __loop_break_563: __attribute__((unused));
+    __loop_break_581: __attribute__((unused));
 #line 175 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -54567,9 +55739,9 @@ void doc_json_escape(StringBuilder* sb, const char* s) {
         }
 #line 31 "src/main.vl"
         i += 1;
-        __loop_cont_567: __attribute__((unused));
+        __loop_cont_585: __attribute__((unused));
     }
-    __loop_break_567: __attribute__((unused));
+    __loop_break_585: __attribute__((unused));
 }
 
 #line 36 "src/main.vl"
@@ -54638,17 +55810,17 @@ const char* generate_json_docs(const char* filename, const char* source, Program
                 sb_append_str((&(sb)), "\"}");
 #line 67 "src/main.vl"
                 cur_f = cur_f->next;
-                __loop_cont_569: __attribute__((unused));
+                __loop_cont_587: __attribute__((unused));
             }
-            __loop_break_569: __attribute__((unused));
+            __loop_break_587: __attribute__((unused));
 #line 69 "src/main.vl"
             sb_append_str((&(sb)), "]}");
         }
 #line 71 "src/main.vl"
         cur = cur->next;
-        __loop_cont_568: __attribute__((unused));
+        __loop_cont_586: __attribute__((unused));
     }
-    __loop_break_568: __attribute__((unused));
+    __loop_break_586: __attribute__((unused));
 #line 73 "src/main.vl"
     sb_append_str((&(sb)), "],\"acts\":[");
 #line 76 "src/main.vl"
@@ -54707,9 +55879,9 @@ const char* generate_json_docs(const char* filename, const char* source, Program
                 sb_append_str((&(sb)), "\"}");
 #line 100 "src/main.vl"
                 cur_p = cur_p->next;
-                __loop_cont_571: __attribute__((unused));
+                __loop_cont_589: __attribute__((unused));
             }
-            __loop_break_571: __attribute__((unused));
+            __loop_break_589: __attribute__((unused));
 #line 102 "src/main.vl"
             sb_append_str((&(sb)), "],\"return_type\":\"");
 #line 103 "src/main.vl"
@@ -54725,9 +55897,9 @@ const char* generate_json_docs(const char* filename, const char* source, Program
         }
 #line 110 "src/main.vl"
         cur = cur->next;
-        __loop_cont_570: __attribute__((unused));
+        __loop_cont_588: __attribute__((unused));
     }
-    __loop_break_570: __attribute__((unused));
+    __loop_break_588: __attribute__((unused));
 #line 112 "src/main.vl"
     sb_append_str((&(sb)), "],\"externs\":[");
 #line 115 "src/main.vl"
@@ -54786,9 +55958,9 @@ const char* generate_json_docs(const char* filename, const char* source, Program
                 sb_append_str((&(sb)), "\"}");
 #line 139 "src/main.vl"
                 cur_p = cur_p->next;
-                __loop_cont_573: __attribute__((unused));
+                __loop_cont_591: __attribute__((unused));
             }
-            __loop_break_573: __attribute__((unused));
+            __loop_break_591: __attribute__((unused));
 #line 141 "src/main.vl"
             sb_append_str((&(sb)), "],\"return_type\":\"");
 #line 142 "src/main.vl"
@@ -54804,9 +55976,9 @@ const char* generate_json_docs(const char* filename, const char* source, Program
         }
 #line 149 "src/main.vl"
         cur = cur->next;
-        __loop_cont_572: __attribute__((unused));
+        __loop_cont_590: __attribute__((unused));
     }
-    __loop_break_572: __attribute__((unused));
+    __loop_break_590: __attribute__((unused));
 #line 151 "src/main.vl"
     sb_append_str((&(sb)), "]}");
 #line 152 "src/main.vl"
@@ -54836,9 +56008,9 @@ const char* generate_markdown_docs(const char* filename, const char* source, Pro
         }
 #line 31 "src/main.vl"
         cur = cur->next;
-        __loop_cont_574: __attribute__((unused));
+        __loop_cont_592: __attribute__((unused));
     }
-    __loop_break_574: __attribute__((unused));
+    __loop_break_592: __attribute__((unused));
 #line 34 "src/main.vl"
     if (has_structs) {
 #line 35 "src/main.vl"
@@ -54886,17 +56058,17 @@ const char* generate_markdown_docs(const char* filename, const char* source, Pro
                     sb_append_str((&(sb)), "` |\n");
 #line 59 "src/main.vl"
                     cur_f = cur_f->next;
-                    __loop_cont_576: __attribute__((unused));
+                    __loop_cont_594: __attribute__((unused));
                 }
-                __loop_break_576: __attribute__((unused));
+                __loop_break_594: __attribute__((unused));
 #line 61 "src/main.vl"
                 sb_append_str((&(sb)), "\n");
             }
 #line 63 "src/main.vl"
             cur = cur->next;
-            __loop_cont_575: __attribute__((unused));
+            __loop_cont_593: __attribute__((unused));
         }
-        __loop_break_575: __attribute__((unused));
+        __loop_break_593: __attribute__((unused));
     }
 #line 68 "src/main.vl"
     bool has_functions = false;
@@ -54911,9 +56083,9 @@ const char* generate_markdown_docs(const char* filename, const char* source, Pro
         }
 #line 74 "src/main.vl"
         cur = cur->next;
-        __loop_cont_577: __attribute__((unused));
+        __loop_cont_595: __attribute__((unused));
     }
-    __loop_break_577: __attribute__((unused));
+    __loop_break_595: __attribute__((unused));
 #line 77 "src/main.vl"
     if (has_functions) {
 #line 78 "src/main.vl"
@@ -54947,9 +56119,9 @@ const char* generate_markdown_docs(const char* filename, const char* source, Pro
                     }
 #line 93 "src/main.vl"
                     cur_p = cur_p->next;
-                    __loop_cont_579: __attribute__((unused));
+                    __loop_cont_597: __attribute__((unused));
                 }
-                __loop_break_579: __attribute__((unused));
+                __loop_break_597: __attribute__((unused));
 #line 95 "src/main.vl"
                 sb_append_str((&(sb)), ") -> ");
 #line 96 "src/main.vl"
@@ -54970,9 +56142,9 @@ const char* generate_markdown_docs(const char* filename, const char* source, Pro
             }
 #line 106 "src/main.vl"
             cur = cur->next;
-            __loop_cont_578: __attribute__((unused));
+            __loop_cont_596: __attribute__((unused));
         }
-        __loop_break_578: __attribute__((unused));
+        __loop_break_596: __attribute__((unused));
     }
 #line 111 "src/main.vl"
     bool has_externs = false;
@@ -54987,9 +56159,9 @@ const char* generate_markdown_docs(const char* filename, const char* source, Pro
         }
 #line 117 "src/main.vl"
         cur = cur->next;
-        __loop_cont_580: __attribute__((unused));
+        __loop_cont_598: __attribute__((unused));
     }
-    __loop_break_580: __attribute__((unused));
+    __loop_break_598: __attribute__((unused));
 #line 120 "src/main.vl"
     if (has_externs) {
 #line 121 "src/main.vl"
@@ -55023,9 +56195,9 @@ const char* generate_markdown_docs(const char* filename, const char* source, Pro
                     }
 #line 136 "src/main.vl"
                     cur_p = cur_p->next;
-                    __loop_cont_582: __attribute__((unused));
+                    __loop_cont_600: __attribute__((unused));
                 }
-                __loop_break_582: __attribute__((unused));
+                __loop_break_600: __attribute__((unused));
 #line 138 "src/main.vl"
                 sb_append_str((&(sb)), ") -> ");
 #line 139 "src/main.vl"
@@ -55035,9 +56207,9 @@ const char* generate_markdown_docs(const char* filename, const char* source, Pro
             }
 #line 142 "src/main.vl"
             cur = cur->next;
-            __loop_cont_581: __attribute__((unused));
+            __loop_cont_599: __attribute__((unused));
         }
-        __loop_break_581: __attribute__((unused));
+        __loop_break_599: __attribute__((unused));
 #line 144 "src/main.vl"
         sb_append_str((&(sb)), "\n");
     }
@@ -55225,9 +56397,9 @@ bool is_cross_target_safe_triple(const char* triple) {
         }
 #line 50 "src/main.vl"
         i += 1;
-        __loop_cont_583: __attribute__((unused));
+        __loop_cont_601: __attribute__((unused));
     }
-    __loop_break_583: __attribute__((unused));
+    __loop_break_601: __attribute__((unused));
 #line 52 "src/main.vl"
     return true;
 }
@@ -55380,13 +56552,13 @@ void append_msvc_linker_flags(StringBuilder* sb, const char* linker_flags, bool 
         for (int32_t it = 0; (((i < len) && velo_cmp_eq_u_s(linker_flags[i], ' '))); it++) {
 #line 56 "src/main.vl"
             i += 1;
-            __loop_cont_585: __attribute__((unused));
+            __loop_cont_603: __attribute__((unused));
         }
-        __loop_break_585: __attribute__((unused));
+        __loop_break_603: __attribute__((unused));
 #line 58 "src/main.vl"
         if ((i >= len)) {
 #line 59 "src/main.vl"
-            goto __loop_break_584;
+            goto __loop_break_602;
         }
 #line 61 "src/main.vl"
         size_t start = i;
@@ -55401,9 +56573,9 @@ void append_msvc_linker_flags(StringBuilder* sb, const char* linker_flags, bool 
             }
 #line 67 "src/main.vl"
             i += 1;
-            __loop_cont_586: __attribute__((unused));
+            __loop_cont_604: __attribute__((unused));
         }
-        __loop_break_586: __attribute__((unused));
+        __loop_break_604: __attribute__((unused));
 #line 69 "src/main.vl"
         const char* token = copy_slice_to_string(linker_flags, start, (i - start));
 #line 70 "src/main.vl"
@@ -55436,9 +56608,9 @@ void append_msvc_linker_flags(StringBuilder* sb, const char* linker_flags, bool 
 #line 84 "src/main.vl"
             sb_append_str(sb, token);
         }
-        __loop_cont_584: __attribute__((unused));
+        __loop_cont_602: __attribute__((unused));
     }
-    __loop_break_584: __attribute__((unused));
+    __loop_break_602: __attribute__((unused));
 }
 
 #line 90 "src/main.vl"
@@ -55913,9 +57085,9 @@ const char* bytes_to_hex(uint8_t* bytes, size_t len) {
         out[((i * 2) + 1)] = nibble_to_hex((b & ((uint8_t)(0x0F))));
 #line 39 "src/main.vl"
         i += 1;
-        __loop_cont_587: __attribute__((unused));
+        __loop_cont_605: __attribute__((unused));
     }
-    __loop_break_587: __attribute__((unused));
+    __loop_break_605: __attribute__((unused));
 #line 41 "src/main.vl"
     out[(len * 2)] = ((uint8_t)(0));
 #line 42 "src/main.vl"
@@ -55957,9 +57129,9 @@ size_t hex_to_bytes(const char* hex_str, uint8_t* out_bytes, size_t max_len) {
         out_bytes[i] = ((uint8_t)(((hi << 4) | lo)));
 #line 63 "src/main.vl"
         i += 1;
-        __loop_cont_588: __attribute__((unused));
+        __loop_cont_606: __attribute__((unused));
     }
-    __loop_break_588: __attribute__((unused));
+    __loop_break_606: __attribute__((unused));
 #line 65 "src/main.vl"
     return limit;
 }
@@ -56167,18 +57339,18 @@ void sha256_transform(Sha256State* s, uint8_t* block) {
         w[t] = ((((b0 << 24) | (b1 << 16)) | (b2 << 8)) | b3);
 #line 84 "src/main.vl"
         t += 1;
-        __loop_cont_589: __attribute__((unused));
+        __loop_cont_607: __attribute__((unused));
     }
-    __loop_break_589: __attribute__((unused));
+    __loop_break_607: __attribute__((unused));
 #line 87 "src/main.vl"
     for (int32_t it = 0; (velo_cmp_lt_u_s(t, 64)); it++) {
 #line 88 "src/main.vl"
         w[t] = (((sha_sig1(w[(t - 2)]) + w[(t - 7)]) + sha_sig0(w[(t - 15)])) + w[(t - 16)]);
 #line 89 "src/main.vl"
         t += 1;
-        __loop_cont_590: __attribute__((unused));
+        __loop_cont_608: __attribute__((unused));
     }
-    __loop_break_590: __attribute__((unused));
+    __loop_break_608: __attribute__((unused));
 #line 92 "src/main.vl"
     uint32_t a = s->h0;
 #line 92 "src/main.vl"
@@ -56221,9 +57393,9 @@ void sha256_transform(Sha256State* s, uint8_t* block) {
         a = (t1 + t2);
 #line 107 "src/main.vl"
         i += 1;
-        __loop_cont_591: __attribute__((unused));
+        __loop_cont_609: __attribute__((unused));
     }
-    __loop_break_591: __attribute__((unused));
+    __loop_break_609: __attribute__((unused));
 #line 110 "src/main.vl"
     s->h0 = (s->h0 + a);
 #line 110 "src/main.vl"
@@ -56304,9 +57476,9 @@ void sha256_update(Sha256State* s, uint8_t* data, size_t len) {
         }
 #line 147 "src/main.vl"
         i += 1;
-        __loop_cont_592: __attribute__((unused));
+        __loop_cont_610: __attribute__((unused));
     }
-    __loop_break_592: __attribute__((unused));
+    __loop_break_610: __attribute__((unused));
 }
 
 #line 152 "src/main.vl"
@@ -56346,9 +57518,9 @@ void sha256_final(Sha256State* s, uint8_t* out_digest) {
             s->buf[s->buf_len] = ((uint8_t)(0));
 #line 171 "src/main.vl"
             s->buf_len += 1;
-            __loop_cont_593: __attribute__((unused));
+            __loop_cont_611: __attribute__((unused));
         }
-        __loop_break_593: __attribute__((unused));
+        __loop_break_611: __attribute__((unused));
 #line 173 "src/main.vl"
         sha256_transform(s, s->buf);
 #line 174 "src/main.vl"
@@ -56360,9 +57532,9 @@ void sha256_final(Sha256State* s, uint8_t* out_digest) {
         s->buf[s->buf_len] = ((uint8_t)(0));
 #line 179 "src/main.vl"
         s->buf_len += 1;
-        __loop_cont_594: __attribute__((unused));
+        __loop_cont_612: __attribute__((unused));
     }
-    __loop_break_594: __attribute__((unused));
+    __loop_break_612: __attribute__((unused));
 #line 183 "src/main.vl"
     uint64_t total_bits = (s->total_bytes * ((uint64_t)(8)));
 #line 184 "src/main.vl"
@@ -56437,9 +57609,9 @@ void sha256_final(Sha256State* s, uint8_t* out_digest) {
         out_digest[((k * 4) + 3)] = ((uint8_t)((h_val & ((uint32_t)(0xFF)))));
 #line 212 "src/main.vl"
         k += 1;
-        __loop_cont_595: __attribute__((unused));
+        __loop_cont_613: __attribute__((unused));
     }
-    __loop_break_595: __attribute__((unused));
+    __loop_break_613: __attribute__((unused));
 #line 215 "src/main.vl"
     if ((s->buf != NULL)) {
 #line 216 "src/main.vl"
@@ -56531,16 +57703,16 @@ void crc32_ensure_table(void) {
             }
 #line 21 "src/main.vl"
             j += 1;
-            __loop_cont_597: __attribute__((unused));
+            __loop_cont_615: __attribute__((unused));
         }
-        __loop_break_597: __attribute__((unused));
+        __loop_break_615: __attribute__((unused));
 #line 23 "src/main.vl"
         g_crc32_table[i] = c;
 #line 24 "src/main.vl"
         i += 1;
-        __loop_cont_596: __attribute__((unused));
+        __loop_cont_614: __attribute__((unused));
     }
-    __loop_break_596: __attribute__((unused));
+    __loop_break_614: __attribute__((unused));
 }
 
 #line 29 "src/main.vl"
@@ -56570,9 +57742,9 @@ uint32_t crc32_update(uint32_t crc, uint8_t* data, size_t len) {
         c = (g_crc32_table[idx] ^ (c >> ((uint32_t)(8))));
 #line 42 "src/main.vl"
         i += 1;
-        __loop_cont_598: __attribute__((unused));
+        __loop_cont_616: __attribute__((unused));
     }
-    __loop_break_598: __attribute__((unused));
+    __loop_break_616: __attribute__((unused));
 #line 44 "src/main.vl"
     return c;
 }
@@ -56928,25 +58100,25 @@ void sha512_transform(Sha512State* s, uint8_t* block) {
             word = ((word << ((uint64_t)(8))) | ((uint64_t)(block[((t * 8) + b)])));
 #line 89 "src/main.vl"
             b += 1;
-            __loop_cont_600: __attribute__((unused));
+            __loop_cont_618: __attribute__((unused));
         }
-        __loop_break_600: __attribute__((unused));
+        __loop_break_618: __attribute__((unused));
 #line 91 "src/main.vl"
         w[t] = word;
 #line 92 "src/main.vl"
         t += 1;
-        __loop_cont_599: __attribute__((unused));
+        __loop_cont_617: __attribute__((unused));
     }
-    __loop_break_599: __attribute__((unused));
+    __loop_break_617: __attribute__((unused));
 #line 95 "src/main.vl"
     for (int32_t it = 0; (velo_cmp_lt_u_s(t, 80)); it++) {
 #line 96 "src/main.vl"
         w[t] = (((sha512_sig1(w[(t - 2)]) + w[(t - 7)]) + sha512_sig0(w[(t - 15)])) + w[(t - 16)]);
 #line 97 "src/main.vl"
         t += 1;
-        __loop_cont_601: __attribute__((unused));
+        __loop_cont_619: __attribute__((unused));
     }
-    __loop_break_601: __attribute__((unused));
+    __loop_break_619: __attribute__((unused));
 #line 100 "src/main.vl"
     uint64_t a = s->h0;
 #line 100 "src/main.vl"
@@ -56989,9 +58161,9 @@ void sha512_transform(Sha512State* s, uint8_t* block) {
         a = (t1 + t2);
 #line 115 "src/main.vl"
         i += 1;
-        __loop_cont_602: __attribute__((unused));
+        __loop_cont_620: __attribute__((unused));
     }
-    __loop_break_602: __attribute__((unused));
+    __loop_break_620: __attribute__((unused));
 #line 118 "src/main.vl"
     s->h0 = (s->h0 + a);
 #line 118 "src/main.vl"
@@ -57074,9 +58246,9 @@ void sha512_update(Sha512State* s, uint8_t* data, size_t len) {
         }
 #line 156 "src/main.vl"
         i += 1;
-        __loop_cont_603: __attribute__((unused));
+        __loop_cont_621: __attribute__((unused));
     }
-    __loop_break_603: __attribute__((unused));
+    __loop_break_621: __attribute__((unused));
 }
 
 #line 161 "src/main.vl"
@@ -57116,9 +58288,9 @@ void sha512_final(Sha512State* s, uint8_t* out_digest) {
             s->buf[s->buf_len] = ((uint8_t)(0));
 #line 180 "src/main.vl"
             s->buf_len += 1;
-            __loop_cont_604: __attribute__((unused));
+            __loop_cont_622: __attribute__((unused));
         }
-        __loop_break_604: __attribute__((unused));
+        __loop_break_622: __attribute__((unused));
 #line 182 "src/main.vl"
         sha512_transform(s, s->buf);
 #line 183 "src/main.vl"
@@ -57130,9 +58302,9 @@ void sha512_final(Sha512State* s, uint8_t* out_digest) {
         s->buf[s->buf_len] = ((uint8_t)(0));
 #line 188 "src/main.vl"
         s->buf_len += 1;
-        __loop_cont_605: __attribute__((unused));
+        __loop_cont_623: __attribute__((unused));
     }
-    __loop_break_605: __attribute__((unused));
+    __loop_break_623: __attribute__((unused));
 #line 192 "src/main.vl"
     uint64_t total_bits_hi = (s->total_bytes >> ((uint64_t)(61)));
 #line 193 "src/main.vl"
@@ -57149,9 +58321,9 @@ void sha512_final(Sha512State* s, uint8_t* out_digest) {
         s->buf[(120 + bi)] = ((uint8_t)(((total_bits_lo >> shift) & ((uint64_t)(0xFF)))));
 #line 199 "src/main.vl"
         bi += 1;
-        __loop_cont_606: __attribute__((unused));
+        __loop_cont_624: __attribute__((unused));
     }
-    __loop_break_606: __attribute__((unused));
+    __loop_break_624: __attribute__((unused));
 #line 202 "src/main.vl"
     sha512_transform(s, s->buf);
 #line 205 "src/main.vl"
@@ -57208,14 +58380,14 @@ void sha512_final(Sha512State* s, uint8_t* out_digest) {
             out_digest[((k * 8) + b)] = ((uint8_t)(((h_val >> shift) & ((uint64_t)(0xFF)))));
 #line 221 "src/main.vl"
             b += 1;
-            __loop_cont_608: __attribute__((unused));
+            __loop_cont_626: __attribute__((unused));
         }
-        __loop_break_608: __attribute__((unused));
+        __loop_break_626: __attribute__((unused));
 #line 223 "src/main.vl"
         k += 1;
-        __loop_cont_607: __attribute__((unused));
+        __loop_cont_625: __attribute__((unused));
     }
-    __loop_break_607: __attribute__((unused));
+    __loop_break_625: __attribute__((unused));
 #line 226 "src/main.vl"
     if ((s->buf != NULL)) {
 #line 227 "src/main.vl"
@@ -57310,9 +58482,9 @@ void hmac_sha512(uint8_t* key, size_t key_len, uint8_t* data, size_t data_len, u
                 k[ki] = key[ki];
 #line 287 "src/main.vl"
                 ki += 1;
-                __loop_cont_609: __attribute__((unused));
+                __loop_cont_627: __attribute__((unused));
             }
-            __loop_break_609: __attribute__((unused));
+            __loop_break_627: __attribute__((unused));
         }
     }
 #line 293 "src/main.vl"
@@ -57329,9 +58501,9 @@ void hmac_sha512(uint8_t* key, size_t key_len, uint8_t* data, size_t data_len, u
         opad[j] = (k[j] ^ ((uint8_t)(0x5C)));
 #line 299 "src/main.vl"
         j += 1;
-        __loop_cont_610: __attribute__((unused));
+        __loop_cont_628: __attribute__((unused));
     }
-    __loop_break_610: __attribute__((unused));
+    __loop_break_628: __attribute__((unused));
 #line 302 "src/main.vl"
     Sha512State inner_state;
 #line 303 "src/main.vl"
@@ -57554,9 +58726,9 @@ void hmac_sha256(uint8_t* key, size_t key_len, uint8_t* data, size_t data_len, u
                 k[ki] = key[ki];
 #line 23 "src/main.vl"
                 ki += 1;
-                __loop_cont_611: __attribute__((unused));
+                __loop_cont_629: __attribute__((unused));
             }
-            __loop_break_611: __attribute__((unused));
+            __loop_break_629: __attribute__((unused));
         }
     }
 #line 29 "src/main.vl"
@@ -57573,9 +58745,9 @@ void hmac_sha256(uint8_t* key, size_t key_len, uint8_t* data, size_t data_len, u
         opad[j] = (k[j] ^ ((uint8_t)(0x5C)));
 #line 35 "src/main.vl"
         j += 1;
-        __loop_cont_612: __attribute__((unused));
+        __loop_cont_630: __attribute__((unused));
     }
-    __loop_break_612: __attribute__((unused));
+    __loop_break_630: __attribute__((unused));
 #line 38 "src/main.vl"
     Sha256State inner_state;
 #line 39 "src/main.vl"
@@ -57815,9 +58987,9 @@ void crypto_unsafe_fallback_bytes(uint8_t* buf, size_t len) {
         buf[i] = ((uint8_t)((r & ((uint64_t)(0xFF)))));
 #line 50 "src/main.vl"
         i += 1;
-        __loop_cont_613: __attribute__((unused));
+        __loop_cont_631: __attribute__((unused));
     }
-    __loop_break_613: __attribute__((unused));
+    __loop_break_631: __attribute__((unused));
 }
 
 #line 57 "src/main.vl"
@@ -57976,9 +59148,9 @@ uint64_t crypto_random_range(uint64_t min, uint64_t max) {
     for (int32_t it = 0; ((r >= limit)); it++) {
 #line 150 "src/main.vl"
         r = crypto_random_u64();
-        __loop_cont_614: __attribute__((unused));
+        __loop_cont_632: __attribute__((unused));
     }
-    __loop_break_614: __attribute__((unused));
+    __loop_break_632: __attribute__((unused));
 #line 152 "src/main.vl"
     return (min + (r % velo_div_guard(range)));
 }
@@ -58107,9 +59279,9 @@ void chacha20_block(uint8_t* key, uint32_t counter, uint8_t* nonce, uint8_t* out
         state[(4 + i)] = chacha20_load32_le(key, (i * 4));
 #line 61 "src/main.vl"
         i += 1;
-        __loop_cont_615: __attribute__((unused));
+        __loop_cont_633: __attribute__((unused));
     }
-    __loop_break_615: __attribute__((unused));
+    __loop_break_633: __attribute__((unused));
 #line 62 "src/main.vl"
     state[12] = counter;
 #line 63 "src/main.vl"
@@ -58126,9 +59298,9 @@ void chacha20_block(uint8_t* key, uint32_t counter, uint8_t* nonce, uint8_t* out
         w[i] = state[i];
 #line 68 "src/main.vl"
         i += 1;
-        __loop_cont_616: __attribute__((unused));
+        __loop_cont_634: __attribute__((unused));
     }
-    __loop_break_616: __attribute__((unused));
+    __loop_break_634: __attribute__((unused));
 #line 70 "src/main.vl"
     size_t r = 0;
 #line 71 "src/main.vl"
@@ -58151,9 +59323,9 @@ void chacha20_block(uint8_t* key, uint32_t counter, uint8_t* nonce, uint8_t* out
         chacha20_qr(w, 3, 4, 9, 14);
 #line 76 "src/main.vl"
         r += 1;
-        __loop_cont_617: __attribute__((unused));
+        __loop_cont_635: __attribute__((unused));
     }
-    __loop_break_617: __attribute__((unused));
+    __loop_break_635: __attribute__((unused));
 #line 79 "src/main.vl"
     i = 0;
 #line 80 "src/main.vl"
@@ -58162,9 +59334,9 @@ void chacha20_block(uint8_t* key, uint32_t counter, uint8_t* nonce, uint8_t* out
         chacha20_store32_le(out_block, (i * 4), (state[i] + w[i]));
 #line 80 "src/main.vl"
         i += 1;
-        __loop_cont_618: __attribute__((unused));
+        __loop_cont_636: __attribute__((unused));
     }
-    __loop_break_618: __attribute__((unused));
+    __loop_break_636: __attribute__((unused));
 #line 82 "src/main.vl"
     crypto_zero(((uint8_t*)(state)), (16 * 4));
 #line 82 "src/main.vl"
@@ -58209,14 +59381,14 @@ void chacha20_crypt(uint8_t* key, uint32_t counter, uint8_t* nonce, uint8_t* in_
             out_data[(offset + i)] = (in_data[(offset + i)] ^ block[i]);
 #line 99 "src/main.vl"
             i += 1;
-            __loop_cont_620: __attribute__((unused));
+            __loop_cont_638: __attribute__((unused));
         }
-        __loop_break_620: __attribute__((unused));
+        __loop_break_638: __attribute__((unused));
 #line 100 "src/main.vl"
         offset += chunk_len;
-        __loop_cont_619: __attribute__((unused));
+        __loop_cont_637: __attribute__((unused));
     }
-    __loop_break_619: __attribute__((unused));
+    __loop_break_637: __attribute__((unused));
 #line 103 "src/main.vl"
     crypto_zero(block, 64);
 #line 104 "src/main.vl"
@@ -58276,9 +59448,9 @@ void poly1305_mac(uint8_t* key, uint8_t* msg, size_t msg_len, uint8_t* out_tag) 
             block_buf[bi] = msg[(idx + bi)];
 #line 131 "src/main.vl"
             bi += 1;
-            __loop_cont_622: __attribute__((unused));
+            __loop_cont_640: __attribute__((unused));
         }
-        __loop_break_622: __attribute__((unused));
+        __loop_break_640: __attribute__((unused));
 #line 132 "src/main.vl"
         block_buf[blen] = ((uint8_t)(1));
 #line 134 "src/main.vl"
@@ -58359,9 +59531,9 @@ void poly1305_mac(uint8_t* key, uint8_t* msg, size_t msg_len, uint8_t* out_tag) 
         h1 = (h1 + c);
 #line 158 "src/main.vl"
         idx += 16;
-        __loop_cont_621: __attribute__((unused));
+        __loop_cont_639: __attribute__((unused));
     }
-    __loop_break_621: __attribute__((unused));
+    __loop_break_639: __attribute__((unused));
 #line 160 "src/main.vl"
     crypto_zero(block_buf, 17);
 #line 160 "src/main.vl"
@@ -58516,9 +59688,9 @@ uint8_t* chacha20poly1305_build_mac_data(uint8_t* aad, size_t aad_len, uint8_t* 
             buf[(offset + i)] = aad[i];
 #line 213 "src/main.vl"
             i += 1;
-            __loop_cont_623: __attribute__((unused));
+            __loop_cont_641: __attribute__((unused));
         }
-        __loop_break_623: __attribute__((unused));
+        __loop_break_641: __attribute__((unused));
 #line 214 "src/main.vl"
         offset += aad_len;
     }
@@ -58534,9 +59706,9 @@ uint8_t* chacha20poly1305_build_mac_data(uint8_t* aad, size_t aad_len, uint8_t* 
             buf[(offset + i)] = ct[i];
 #line 220 "src/main.vl"
             i += 1;
-            __loop_cont_624: __attribute__((unused));
+            __loop_cont_642: __attribute__((unused));
         }
-        __loop_break_624: __attribute__((unused));
+        __loop_break_642: __attribute__((unused));
 #line 221 "src/main.vl"
         offset += ct_len;
     }
@@ -58552,9 +59724,9 @@ uint8_t* chacha20poly1305_build_mac_data(uint8_t* aad, size_t aad_len, uint8_t* 
         buf[(offset + b)] = ((uint8_t)(((aad_u64 >> ((uint64_t)((b * 8)))) & 0xff)));
 #line 227 "src/main.vl"
         b += 1;
-        __loop_cont_625: __attribute__((unused));
+        __loop_cont_643: __attribute__((unused));
     }
-    __loop_break_625: __attribute__((unused));
+    __loop_break_643: __attribute__((unused));
 #line 228 "src/main.vl"
     offset += 8;
 #line 230 "src/main.vl"
@@ -58567,9 +59739,9 @@ uint8_t* chacha20poly1305_build_mac_data(uint8_t* aad, size_t aad_len, uint8_t* 
         buf[(offset + b)] = ((uint8_t)(((ct_u64 >> ((uint64_t)((b * 8)))) & 0xff)));
 #line 232 "src/main.vl"
         b += 1;
-        __loop_cont_626: __attribute__((unused));
+        __loop_cont_644: __attribute__((unused));
     }
-    __loop_break_626: __attribute__((unused));
+    __loop_break_644: __attribute__((unused));
 #line 234 "src/main.vl"
     return buf;
 }
@@ -58750,9 +59922,9 @@ ChaCha20Poly1305Handle* chacha20poly1305_handle_new(uint8_t* key, size_t key_len
         h->key[i] = key[i];
 #line 328 "src/main.vl"
         i += 1;
-        __loop_cont_627: __attribute__((unused));
+        __loop_cont_645: __attribute__((unused));
     }
-    __loop_break_627: __attribute__((unused));
+    __loop_break_645: __attribute__((unused));
 #line 330 "src/main.vl"
     if ((nonce != NULL)) {
 #line 331 "src/main.vl"
@@ -58778,9 +59950,9 @@ ChaCha20Poly1305Handle* chacha20poly1305_handle_new(uint8_t* key, size_t key_len
             h->nonce[i] = nonce[i];
 #line 337 "src/main.vl"
             i += 1;
-            __loop_cont_628: __attribute__((unused));
+            __loop_cont_646: __attribute__((unused));
         }
-        __loop_break_628: __attribute__((unused));
+        __loop_break_646: __attribute__((unused));
     } else {
 #line 339 "src/main.vl"
         _Velo_Or_bool_string res = crypto_random_bytes(h->nonce, 12);
@@ -58962,9 +60134,9 @@ bool hkdf_sha256_expand(uint8_t* prk, size_t prk_len, uint8_t* info, size_t info
                 chunk_pos += 1;
 #line 40 "src/main.vl"
                 i += 1;
-                __loop_cont_630: __attribute__((unused));
+                __loop_cont_648: __attribute__((unused));
             }
-            __loop_break_630: __attribute__((unused));
+            __loop_break_648: __attribute__((unused));
         }
 #line 42 "src/main.vl"
         if (((info != NULL) && velo_cmp_gt_u_s(info_len, 0))) {
@@ -58978,9 +60150,9 @@ bool hkdf_sha256_expand(uint8_t* prk, size_t prk_len, uint8_t* info, size_t info
                 chunk_pos += 1;
 #line 44 "src/main.vl"
                 i += 1;
-                __loop_cont_631: __attribute__((unused));
+                __loop_cont_649: __attribute__((unused));
             }
-            __loop_break_631: __attribute__((unused));
+            __loop_break_649: __attribute__((unused));
         }
 #line 46 "src/main.vl"
         chunk_buf[chunk_pos] = ((uint8_t)(round));
@@ -59005,16 +60177,16 @@ bool hkdf_sha256_expand(uint8_t* prk, size_t prk_len, uint8_t* info, size_t info
             out_okm[(okm_pos + i)] = t[i];
 #line 59 "src/main.vl"
             i += 1;
-            __loop_cont_632: __attribute__((unused));
+            __loop_cont_650: __attribute__((unused));
         }
-        __loop_break_632: __attribute__((unused));
+        __loop_break_650: __attribute__((unused));
 #line 61 "src/main.vl"
         okm_pos += copy_len;
 #line 62 "src/main.vl"
         round += 1;
-        __loop_cont_629: __attribute__((unused));
+        __loop_cont_647: __attribute__((unused));
     }
-    __loop_break_629: __attribute__((unused));
+    __loop_break_647: __attribute__((unused));
 #line 65 "src/main.vl"
     crypto_zero(t, 32);
 #line 66 "src/main.vl"
@@ -59088,9 +60260,9 @@ bool tls13_hkdf_expand_label(uint8_t* secret, const char* label, uint8_t* contex
         pos += 1;
 #line 106 "src/main.vl"
         i += 1;
-        __loop_cont_633: __attribute__((unused));
+        __loop_cont_651: __attribute__((unused));
     }
-    __loop_break_633: __attribute__((unused));
+    __loop_break_651: __attribute__((unused));
 #line 107 "src/main.vl"
     i = 0;
 #line 108 "src/main.vl"
@@ -59101,9 +60273,9 @@ bool tls13_hkdf_expand_label(uint8_t* secret, const char* label, uint8_t* contex
         pos += 1;
 #line 108 "src/main.vl"
         i += 1;
-        __loop_cont_634: __attribute__((unused));
+        __loop_cont_652: __attribute__((unused));
     }
-    __loop_break_634: __attribute__((unused));
+    __loop_break_652: __attribute__((unused));
 #line 111 "src/main.vl"
     hkdf_label[pos] = ((uint8_t)(context_len));
 #line 112 "src/main.vl"
@@ -59120,9 +60292,9 @@ bool tls13_hkdf_expand_label(uint8_t* secret, const char* label, uint8_t* contex
             pos += 1;
 #line 115 "src/main.vl"
             i += 1;
-            __loop_cont_635: __attribute__((unused));
+            __loop_cont_653: __attribute__((unused));
         }
-        __loop_break_635: __attribute__((unused));
+        __loop_break_653: __attribute__((unused));
     }
 #line 118 "src/main.vl"
     bool ok = hkdf_sha256_expand(secret, 32, hkdf_label, hkdf_label_len, out_key, ((size_t)(length)));
@@ -59162,9 +60334,9 @@ void x25519_car(int64_t* o) {
         o[i] -= (c << 16);
 #line 28 "src/main.vl"
         i += 1;
-        __loop_cont_636: __attribute__((unused));
+        __loop_cont_654: __attribute__((unused));
     }
-    __loop_break_636: __attribute__((unused));
+    __loop_break_654: __attribute__((unused));
 }
 
 #line 32 "src/main.vl"
@@ -59183,9 +60355,9 @@ void x25519_sel(int64_t* p, int64_t* q, int32_t b) {
         q[i] ^= t;
 #line 39 "src/main.vl"
         i += 1;
-        __loop_cont_637: __attribute__((unused));
+        __loop_cont_655: __attribute__((unused));
     }
-    __loop_break_637: __attribute__((unused));
+    __loop_break_655: __attribute__((unused));
 }
 
 #line 43 "src/main.vl"
@@ -59202,9 +60374,9 @@ void x25519_pack(uint8_t* out_bytes, int64_t* n) {
         t[i] = n[i];
 #line 47 "src/main.vl"
         i += 1;
-        __loop_cont_638: __attribute__((unused));
+        __loop_cont_656: __attribute__((unused));
     }
-    __loop_break_638: __attribute__((unused));
+    __loop_break_656: __attribute__((unused));
 #line 49 "src/main.vl"
     x25519_car(t);
 #line 50 "src/main.vl"
@@ -59227,9 +60399,9 @@ void x25519_pack(uint8_t* out_bytes, int64_t* n) {
             m[(i - 1)] &= ((int64_t)(0xffff));
 #line 60 "src/main.vl"
             i += 1;
-            __loop_cont_640: __attribute__((unused));
+            __loop_cont_658: __attribute__((unused));
         }
-        __loop_break_640: __attribute__((unused));
+        __loop_break_658: __attribute__((unused));
 #line 62 "src/main.vl"
         m[15] = ((t[15] - ((int64_t)(0x7fff))) - ((m[14] >> 16) & ((int64_t)(1))));
 #line 63 "src/main.vl"
@@ -59240,9 +60412,9 @@ void x25519_pack(uint8_t* out_bytes, int64_t* n) {
         x25519_sel(t, m, (1 - b));
 #line 66 "src/main.vl"
         j += 1;
-        __loop_cont_639: __attribute__((unused));
+        __loop_cont_657: __attribute__((unused));
     }
-    __loop_break_639: __attribute__((unused));
+    __loop_break_657: __attribute__((unused));
 #line 69 "src/main.vl"
     i = 0;
 #line 70 "src/main.vl"
@@ -59253,9 +60425,9 @@ void x25519_pack(uint8_t* out_bytes, int64_t* n) {
         out_bytes[((2 * i) + 1)] = ((uint8_t)(((t[i] >> 8) & ((int64_t)(0xff)))));
 #line 73 "src/main.vl"
         i += 1;
-        __loop_cont_641: __attribute__((unused));
+        __loop_cont_659: __attribute__((unused));
     }
-    __loop_break_641: __attribute__((unused));
+    __loop_break_659: __attribute__((unused));
 #line 76 "src/main.vl"
     crypto_zero(((uint8_t*)(t)), (16 * 8));
 #line 77 "src/main.vl"
@@ -59280,9 +60452,9 @@ void x25519_unpack(int64_t* o, uint8_t* in_bytes) {
         o[i] = (lo | hi);
 #line 88 "src/main.vl"
         i += 1;
-        __loop_cont_642: __attribute__((unused));
+        __loop_cont_660: __attribute__((unused));
     }
-    __loop_break_642: __attribute__((unused));
+    __loop_break_660: __attribute__((unused));
 #line 90 "src/main.vl"
     o[15] &= ((int64_t)(0x7fff));
 }
@@ -59297,9 +60469,9 @@ void x25519_add(int64_t* o, int64_t* a, int64_t* b) {
         o[i] = (a[i] + b[i]);
 #line 95 "src/main.vl"
         i += 1;
-        __loop_cont_643: __attribute__((unused));
+        __loop_cont_661: __attribute__((unused));
     }
-    __loop_break_643: __attribute__((unused));
+    __loop_break_661: __attribute__((unused));
 }
 
 #line 98 "src/main.vl"
@@ -59312,9 +60484,9 @@ void x25519_sub(int64_t* o, int64_t* a, int64_t* b) {
         o[i] = (a[i] - b[i]);
 #line 100 "src/main.vl"
         i += 1;
-        __loop_cont_644: __attribute__((unused));
+        __loop_cont_662: __attribute__((unused));
     }
-    __loop_break_644: __attribute__((unused));
+    __loop_break_662: __attribute__((unused));
 }
 
 #line 103 "src/main.vl"
@@ -59335,14 +60507,14 @@ void x25519_mul(int64_t* o, int64_t* a, int64_t* b) {
             t[(i + j)] += (a[i] * b[j]);
 #line 112 "src/main.vl"
             j += 1;
-            __loop_cont_646: __attribute__((unused));
+            __loop_cont_664: __attribute__((unused));
         }
-        __loop_break_646: __attribute__((unused));
+        __loop_break_664: __attribute__((unused));
 #line 114 "src/main.vl"
         i += 1;
-        __loop_cont_645: __attribute__((unused));
+        __loop_cont_663: __attribute__((unused));
     }
-    __loop_break_645: __attribute__((unused));
+    __loop_break_663: __attribute__((unused));
 #line 117 "src/main.vl"
     i = 0;
 #line 118 "src/main.vl"
@@ -59351,9 +60523,9 @@ void x25519_mul(int64_t* o, int64_t* a, int64_t* b) {
         t[i] += (((int64_t)(38)) * t[(i + 16)]);
 #line 120 "src/main.vl"
         i += 1;
-        __loop_cont_647: __attribute__((unused));
+        __loop_cont_665: __attribute__((unused));
     }
-    __loop_break_647: __attribute__((unused));
+    __loop_break_665: __attribute__((unused));
 #line 123 "src/main.vl"
     i = 0;
 #line 124 "src/main.vl"
@@ -59362,9 +60534,9 @@ void x25519_mul(int64_t* o, int64_t* a, int64_t* b) {
         o[i] = t[i];
 #line 124 "src/main.vl"
         i += 1;
-        __loop_cont_648: __attribute__((unused));
+        __loop_cont_666: __attribute__((unused));
     }
-    __loop_break_648: __attribute__((unused));
+    __loop_break_666: __attribute__((unused));
 #line 126 "src/main.vl"
     x25519_car(o);
 #line 127 "src/main.vl"
@@ -59393,9 +60565,9 @@ void x25519_inv(int64_t* o, int64_t* inp) {
         c[k] = inp[k];
 #line 140 "src/main.vl"
         k += 1;
-        __loop_cont_649: __attribute__((unused));
+        __loop_cont_667: __attribute__((unused));
     }
-    __loop_break_649: __attribute__((unused));
+    __loop_break_667: __attribute__((unused));
 #line 142 "src/main.vl"
     int32_t a = 253;
 #line 143 "src/main.vl"
@@ -59409,9 +60581,9 @@ void x25519_inv(int64_t* o, int64_t* inp) {
         }
 #line 148 "src/main.vl"
         a -= 1;
-        __loop_cont_650: __attribute__((unused));
+        __loop_cont_668: __attribute__((unused));
     }
-    __loop_break_650: __attribute__((unused));
+    __loop_break_668: __attribute__((unused));
 #line 151 "src/main.vl"
     k = 0;
 #line 152 "src/main.vl"
@@ -59420,9 +60592,9 @@ void x25519_inv(int64_t* o, int64_t* inp) {
         o[k] = c[k];
 #line 152 "src/main.vl"
         k += 1;
-        __loop_cont_651: __attribute__((unused));
+        __loop_cont_669: __attribute__((unused));
     }
-    __loop_break_651: __attribute__((unused));
+    __loop_break_669: __attribute__((unused));
 #line 154 "src/main.vl"
     crypto_zero(((uint8_t*)(c)), (16 * 8));
 #line 155 "src/main.vl"
@@ -59441,9 +60613,9 @@ void x25519_pow2523(int64_t* o, int64_t* inp) {
         c[k] = inp[k];
 #line 161 "src/main.vl"
         k += 1;
-        __loop_cont_652: __attribute__((unused));
+        __loop_cont_670: __attribute__((unused));
     }
-    __loop_break_652: __attribute__((unused));
+    __loop_break_670: __attribute__((unused));
 #line 163 "src/main.vl"
     int32_t a = 250;
 #line 164 "src/main.vl"
@@ -59457,9 +60629,9 @@ void x25519_pow2523(int64_t* o, int64_t* inp) {
         }
 #line 169 "src/main.vl"
         a -= 1;
-        __loop_cont_653: __attribute__((unused));
+        __loop_cont_671: __attribute__((unused));
     }
-    __loop_break_653: __attribute__((unused));
+    __loop_break_671: __attribute__((unused));
 #line 172 "src/main.vl"
     k = 0;
 #line 173 "src/main.vl"
@@ -59468,9 +60640,9 @@ void x25519_pow2523(int64_t* o, int64_t* inp) {
         o[k] = c[k];
 #line 173 "src/main.vl"
         k += 1;
-        __loop_cont_654: __attribute__((unused));
+        __loop_cont_672: __attribute__((unused));
     }
-    __loop_break_654: __attribute__((unused));
+    __loop_break_672: __attribute__((unused));
 #line 175 "src/main.vl"
     crypto_zero(((uint8_t*)(c)), (16 * 8));
 #line 176 "src/main.vl"
@@ -59534,9 +60706,9 @@ bool x25519_scalarmult(uint8_t* scalar, uint8_t* point, uint8_t* out_shared) {
         z[i] = scalar[i];
 #line 210 "src/main.vl"
         i += 1;
-        __loop_cont_655: __attribute__((unused));
+        __loop_cont_673: __attribute__((unused));
     }
-    __loop_break_655: __attribute__((unused));
+    __loop_break_673: __attribute__((unused));
 #line 211 "src/main.vl"
     z[0] &= ((uint8_t)(248));
 #line 212 "src/main.vl"
@@ -59561,9 +60733,9 @@ bool x25519_scalarmult(uint8_t* scalar, uint8_t* point, uint8_t* out_shared) {
         b[i] = x[i];
 #line 218 "src/main.vl"
         i += 1;
-        __loop_cont_656: __attribute__((unused));
+        __loop_cont_674: __attribute__((unused));
     }
-    __loop_break_656: __attribute__((unused));
+    __loop_break_674: __attribute__((unused));
 #line 219 "src/main.vl"
     int64_t* c = ((int64_t*)(heap_alloc((16 * 8))));
 #line 219 "src/main.vl"
@@ -59642,9 +60814,9 @@ bool x25519_scalarmult(uint8_t* scalar, uint8_t* point, uint8_t* out_shared) {
         x25519_sel(c, d, r);
 #line 245 "src/main.vl"
         bit_idx -= 1;
-        __loop_cont_657: __attribute__((unused));
+        __loop_cont_675: __attribute__((unused));
     }
-    __loop_break_657: __attribute__((unused));
+    __loop_break_675: __attribute__((unused));
 #line 248 "src/main.vl"
     int64_t* inv_c = ((int64_t*)(heap_alloc((16 * 8))));
 #line 249 "src/main.vl"
@@ -59665,9 +60837,9 @@ bool x25519_scalarmult(uint8_t* scalar, uint8_t* point, uint8_t* out_shared) {
         d_or |= out_shared[i];
 #line 256 "src/main.vl"
         i += 1;
-        __loop_cont_658: __attribute__((unused));
+        __loop_cont_676: __attribute__((unused));
     }
-    __loop_break_658: __attribute__((unused));
+    __loop_break_676: __attribute__((unused));
 #line 258 "src/main.vl"
     crypto_zero(z, 32);
 #line 258 "src/main.vl"
@@ -59871,9 +61043,9 @@ void ed25519_ensure_constants(void) {
         g_ed_y[i] = ((int64_t)(0x6666));
 #line 44 "src/main.vl"
         i += 1;
-        __loop_cont_659: __attribute__((unused));
+        __loop_cont_677: __attribute__((unused));
     }
-    __loop_break_659: __attribute__((unused));
+    __loop_break_677: __attribute__((unused));
 #line 46 "src/main.vl"
     g_ed_i = ((int64_t*)(heap_alloc((16 * 8))));
 #line 47 "src/main.vl"
@@ -59958,9 +61130,9 @@ void ed25519_set(int64_t* r, int64_t* a) {
         r[i] = a[i];
 #line 63 "src/main.vl"
         i += 1;
-        __loop_cont_660: __attribute__((unused));
+        __loop_cont_678: __attribute__((unused));
     }
-    __loop_break_660: __attribute__((unused));
+    __loop_break_678: __attribute__((unused));
 }
 
 #line 66 "src/main.vl"
@@ -60067,9 +61239,9 @@ void ed25519_cswap(int64_t* p, int64_t* q, int32_t b) {
         x25519_sel((p + (i * 16)), (q + (i * 16)), b);
 #line 110 "src/main.vl"
         i += 1;
-        __loop_cont_661: __attribute__((unused));
+        __loop_cont_679: __attribute__((unused));
     }
-    __loop_break_661: __attribute__((unused));
+    __loop_break_679: __attribute__((unused));
 }
 
 #line 114 "src/main.vl"
@@ -60126,9 +61298,9 @@ void ed25519_scalarmult(int64_t* p, int64_t* q, uint8_t* s) {
         ed25519_cswap(p, q, b);
 #line 143 "src/main.vl"
         i -= 1;
-        __loop_cont_662: __attribute__((unused));
+        __loop_cont_680: __attribute__((unused));
     }
-    __loop_break_662: __attribute__((unused));
+    __loop_break_680: __attribute__((unused));
 }
 
 #line 147 "src/main.vl"
@@ -60284,9 +61456,9 @@ void ed25519_reduce(uint8_t* r) {
         x[i] = ((int64_t)(r[i]));
 #line 221 "src/main.vl"
         i += 1;
-        __loop_cont_663: __attribute__((unused));
+        __loop_cont_681: __attribute__((unused));
     }
-    __loop_break_663: __attribute__((unused));
+    __loop_break_681: __attribute__((unused));
 #line 223 "src/main.vl"
     int64_t carry = 0;
 #line 224 "src/main.vl"
@@ -60309,18 +61481,18 @@ void ed25519_reduce(uint8_t* r) {
             x[j] -= (carry << 8);
 #line 233 "src/main.vl"
             j += 1;
-            __loop_cont_665: __attribute__((unused));
+            __loop_cont_683: __attribute__((unused));
         }
-        __loop_break_665: __attribute__((unused));
+        __loop_break_683: __attribute__((unused));
 #line 235 "src/main.vl"
         x[(ui - 12)] += carry;
 #line 236 "src/main.vl"
         x[ui] = ((int64_t)(0));
 #line 237 "src/main.vl"
         step_i -= 1;
-        __loop_cont_664: __attribute__((unused));
+        __loop_cont_682: __attribute__((unused));
     }
-    __loop_break_664: __attribute__((unused));
+    __loop_break_682: __attribute__((unused));
 #line 240 "src/main.vl"
     carry = ((int64_t)(0));
 #line 241 "src/main.vl"
@@ -60335,9 +61507,9 @@ void ed25519_reduce(uint8_t* r) {
         x[j] &= ((int64_t)(255));
 #line 246 "src/main.vl"
         j += 1;
-        __loop_cont_666: __attribute__((unused));
+        __loop_cont_684: __attribute__((unused));
     }
-    __loop_break_666: __attribute__((unused));
+    __loop_break_684: __attribute__((unused));
 #line 248 "src/main.vl"
     j = 0;
 #line 249 "src/main.vl"
@@ -60346,9 +61518,9 @@ void ed25519_reduce(uint8_t* r) {
         x[j] -= (carry * g_ed_l[j]);
 #line 251 "src/main.vl"
         j += 1;
-        __loop_cont_667: __attribute__((unused));
+        __loop_cont_685: __attribute__((unused));
     }
-    __loop_break_667: __attribute__((unused));
+    __loop_break_685: __attribute__((unused));
 #line 253 "src/main.vl"
     i = 0;
 #line 254 "src/main.vl"
@@ -60359,9 +61531,9 @@ void ed25519_reduce(uint8_t* r) {
         r[i] = ((uint8_t)((x[i] & ((int64_t)(255)))));
 #line 257 "src/main.vl"
         i += 1;
-        __loop_cont_668: __attribute__((unused));
+        __loop_cont_686: __attribute__((unused));
     }
-    __loop_break_668: __attribute__((unused));
+    __loop_break_686: __attribute__((unused));
 #line 259 "src/main.vl"
     heap_free(((void*)(x)));
 }
@@ -60507,9 +61679,9 @@ const char* compute_closure_hash(CompilerDriver* d, const char* opt_flags, const
         count += 1;
 #line 29 "src/main.vl"
         cur = cur->next;
-        __loop_cont_669: __attribute__((unused));
+        __loop_cont_687: __attribute__((unused));
     }
-    __loop_break_669: __attribute__((unused));
+    __loop_break_687: __attribute__((unused));
 #line 31 "src/main.vl"
     if (velo_cmp_eq_u_s(count, 0)) {
 #line 32 "src/main.vl"
@@ -60529,9 +61701,9 @@ const char* compute_closure_hash(CompilerDriver* d, const char* opt_flags, const
         idx += 1;
 #line 41 "src/main.vl"
         cur = cur->next;
-        __loop_cont_670: __attribute__((unused));
+        __loop_cont_688: __attribute__((unused));
     }
-    __loop_break_670: __attribute__((unused));
+    __loop_break_688: __attribute__((unused));
 #line 45 "src/main.vl"
     size_t i = 0;
 #line 46 "src/main.vl"
@@ -60551,14 +61723,14 @@ const char* compute_closure_hash(CompilerDriver* d, const char* opt_flags, const
             }
 #line 54 "src/main.vl"
             j += 1;
-            __loop_cont_672: __attribute__((unused));
+            __loop_cont_690: __attribute__((unused));
         }
-        __loop_break_672: __attribute__((unused));
+        __loop_break_690: __attribute__((unused));
 #line 56 "src/main.vl"
         i += 1;
-        __loop_cont_671: __attribute__((unused));
+        __loop_cont_689: __attribute__((unused));
     }
-    __loop_break_671: __attribute__((unused));
+    __loop_break_689: __attribute__((unused));
 #line 59 "src/main.vl"
     Sha256State s;
 #line 60 "src/main.vl"
@@ -60633,9 +61805,9 @@ const char* compute_closure_hash(CompilerDriver* d, const char* opt_flags, const
         }
 #line 87 "src/main.vl"
         idx += 1;
-        __loop_cont_673: __attribute__((unused));
+        __loop_cont_691: __attribute__((unused));
     }
-    __loop_break_673: __attribute__((unused));
+    __loop_break_691: __attribute__((unused));
 #line 90 "src/main.vl"
     return sha256_final_hex((&(s)));
 }
@@ -61130,9 +62302,9 @@ int32_t test_target_opts(const char* target_path, bool unsafe_index, const char*
                 }
 #line 233 "src/main.vl"
                 has_more = fs_dir_next((&(iter)));
-                __loop_cont_674: __attribute__((unused));
+                __loop_cont_692: __attribute__((unused));
             }
-            __loop_break_674: __attribute__((unused));
+            __loop_break_692: __attribute__((unused));
         }
 #line 236 "src/main.vl"
         fs_dir_close((&(iter)));
@@ -61280,9 +62452,9 @@ const char* platform_suffix_of(const char* path) {
         }
 #line 131 "src/main.vl"
         i += 1;
-        __loop_cont_675: __attribute__((unused));
+        __loop_cont_693: __attribute__((unused));
     }
-    __loop_break_675: __attribute__((unused));
+    __loop_break_693: __attribute__((unused));
 #line 133 "src/main.vl"
     return "";
 }
@@ -61309,9 +62481,9 @@ const char* platform_of_path(const char* path) {
         }
 #line 144 "src/main.vl"
         i += 1;
-        __loop_cont_676: __attribute__((unused));
+        __loop_cont_694: __attribute__((unused));
     }
-    __loop_break_676: __attribute__((unused));
+    __loop_break_694: __attribute__((unused));
 #line 146 "src/main.vl"
     return "";
 }
@@ -61410,9 +62582,9 @@ bool foreign_variant_exists(const char* neutral_path, const char* platform) {
         }
 #line 196 "src/main.vl"
         i += 1;
-        __loop_cont_677: __attribute__((unused));
+        __loop_cont_695: __attribute__((unused));
     }
-    __loop_break_677: __attribute__((unused));
+    __loop_break_695: __attribute__((unused));
 #line 198 "src/main.vl"
     return false;
 }
@@ -61446,9 +62618,9 @@ const char* foreign_variant_name(const char* neutral_path, const char* platform)
         }
 #line 213 "src/main.vl"
         i += 1;
-        __loop_cont_678: __attribute__((unused));
+        __loop_cont_696: __attribute__((unused));
     }
-    __loop_break_678: __attribute__((unused));
+    __loop_break_696: __attribute__((unused));
 #line 215 "src/main.vl"
     return "";
 }
@@ -61690,9 +62862,9 @@ bool json_unescape(StrSlice raw, uint8_t* dest, size_t dest_cap, size_t* out_len
                     code = ((code << 4) | ((uint32_t)(hv)));
 #line 82 "src/main.vl"
                     k += 1;
-                    __loop_cont_680: __attribute__((unused));
+                    __loop_cont_698: __attribute__((unused));
                 }
-                __loop_break_680: __attribute__((unused));
+                __loop_break_698: __attribute__((unused));
 #line 84 "src/main.vl"
                 r_idx += 4;
 #line 86 "src/main.vl"
@@ -61716,15 +62888,15 @@ bool json_unescape(StrSlice raw, uint8_t* dest, size_t dest_cap, size_t* out_len
 #line 94 "src/main.vl"
                                 valid_low = false;
 #line 94 "src/main.vl"
-                                goto __loop_break_681;
+                                goto __loop_break_699;
                             }
 #line 95 "src/main.vl"
                             low_code = ((low_code << 4) | ((uint32_t)(lhv)));
 #line 96 "src/main.vl"
                             lk += 1;
-                            __loop_cont_681: __attribute__((unused));
+                            __loop_cont_699: __attribute__((unused));
                         }
-                        __loop_break_681: __attribute__((unused));
+                        __loop_break_699: __attribute__((unused));
 #line 98 "src/main.vl"
                         if (((valid_low && (low_code >= ((uint32_t)(0xDC00)))) && (low_code <= ((uint32_t)(0xDFFF))))) {
 #line 99 "src/main.vl"
@@ -61748,9 +62920,9 @@ bool json_unescape(StrSlice raw, uint8_t* dest, size_t dest_cap, size_t* out_len
                 return false;
             }
         }
-        __loop_cont_679: __attribute__((unused));
+        __loop_cont_697: __attribute__((unused));
     }
-    __loop_break_679: __attribute__((unused));
+    __loop_break_697: __attribute__((unused));
 #line 114 "src/main.vl"
     if ((w_idx < dest_cap)) {
 #line 115 "src/main.vl"
@@ -61834,9 +63006,9 @@ bool parse_u64(StrSlice s, uint64_t* out_val) {
         acc = ((acc * ((uint64_t)(10))) + digit);
 #line 42 "src/main.vl"
         i += 1;
-        __loop_cont_682: __attribute__((unused));
+        __loop_cont_700: __attribute__((unused));
     }
-    __loop_break_682: __attribute__((unused));
+    __loop_break_700: __attribute__((unused));
 #line 45 "src/main.vl"
     if ((out_val != NULL)) {
 #line 46 "src/main.vl"
@@ -61907,9 +63079,9 @@ bool parse_i64(StrSlice s, int64_t* out_val) {
         acc = ((acc * ((uint64_t)(10))) + digit);
 #line 93 "src/main.vl"
         i += 1;
-        __loop_cont_683: __attribute__((unused));
+        __loop_cont_701: __attribute__((unused));
     }
-    __loop_break_683: __attribute__((unused));
+    __loop_break_701: __attribute__((unused));
 #line 96 "src/main.vl"
     if ((out_val != NULL)) {
 #line 97 "src/main.vl"
@@ -62036,9 +63208,9 @@ bool parse_u64_radix(StrSlice s, uint32_t radix, uint64_t* out_val) {
         acc = ((acc * rad_u64) + digit);
 #line 176 "src/main.vl"
         i += 1;
-        __loop_cont_684: __attribute__((unused));
+        __loop_cont_702: __attribute__((unused));
     }
-    __loop_break_684: __attribute__((unused));
+    __loop_break_702: __attribute__((unused));
 #line 179 "src/main.vl"
     if ((out_val != NULL)) {
 #line 180 "src/main.vl"
@@ -62284,11 +63456,11 @@ void json_skip_whitespace(JsonLexer* lex) {
             lex->col = 1;
         } else {
 #line 83 "src/main.vl"
-            goto __loop_break_685;
+            goto __loop_break_703;
         }
-        __loop_cont_685: __attribute__((unused));
+        __loop_cont_703: __attribute__((unused));
     }
-    __loop_break_685: __attribute__((unused));
+    __loop_break_703: __attribute__((unused));
 }
 
 #line 89 "src/main.vl"
@@ -62402,7 +63574,7 @@ JsonToken json_lexer_next(JsonLexer* lex) {
 #line 157 "src/main.vl"
                 closed = true;
 #line 158 "src/main.vl"
-                goto __loop_break_686;
+                goto __loop_break_704;
             }
 #line 160 "src/main.vl"
             if ((sb == ((uint8_t)(92)))) {
@@ -62450,9 +63622,9 @@ JsonToken json_lexer_next(JsonLexer* lex) {
                         lex->col += 1;
 #line 175 "src/main.vl"
                         k += 1;
-                        __loop_cont_687: __attribute__((unused));
+                        __loop_cont_705: __attribute__((unused));
                     }
-                    __loop_break_687: __attribute__((unused));
+                    __loop_break_705: __attribute__((unused));
                 } else {
 #line 178 "src/main.vl"
                     return json_make_error(lex, start_pos, start_line, start_col);
@@ -62468,9 +63640,9 @@ JsonToken json_lexer_next(JsonLexer* lex) {
 #line 184 "src/main.vl"
                 lex->col += 1;
             }
-            __loop_cont_686: __attribute__((unused));
+            __loop_cont_704: __attribute__((unused));
         }
-        __loop_break_686: __attribute__((unused));
+        __loop_break_704: __attribute__((unused));
 #line 187 "src/main.vl"
         if ((!closed)) {
 #line 188 "src/main.vl"
@@ -62570,9 +63742,9 @@ JsonToken json_lexer_next(JsonLexer* lex) {
                 lex->pos += 1;
 #line 269 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_688: __attribute__((unused));
+                __loop_cont_706: __attribute__((unused));
             }
-            __loop_break_688: __attribute__((unused));
+            __loop_break_706: __attribute__((unused));
         } else {
 #line 272 "src/main.vl"
             return json_make_error(lex, start_pos, start_line, start_col);
@@ -62594,9 +63766,9 @@ JsonToken json_lexer_next(JsonLexer* lex) {
                 lex->pos += 1;
 #line 282 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_689: __attribute__((unused));
+                __loop_cont_707: __attribute__((unused));
             }
-            __loop_break_689: __attribute__((unused));
+            __loop_break_707: __attribute__((unused));
         }
 #line 287 "src/main.vl"
         if (((lex->pos < lex->len) && ((lex->src[lex->pos] == ((uint8_t)(101))) || (lex->src[lex->pos] == ((uint8_t)(69)))))) {
@@ -62622,9 +63794,9 @@ JsonToken json_lexer_next(JsonLexer* lex) {
                 lex->pos += 1;
 #line 296 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_690: __attribute__((unused));
+                __loop_cont_708: __attribute__((unused));
             }
-            __loop_break_690: __attribute__((unused));
+            __loop_break_708: __attribute__((unused));
         }
 #line 301 "src/main.vl"
         if (((lex->pos < lex->len) && (!json_is_term_char(lex->src[lex->pos])))) {
@@ -62699,9 +63871,9 @@ bool json_token_is_float(JsonToken* tok) {
         }
 #line 351 "src/main.vl"
         idx += 1;
-        __loop_cont_691: __attribute__((unused));
+        __loop_cont_709: __attribute__((unused));
     }
-    __loop_break_691: __attribute__((unused));
+    __loop_break_709: __attribute__((unused));
 #line 353 "src/main.vl"
     return false;
 }
@@ -62847,9 +64019,9 @@ JsonValue* json_array_get(JsonValue* arr, size_t idx) {
         cur = cur->next;
 #line 35 "src/main.vl"
         i += 1;
-        __loop_cont_692: __attribute__((unused));
+        __loop_cont_710: __attribute__((unused));
     }
-    __loop_break_692: __attribute__((unused));
+    __loop_break_710: __attribute__((unused));
 #line 37 "src/main.vl"
     return cur;
 }
@@ -62888,9 +64060,9 @@ void json_obj_put(JsonValue* obj, StrSlice key, JsonValue* val) {
         }
 #line 56 "src/main.vl"
         cur = cur->next;
-        __loop_cont_693: __attribute__((unused));
+        __loop_cont_711: __attribute__((unused));
     }
-    __loop_break_693: __attribute__((unused));
+    __loop_break_711: __attribute__((unused));
 #line 59 "src/main.vl"
     val->key = key;
 #line 60 "src/main.vl"
@@ -62935,9 +64107,9 @@ JsonValue* json_obj_get(JsonValue* obj, StrSlice key) {
         }
 #line 82 "src/main.vl"
         cur = cur->next;
-        __loop_cont_694: __attribute__((unused));
+        __loop_cont_712: __attribute__((unused));
     }
-    __loop_break_694: __attribute__((unused));
+    __loop_break_712: __attribute__((unused));
 #line 84 "src/main.vl"
     return NULL;
 }
@@ -63081,9 +64253,9 @@ bool json_value_eq(JsonValue* a, JsonValue* b) {
             ca = ca->next;
 #line 157 "src/main.vl"
             cb = cb->next;
-            __loop_cont_695: __attribute__((unused));
+            __loop_cont_713: __attribute__((unused));
         }
-        __loop_break_695: __attribute__((unused));
+        __loop_break_713: __attribute__((unused));
 #line 159 "src/main.vl"
         return ((ca == NULL) && (cb == NULL));
     }
@@ -63107,9 +64279,9 @@ bool json_value_eq(JsonValue* a, JsonValue* b) {
             }
 #line 167 "src/main.vl"
             ca = ca->next;
-            __loop_cont_696: __attribute__((unused));
+            __loop_cont_714: __attribute__((unused));
         }
-        __loop_break_696: __attribute__((unused));
+        __loop_break_714: __attribute__((unused));
 #line 169 "src/main.vl"
         return true;
     }
@@ -63161,9 +64333,9 @@ JsonValue* json_value_clone(Arena* a, JsonValue* v) {
             json_array_push(arr, json_value_clone(a, cur));
 #line 187 "src/main.vl"
             cur = cur->next;
-            __loop_cont_697: __attribute__((unused));
+            __loop_cont_715: __attribute__((unused));
         }
-        __loop_break_697: __attribute__((unused));
+        __loop_break_715: __attribute__((unused));
 #line 189 "src/main.vl"
         return arr;
     }
@@ -63179,9 +64351,9 @@ JsonValue* json_value_clone(Arena* a, JsonValue* v) {
             json_obj_put(obj, cur->key, json_value_clone(a, cur));
 #line 196 "src/main.vl"
             cur = cur->next;
-            __loop_cont_698: __attribute__((unused));
+            __loop_cont_716: __attribute__((unused));
         }
-        __loop_break_698: __attribute__((unused));
+        __loop_break_716: __attribute__((unused));
 #line 198 "src/main.vl"
         return obj;
     }
@@ -63465,9 +64637,9 @@ void json_heap_free(JsonValue* v) {
             json_heap_free(c);
 #line 160 "src/main.vl"
             c = next_c;
-            __loop_cont_699: __attribute__((unused));
+            __loop_cont_717: __attribute__((unused));
         }
-        __loop_break_699: __attribute__((unused));
+        __loop_break_717: __attribute__((unused));
     }
 #line 163 "src/main.vl"
     heap_free(((uint8_t*)(v)));
@@ -63717,9 +64889,9 @@ bool slice_has_escape(StrSlice s) {
         }
 #line 41 "src/main.vl"
         i += 1;
-        __loop_cont_700: __attribute__((unused));
+        __loop_cont_718: __attribute__((unused));
     }
-    __loop_break_700: __attribute__((unused));
+    __loop_break_718: __attribute__((unused));
 #line 43 "src/main.vl"
     return false;
 }
@@ -63862,7 +65034,7 @@ JsonValue* json_parse_value(JsonParser* p) {
 #line 131 "src/main.vl"
             if ((sep.kind == JSON_TOK_ARR_END)) {
 #line 132 "src/main.vl"
-                goto __loop_break_701;
+                goto __loop_break_719;
             }
 #line 134 "src/main.vl"
             if ((sep.kind == JSON_TOK_COMMA)) {
@@ -63881,9 +65053,9 @@ JsonValue* json_parse_value(JsonParser* p) {
 #line 142 "src/main.vl"
                 return NULL;
             }
-            __loop_cont_701: __attribute__((unused));
+            __loop_cont_719: __attribute__((unused));
         }
-        __loop_break_701: __attribute__((unused));
+        __loop_break_719: __attribute__((unused));
 #line 145 "src/main.vl"
         return arr;
     }
@@ -63938,7 +65110,7 @@ JsonValue* json_parse_value(JsonParser* p) {
 #line 175 "src/main.vl"
             if ((sep.kind == JSON_TOK_OBJ_END)) {
 #line 176 "src/main.vl"
-                goto __loop_break_702;
+                goto __loop_break_720;
             }
 #line 178 "src/main.vl"
             if ((sep.kind == JSON_TOK_COMMA)) {
@@ -63957,9 +65129,9 @@ JsonValue* json_parse_value(JsonParser* p) {
 #line 186 "src/main.vl"
                 return NULL;
             }
-            __loop_cont_702: __attribute__((unused));
+            __loop_cont_720: __attribute__((unused));
         }
-        __loop_break_702: __attribute__((unused));
+        __loop_break_720: __attribute__((unused));
 #line 189 "src/main.vl"
         return obj;
     }
@@ -64228,9 +65400,9 @@ void json_write_escaped_str(StrBuilder* sb, StrSlice s) {
             }
 #line 47 "src/main.vl"
             i += 1;
-            __loop_cont_703: __attribute__((unused));
+            __loop_cont_721: __attribute__((unused));
         }
-        __loop_break_703: __attribute__((unused));
+        __loop_break_721: __attribute__((unused));
     }
 #line 50 "src/main.vl"
     sb_append_byte(sb, ((uint8_t)(34)));
@@ -64253,13 +65425,13 @@ StrSlice trim_json_float(StrSlice s) {
 #line 61 "src/main.vl"
             dot_idx = i;
 #line 62 "src/main.vl"
-            goto __loop_break_704;
+            goto __loop_break_722;
         }
 #line 64 "src/main.vl"
         i += 1;
-        __loop_cont_704: __attribute__((unused));
+        __loop_cont_722: __attribute__((unused));
     }
-    __loop_break_704: __attribute__((unused));
+    __loop_break_722: __attribute__((unused));
 #line 66 "src/main.vl"
     if ((!has_dot)) {
 #line 66 "src/main.vl"
@@ -64271,9 +65443,9 @@ StrSlice trim_json_float(StrSlice s) {
     for (int32_t it = 0; (((end > (dot_idx + 2)) && (s.ptr[(end - 1)] == ((uint8_t)(48))))); it++) {
 #line 70 "src/main.vl"
         end -= 1;
-        __loop_cont_705: __attribute__((unused));
+        __loop_cont_723: __attribute__((unused));
     }
-    __loop_break_705: __attribute__((unused));
+    __loop_break_723: __attribute__((unused));
 #line 72 "src/main.vl"
     return slice_sub(s, 0, end);
 }
@@ -64297,9 +65469,9 @@ void json_write_indent(StrBuilder* sb, int32_t depth, int32_t indent_size) {
         sb_append_byte(sb, ((uint8_t)(32)));
 #line 83 "src/main.vl"
         i += 1;
-        __loop_cont_706: __attribute__((unused));
+        __loop_cont_724: __attribute__((unused));
     }
-    __loop_break_706: __attribute__((unused));
+    __loop_break_724: __attribute__((unused));
 }
 
 #line 88 "src/main.vl"
@@ -64387,9 +65559,9 @@ void json_write_internal(StrBuilder* sb, JsonValue* v, int32_t depth, int32_t in
             }
 #line 140 "src/main.vl"
             cur = cur->next;
-            __loop_cont_707: __attribute__((unused));
+            __loop_cont_725: __attribute__((unused));
         }
-        __loop_break_707: __attribute__((unused));
+        __loop_break_725: __attribute__((unused));
 #line 142 "src/main.vl"
         json_write_indent(sb, depth, indent_size);
 #line 143 "src/main.vl"
@@ -64433,9 +65605,9 @@ void json_write_internal(StrBuilder* sb, JsonValue* v, int32_t depth, int32_t in
             }
 #line 166 "src/main.vl"
             cur = cur->next;
-            __loop_cont_708: __attribute__((unused));
+            __loop_cont_726: __attribute__((unused));
         }
-        __loop_break_708: __attribute__((unused));
+        __loop_break_726: __attribute__((unused));
 #line 168 "src/main.vl"
         json_write_indent(sb, depth, indent_size);
 #line 169 "src/main.vl"
@@ -64577,9 +65749,9 @@ bool parse_semver_component(const char* s, size_t start_idx, size_t end_idx, int
         val = ((val * 10) + ((int64_t)((c - '0'))));
 #line 38 "src/main.vl"
         i += 1;
-        __loop_cont_709: __attribute__((unused));
+        __loop_cont_727: __attribute__((unused));
     }
-    __loop_break_709: __attribute__((unused));
+    __loop_break_727: __attribute__((unused));
 #line 40 "src/main.vl"
     out_val[0] = val;
 #line 41 "src/main.vl"
@@ -64620,9 +65792,9 @@ SemVer semver_parse(const char* s) {
     for (int32_t it = 0; ((((core_end < slen) && velo_cmp_ne_u_s(s[core_end], '-')) && velo_cmp_ne_u_s(s[core_end], '+'))); it++) {
 #line 61 "src/main.vl"
         core_end += 1;
-        __loop_cont_710: __attribute__((unused));
+        __loop_cont_728: __attribute__((unused));
     }
-    __loop_break_710: __attribute__((unused));
+    __loop_break_728: __attribute__((unused));
 #line 65 "src/main.vl"
     size_t dot1 = slen;
 #line 66 "src/main.vl"
@@ -64649,9 +65821,9 @@ SemVer semver_parse(const char* s) {
         }
 #line 79 "src/main.vl"
         i += 1;
-        __loop_cont_711: __attribute__((unused));
+        __loop_cont_729: __attribute__((unused));
     }
-    __loop_break_711: __attribute__((unused));
+    __loop_break_729: __attribute__((unused));
 #line 82 "src/main.vl"
     if (((dot1 == slen) || (dot2 == slen))) {
 #line 83 "src/main.vl"
@@ -64825,9 +65997,9 @@ SemVerReq semver_parse_req(const char* req_str) {
     for (int32_t it = 0; (((v_start < tlen) && (velo_cmp_eq_u_s(trimmed[v_start], ' ') || velo_cmp_eq_u_s(trimmed[v_start], '\t')))); it++) {
 #line 186 "src/main.vl"
         v_start += 1;
-        __loop_cont_712: __attribute__((unused));
+        __loop_cont_730: __attribute__((unused));
     }
-    __loop_break_712: __attribute__((unused));
+    __loop_break_730: __attribute__((unused));
 #line 188 "src/main.vl"
     if ((v_start >= tlen)) {
 #line 189 "src/main.vl"
@@ -64854,9 +66026,9 @@ SemVerReq semver_parse_req(const char* req_str) {
         }
 #line 204 "src/main.vl"
         p += 1;
-        __loop_cont_713: __attribute__((unused));
+        __loop_cont_731: __attribute__((unused));
     }
-    __loop_break_713: __attribute__((unused));
+    __loop_break_731: __attribute__((unused));
 #line 208 "src/main.vl"
     SemVer parsed = semver_parse(v_str);
 #line 209 "src/main.vl"
@@ -64874,9 +66046,9 @@ SemVerReq semver_parse_req(const char* req_str) {
             }
 #line 215 "src/main.vl"
             d += 1;
-            __loop_cont_714: __attribute__((unused));
+            __loop_cont_732: __attribute__((unused));
         }
-        __loop_break_714: __attribute__((unused));
+        __loop_break_732: __attribute__((unused));
 #line 217 "src/main.vl"
         if ((dot_count == 0)) {
 #line 219 "src/main.vl"
@@ -64983,9 +66155,9 @@ const char* json_slice_to_str(StrSlice s) {
         buf[i] = s.ptr[i];
 #line 32 "src/main.vl"
         i += 1;
-        __loop_cont_715: __attribute__((unused));
+        __loop_cont_733: __attribute__((unused));
     }
-    __loop_break_715: __attribute__((unused));
+    __loop_break_733: __attribute__((unused));
 #line 34 "src/main.vl"
     buf[s.len] = ((uint8_t)(0));
 #line 35 "src/main.vl"
@@ -65474,9 +66646,9 @@ DepLocation manifest_resolve_dep_full(const char* m_dir, DependencySpec* dep, bo
             }
 #line 342 "src/main.vl"
             cur_child = cur_child->next;
-            __loop_cont_716: __attribute__((unused));
+            __loop_cont_734: __attribute__((unused));
         }
-        __loop_break_716: __attribute__((unused));
+        __loop_break_734: __attribute__((unused));
 #line 345 "src/main.vl"
         if ((best_obj == NULL)) {
 #line 346 "src/main.vl"
@@ -65613,16 +66785,16 @@ void mlex_advance(ManifestLexer* lex) {
             for (int32_t it = 0; (((lex->pos < n) && velo_cmp_ne_u_s(src[lex->pos], '\n'))); it++) {
 #line 100 "src/main.vl"
                 lex->pos += 1;
-                __loop_cont_718: __attribute__((unused));
+                __loop_cont_736: __attribute__((unused));
             }
-            __loop_break_718: __attribute__((unused));
+            __loop_break_736: __attribute__((unused));
         } else {
 #line 101 "src/main.vl"
-            goto __loop_break_717;
+            goto __loop_break_735;
         }
-        __loop_cont_717: __attribute__((unused));
+        __loop_cont_735: __attribute__((unused));
     }
-    __loop_break_717: __attribute__((unused));
+    __loop_break_735: __attribute__((unused));
 #line 103 "src/main.vl"
     if ((lex->pos >= n)) {
 #line 103 "src/main.vl"
@@ -65803,9 +66975,9 @@ void mlex_advance(ManifestLexer* lex) {
             lex->pos += 1;
 #line 131 "src/main.vl"
             lex->col += 1;
-            __loop_cont_719: __attribute__((unused));
+            __loop_cont_737: __attribute__((unused));
         }
-        __loop_break_719: __attribute__((unused));
+        __loop_break_737: __attribute__((unused));
 #line 133 "src/main.vl"
         if ((lex->pos >= n)) {
 #line 133 "src/main.vl"
@@ -65839,7 +67011,7 @@ void mlex_advance(ManifestLexer* lex) {
 #line 143 "src/main.vl"
             if ((!is_id)) {
 #line 143 "src/main.vl"
-                goto __loop_break_720;
+                goto __loop_break_738;
             }
 #line 144 "src/main.vl"
             sb_append_char((&(sb)), ic);
@@ -65847,9 +67019,9 @@ void mlex_advance(ManifestLexer* lex) {
             lex->pos += 1;
 #line 145 "src/main.vl"
             lex->col += 1;
-            __loop_cont_720: __attribute__((unused));
+            __loop_cont_738: __attribute__((unused));
         }
-        __loop_break_720: __attribute__((unused));
+        __loop_break_738: __attribute__((unused));
 #line 147 "src/main.vl"
         lex->cur_kind = MTOK_IDENT;
 #line 147 "src/main.vl"
@@ -65935,11 +67107,11 @@ void parse_str_list(ManifestLexer* lex, ManifestStringItem** first_out, int32_t*
             mlex_advance(lex);
         } else {
 #line 172 "src/main.vl"
-            goto __loop_break_721;
+            goto __loop_break_739;
         }
-        __loop_cont_721: __attribute__((unused));
+        __loop_cont_739: __attribute__((unused));
     }
-    __loop_break_721: __attribute__((unused));
+    __loop_break_739: __attribute__((unused));
 #line 174 "src/main.vl"
     mlex_expect(lex, MTOK_RBRACKET, "expected ']' closing list");
 }
@@ -66075,9 +67247,9 @@ void parse_manifest_pkg(ManifestLexer* lex, PackageManifest* m) {
 #line 194 "src/main.vl"
             return;
         }
-        __loop_cont_722: __attribute__((unused));
+        __loop_cont_740: __attribute__((unused));
     }
-    __loop_break_722: __attribute__((unused));
+    __loop_break_740: __attribute__((unused));
 #line 197 "src/main.vl"
     mlex_expect(lex, MTOK_RBRACE, "expected '}' closing 'pkg' block");
 }
@@ -66227,9 +67399,9 @@ void parse_manifest_deps(ManifestLexer* lex, PackageManifest* m) {
         last = dep;
 #line 234 "src/main.vl"
         m->dep_count += 1;
-        __loop_cont_723: __attribute__((unused));
+        __loop_cont_741: __attribute__((unused));
     }
-    __loop_break_723: __attribute__((unused));
+    __loop_break_741: __attribute__((unused));
 #line 236 "src/main.vl"
     mlex_expect(lex, MTOK_RBRACE, "expected '}' closing 'deps' block");
 }
@@ -66288,9 +67460,9 @@ void parse_manifest_link(ManifestLexer* lex, PackageManifest* m) {
 #line 251 "src/main.vl"
             return;
         }
-        __loop_cont_724: __attribute__((unused));
+        __loop_cont_742: __attribute__((unused));
     }
-    __loop_break_724: __attribute__((unused));
+    __loop_break_742: __attribute__((unused));
 #line 254 "src/main.vl"
     mlex_expect(lex, MTOK_RBRACE, "expected '}' closing 'link' block");
 }
@@ -66329,7 +67501,7 @@ PackageManifest manifest_parse(const char* source, const char* filename) {
 #line 279 "src/main.vl"
                 mlex_set_err((&(lex)), lex.cur_line, lex.cur_col, "duplicate 'pkg' block");
 #line 279 "src/main.vl"
-                goto __loop_break_725;
+                goto __loop_break_743;
             }
 #line 280 "src/main.vl"
             has_pkg = true;
@@ -66357,11 +67529,11 @@ PackageManifest manifest_parse(const char* source, const char* filename) {
 #line 287 "src/main.vl"
             mlex_set_err((&(lex)), lex.cur_line, lex.cur_col, sb_to_string((&(sb))));
 #line 287 "src/main.vl"
-            goto __loop_break_725;
+            goto __loop_break_743;
         }
-        __loop_cont_725: __attribute__((unused));
+        __loop_cont_743: __attribute__((unused));
     }
-    __loop_break_725: __attribute__((unused));
+    __loop_break_743: __attribute__((unused));
 #line 290 "src/main.vl"
     if (lex.has_error) {
 #line 290 "src/main.vl"
@@ -66452,9 +67624,9 @@ DependencySpec* manifest_find_dep(PackageManifest* m, const char* name) {
         }
 #line 314 "src/main.vl"
         cur = cur->next;
-        __loop_cont_726: __attribute__((unused));
+        __loop_cont_744: __attribute__((unused));
     }
-    __loop_break_726: __attribute__((unused));
+    __loop_break_744: __attribute__((unused));
 #line 316 "src/main.vl"
     return NULL;
 }
@@ -66485,9 +67657,9 @@ const char* pkg_split_import_name(const char* mod_path, const char** out_sub) {
         }
 #line 22 "src/main.vl"
         i += 1;
-        __loop_cont_727: __attribute__((unused));
+        __loop_cont_745: __attribute__((unused));
     }
-    __loop_break_727: __attribute__((unused));
+    __loop_break_745: __attribute__((unused));
 #line 24 "src/main.vl"
     if ((!velo_str_ends_with(mod_path, ".vl"))) {
 #line 25 "src/main.vl"
@@ -66514,9 +67686,9 @@ const char* pkg_split_import_name(const char* mod_path, const char** out_sub) {
                     }
 #line 34 "src/main.vl"
                     k += 1;
-                    __loop_cont_729: __attribute__((unused));
+                    __loop_cont_747: __attribute__((unused));
                 }
-                __loop_break_729: __attribute__((unused));
+                __loop_break_747: __attribute__((unused));
 #line 36 "src/main.vl"
                 sb_append_str((&(sub_sb)), ".vl");
 #line 37 "src/main.vl"
@@ -66526,9 +67698,9 @@ const char* pkg_split_import_name(const char* mod_path, const char** out_sub) {
             }
 #line 40 "src/main.vl"
             d += 1;
-            __loop_cont_728: __attribute__((unused));
+            __loop_cont_746: __attribute__((unused));
         }
-        __loop_break_728: __attribute__((unused));
+        __loop_break_746: __attribute__((unused));
     }
 #line 43 "src/main.vl"
     return mod_path;
@@ -66563,15 +67735,15 @@ const char* pkg_find_enclosing_root(const char* start_dir) {
 #line 60 "src/main.vl"
         if (((norm_next != NULL && norm_cur != NULL) ? (strcmp(norm_next, norm_cur) == 0) : (norm_next == norm_cur))) {
 #line 60 "src/main.vl"
-            goto __loop_break_730;
+            goto __loop_break_748;
         }
 #line 61 "src/main.vl"
         cur = norm_next;
 #line 62 "src/main.vl"
         hops += 1;
-        __loop_cont_730: __attribute__((unused));
+        __loop_cont_748: __attribute__((unused));
     }
-    __loop_break_730: __attribute__((unused));
+    __loop_break_748: __attribute__((unused));
 #line 64 "src/main.vl"
     if (fs_exists("velo.pkg")) {
 #line 64 "src/main.vl"
@@ -66745,7 +67917,7 @@ const char* resolve_local_or_pkg_import(const char* dir, const char* mod_path) {
 #line 139 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(proj_root)), 0)) {
 #line 139 "src/main.vl"
-            goto __loop_break_731;
+            goto __loop_break_749;
         }
 #line 140 "src/main.vl"
         const char* dep_dir = pkg_locate_dep_dir(proj_root, pkg_name);
@@ -66768,15 +67940,15 @@ const char* resolve_local_or_pkg_import(const char* dir, const char* mod_path) {
 #line 148 "src/main.vl"
         if (((norm_parent != NULL && norm_root != NULL) ? (strcmp(norm_parent, norm_root) == 0) : (norm_parent == norm_root))) {
 #line 148 "src/main.vl"
-            goto __loop_break_731;
+            goto __loop_break_749;
         }
 #line 149 "src/main.vl"
         scan_dir = norm_parent;
 #line 150 "src/main.vl"
         depth += 1;
-        __loop_cont_731: __attribute__((unused));
+        __loop_cont_749: __attribute__((unused));
     }
-    __loop_break_731: __attribute__((unused));
+    __loop_break_749: __attribute__((unused));
 #line 152 "src/main.vl"
     return rel;
 }
@@ -66812,9 +67984,9 @@ bool is_file_visited(CompilerDriver* d, const char* path) {
         }
 #line 72 "src/main.vl"
         cur = cur->next;
-        __loop_cont_732: __attribute__((unused));
+        __loop_cont_750: __attribute__((unused));
     }
-    __loop_break_732: __attribute__((unused));
+    __loop_break_750: __attribute__((unused));
 #line 74 "src/main.vl"
     return false;
 }
@@ -66935,9 +68107,9 @@ const char* std_module_to_rel_path(const char* mod_path) {
         }
 #line 149 "src/main.vl"
         i += 1;
-        __loop_cont_733: __attribute__((unused));
+        __loop_cont_751: __attribute__((unused));
     }
-    __loop_break_733: __attribute__((unused));
+    __loop_break_751: __attribute__((unused));
 #line 151 "src/main.vl"
     buf[plen] = '.';
 #line 152 "src/main.vl"
@@ -66976,9 +68148,9 @@ const char* resolve_binary_relative_std(const char* rel_file) {
         cur_dir = path_dirname_to_str(cur_dir);
 #line 168 "src/main.vl"
         hops += 1;
-        __loop_cont_734: __attribute__((unused));
+        __loop_cont_752: __attribute__((unused));
     }
-    __loop_break_734: __attribute__((unused));
+    __loop_break_752: __attribute__((unused));
 #line 170 "src/main.vl"
     return "";
 }
@@ -67225,9 +68397,9 @@ void load_file_and_deps_ex(CompilerDriver* d, const char* raw_path, bool is_std)
         }
 #line 304 "src/main.vl"
         cur = cur->next;
-        __loop_cont_735: __attribute__((unused));
+        __loop_cont_753: __attribute__((unused));
     }
-    __loop_break_735: __attribute__((unused));
+    __loop_break_753: __attribute__((unused));
 #line 308 "src/main.vl"
     StmtNode* decl = prog->first_decl;
 #line 309 "src/main.vl"
@@ -67267,9 +68439,9 @@ void load_file_and_deps_ex(CompilerDriver* d, const char* raw_path, bool is_std)
         }
 #line 330 "src/main.vl"
         decl = nxt;
-        __loop_cont_736: __attribute__((unused));
+        __loop_cont_754: __attribute__((unused));
     }
-    __loop_break_736: __attribute__((unused));
+    __loop_break_754: __attribute__((unused));
 #line 257 "src/main.vl"
     heap_free_str(source);
 }
@@ -67423,9 +68595,9 @@ void check_bootstrap_budget_content(const char* path, const char* content) {
         }
 #line 23 "src/main.vl"
         i += 1;
-        __loop_cont_737: __attribute__((unused));
+        __loop_cont_755: __attribute__((unused));
     }
-    __loop_break_737: __attribute__((unused));
+    __loop_break_755: __attribute__((unused));
 #line 26 "src/main.vl"
     size_t max_lines = 90000;
 #line 27 "src/main.vl"
@@ -67663,9 +68835,9 @@ bool recon_starts_with(const char* s, const char* prefix) {
         }
 #line 31 "src/main.vl"
         i += 1;
-        __loop_cont_738: __attribute__((unused));
+        __loop_cont_756: __attribute__((unused));
     }
-    __loop_break_738: __attribute__((unused));
+    __loop_break_756: __attribute__((unused));
 #line 33 "src/main.vl"
     return true;
 }
@@ -67700,13 +68872,13 @@ int32_t recon_rfind(const char* s, const char* needle) {
 #line 51 "src/main.vl"
                 matches = false;
 #line 52 "src/main.vl"
-                goto __loop_break_740;
+                goto __loop_break_758;
             }
 #line 54 "src/main.vl"
             j += 1;
-            __loop_cont_740: __attribute__((unused));
+            __loop_cont_758: __attribute__((unused));
         }
-        __loop_break_740: __attribute__((unused));
+        __loop_break_758: __attribute__((unused));
 #line 56 "src/main.vl"
         if (matches) {
 #line 57 "src/main.vl"
@@ -67714,9 +68886,9 @@ int32_t recon_rfind(const char* s, const char* needle) {
         }
 #line 59 "src/main.vl"
         i += 1;
-        __loop_cont_739: __attribute__((unused));
+        __loop_cont_757: __attribute__((unused));
     }
-    __loop_break_739: __attribute__((unused));
+    __loop_break_757: __attribute__((unused));
 #line 61 "src/main.vl"
     return last;
 }
@@ -67750,9 +68922,9 @@ bool recon_is_single_file(const char* source) {
             for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '\n'))); it++) {
 #line 81 "src/main.vl"
                 i += 1;
-                __loop_cont_742: __attribute__((unused));
+                __loop_cont_760: __attribute__((unused));
             }
-            __loop_break_742: __attribute__((unused));
+            __loop_break_760: __attribute__((unused));
         } else
 #line 83 "src/main.vl"
         if (((velo_cmp_eq_u_s(c, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(source[(i + 1)], '*'))) {
@@ -67762,9 +68934,9 @@ bool recon_is_single_file(const char* source) {
             for (int32_t it = 0; ((((i + 1) < n) && (!(velo_cmp_eq_u_s(source[i], '*') && velo_cmp_eq_u_s(source[(i + 1)], '/'))))); it++) {
 #line 86 "src/main.vl"
                 i += 1;
-                __loop_cont_743: __attribute__((unused));
+                __loop_cont_761: __attribute__((unused));
             }
-            __loop_break_743: __attribute__((unused));
+            __loop_break_761: __attribute__((unused));
 #line 88 "src/main.vl"
             if (((i + 1) < n)) {
 #line 89 "src/main.vl"
@@ -67787,9 +68959,9 @@ bool recon_is_single_file(const char* source) {
                 }
 #line 99 "src/main.vl"
                 i += 1;
-                __loop_cont_744: __attribute__((unused));
+                __loop_cont_762: __attribute__((unused));
             }
-            __loop_break_744: __attribute__((unused));
+            __loop_break_762: __attribute__((unused));
 #line 101 "src/main.vl"
             if ((i < n)) {
 #line 102 "src/main.vl"
@@ -67804,9 +68976,9 @@ bool recon_is_single_file(const char* source) {
             for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '`'))); it++) {
 #line 107 "src/main.vl"
                 i += 1;
-                __loop_cont_745: __attribute__((unused));
+                __loop_cont_763: __attribute__((unused));
             }
-            __loop_break_745: __attribute__((unused));
+            __loop_break_763: __attribute__((unused));
 #line 109 "src/main.vl"
             if ((i < n)) {
 #line 110 "src/main.vl"
@@ -67821,9 +68993,9 @@ bool recon_is_single_file(const char* source) {
             for (int32_t it = 0; (((i < n) && is_ident_part(source[i]))); it++) {
 #line 115 "src/main.vl"
                 i += 1;
-                __loop_cont_746: __attribute__((unused));
+                __loop_cont_764: __attribute__((unused));
             }
-            __loop_break_746: __attribute__((unused));
+            __loop_break_764: __attribute__((unused));
 #line 117 "src/main.vl"
             const char* id = copy_slice_to_string(source, start, (i - start));
 #line 118 "src/main.vl"
@@ -67847,9 +69019,9 @@ bool recon_is_single_file(const char* source) {
                         for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '\n'))); it++) {
 #line 127 "src/main.vl"
                             i += 1;
-                            __loop_cont_748: __attribute__((unused));
+                            __loop_cont_766: __attribute__((unused));
                         }
-                        __loop_break_748: __attribute__((unused));
+                        __loop_break_766: __attribute__((unused));
                     } else
 #line 129 "src/main.vl"
                     if (((velo_cmp_eq_u_s(sc, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(source[(i + 1)], '*'))) {
@@ -67859,9 +69031,9 @@ bool recon_is_single_file(const char* source) {
                         for (int32_t it = 0; ((((i + 1) < n) && (!(velo_cmp_eq_u_s(source[i], '*') && velo_cmp_eq_u_s(source[(i + 1)], '/'))))); it++) {
 #line 132 "src/main.vl"
                             i += 1;
-                            __loop_cont_749: __attribute__((unused));
+                            __loop_cont_767: __attribute__((unused));
                         }
-                        __loop_break_749: __attribute__((unused));
+                        __loop_break_767: __attribute__((unused));
 #line 134 "src/main.vl"
                         if (((i + 1) < n)) {
 #line 135 "src/main.vl"
@@ -67874,9 +69046,9 @@ bool recon_is_single_file(const char* source) {
 #line 140 "src/main.vl"
                         scanning = false;
                     }
-                    __loop_cont_747: __attribute__((unused));
+                    __loop_cont_765: __attribute__((unused));
                 }
-                __loop_break_747: __attribute__((unused));
+                __loop_break_765: __attribute__((unused));
 #line 143 "src/main.vl"
                 if (((i < n) && velo_cmp_eq_u_s(source[i], '"'))) {
 #line 144 "src/main.vl"
@@ -67892,9 +69064,9 @@ bool recon_is_single_file(const char* source) {
                         }
 #line 150 "src/main.vl"
                         i += 1;
-                        __loop_cont_750: __attribute__((unused));
+                        __loop_cont_768: __attribute__((unused));
                     }
-                    __loop_break_750: __attribute__((unused));
+                    __loop_break_768: __attribute__((unused));
 #line 152 "src/main.vl"
                     const char* qmod = copy_slice_to_string(source, qstart, (i - qstart));
 #line 153 "src/main.vl"
@@ -67916,9 +69088,9 @@ bool recon_is_single_file(const char* source) {
                     for (int32_t it = 0; (((i < n) && (is_ident_part(source[i]) || velo_cmp_eq_u_s(source[i], '.')))); it++) {
 #line 162 "src/main.vl"
                         i += 1;
-                        __loop_cont_751: __attribute__((unused));
+                        __loop_cont_769: __attribute__((unused));
                     }
-                    __loop_break_751: __attribute__((unused));
+                    __loop_break_769: __attribute__((unused));
 #line 164 "src/main.vl"
                     const char* dmod = copy_slice_to_string(source, mstart, (i - mstart));
 #line 165 "src/main.vl"
@@ -67932,9 +69104,9 @@ bool recon_is_single_file(const char* source) {
 #line 171 "src/main.vl"
             i += 1;
         }
-        __loop_cont_741: __attribute__((unused));
+        __loop_cont_759: __attribute__((unused));
     }
-    __loop_break_741: __attribute__((unused));
+    __loop_break_759: __attribute__((unused));
 #line 174 "src/main.vl"
     return true;
 }
@@ -67965,9 +69137,9 @@ void recon_emit_pretty(const char* captured, const char* src_path) {
         }
 #line 193 "src/main.vl"
         i += 1;
-        __loop_cont_752: __attribute__((unused));
+        __loop_cont_770: __attribute__((unused));
     }
-    __loop_break_752: __attribute__((unused));
+    __loop_break_770: __attribute__((unused));
 #line 196 "src/main.vl"
     size_t* starts = ((size_t*)velo_mem_alloc(sizeof(size_t), (size_t)(line_count)));
 #line 197 "src/main.vl"
@@ -68000,9 +69172,9 @@ void recon_emit_pretty(const char* captured, const char* src_path) {
         }
 #line 213 "src/main.vl"
         i += 1;
-        __loop_cont_753: __attribute__((unused));
+        __loop_cont_771: __attribute__((unused));
     }
-    __loop_break_753: __attribute__((unused));
+    __loop_break_771: __attribute__((unused));
 #line 216 "src/main.vl"
     size_t k = 0;
 #line 217 "src/main.vl"
@@ -68056,9 +69228,9 @@ void recon_emit_pretty(const char* captured, const char* src_path) {
                     for (int32_t it = 0; ((velo_cmp_gt_u_s(cs, 0) && is_digit(rest[(cs - 1)]))); it++) {
 #line 247 "src/main.vl"
                         cs -= 1;
-                        __loop_cont_755: __attribute__((unused));
+                        __loop_cont_773: __attribute__((unused));
                     }
-                    __loop_break_755: __attribute__((unused));
+                    __loop_break_773: __attribute__((unused));
 #line 249 "src/main.vl"
                     if ((((cs < le) && velo_cmp_gt_u_s(cs, 0)) && velo_cmp_eq_u_s(rest[(cs - 1)], ':'))) {
 #line 250 "src/main.vl"
@@ -68067,9 +69239,9 @@ void recon_emit_pretty(const char* captured, const char* src_path) {
                         for (int32_t it = 0; ((velo_cmp_gt_u_s(ls, 0) && is_digit(rest[(ls - 1)]))); it++) {
 #line 252 "src/main.vl"
                             ls -= 1;
-                            __loop_cont_756: __attribute__((unused));
+                            __loop_cont_774: __attribute__((unused));
                         }
-                        __loop_break_756: __attribute__((unused));
+                        __loop_break_774: __attribute__((unused));
 #line 254 "src/main.vl"
                         if (((((ls < (cs - 1)) && velo_cmp_gt_u_s(ls, 0)) && velo_cmp_eq_u_s(rest[(ls - 1)], ':')) && velo_cmp_gt_u_s(ls, 1))) {
 #line 255 "src/main.vl"
@@ -68099,9 +69271,9 @@ void recon_emit_pretty(const char* captured, const char* src_path) {
         }
 #line 271 "src/main.vl"
         k += 1;
-        __loop_cont_754: __attribute__((unused));
+        __loop_cont_772: __attribute__((unused));
     }
-    __loop_break_754: __attribute__((unused));
+    __loop_break_772: __attribute__((unused));
 #line 274 "src/main.vl"
     if ((source != NULL)) {
 #line 275 "src/main.vl"
@@ -68147,9 +69319,9 @@ bool check_starts_with(const char* s, const char* prefix) {
         }
 #line 66 "src/main.vl"
         i += 1;
-        __loop_cont_757: __attribute__((unused));
+        __loop_cont_775: __attribute__((unused));
     }
-    __loop_break_757: __attribute__((unused));
+    __loop_break_775: __attribute__((unused));
 #line 68 "src/main.vl"
     return true;
 }
@@ -68182,9 +69354,9 @@ int32_t check_rfind(const char* s, const char* needle) {
         }
 #line 86 "src/main.vl"
         i += 1;
-        __loop_cont_758: __attribute__((unused));
+        __loop_cont_776: __attribute__((unused));
     }
-    __loop_break_758: __attribute__((unused));
+    __loop_break_776: __attribute__((unused));
 #line 88 "src/main.vl"
     return last;
 }
@@ -68204,9 +69376,9 @@ bool check_match_at(const char* s, const char* needle, size_t start) {
         }
 #line 99 "src/main.vl"
         j += 1;
-        __loop_cont_759: __attribute__((unused));
+        __loop_cont_777: __attribute__((unused));
     }
-    __loop_break_759: __attribute__((unused));
+    __loop_break_777: __attribute__((unused));
 #line 101 "src/main.vl"
     return true;
 }
@@ -68251,13 +69423,13 @@ void check_json_escape(StringBuilder* sb, const char* s) {
         }
 #line 123 "src/main.vl"
         i += 1;
-        __loop_cont_760: __attribute__((unused));
+        __loop_cont_778: __attribute__((unused));
     }
-    __loop_break_760: __attribute__((unused));
+    __loop_break_778: __attribute__((unused));
 }
 
 #line 131 "src/main.vl"
-void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* src_path) {
+void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* src_path, int32_t diag_idx) {
 #line 132 "src/main.vl"
     size_t n = ((usize)strlen(line_text));
 #line 133 "src/main.vl"
@@ -68292,9 +69464,9 @@ void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* sr
         for (int32_t it = 0; ((velo_cmp_gt_u_s(cs, 0) && is_digit(rest[(cs - 1)]))); it++) {
 #line 151 "src/main.vl"
             cs -= 1;
-            __loop_cont_761: __attribute__((unused));
+            __loop_cont_779: __attribute__((unused));
         }
-        __loop_break_761: __attribute__((unused));
+        __loop_break_779: __attribute__((unused));
 #line 153 "src/main.vl"
         if ((((cs < le) && velo_cmp_gt_u_s(cs, 0)) && velo_cmp_eq_u_s(rest[(cs - 1)], ':'))) {
 #line 154 "src/main.vl"
@@ -68303,9 +69475,9 @@ void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* sr
             for (int32_t it = 0; ((velo_cmp_gt_u_s(ls, 0) && is_digit(rest[(ls - 1)]))); it++) {
 #line 156 "src/main.vl"
                 ls -= 1;
-                __loop_cont_762: __attribute__((unused));
+                __loop_cont_780: __attribute__((unused));
             }
-            __loop_break_762: __attribute__((unused));
+            __loop_break_780: __attribute__((unused));
 #line 158 "src/main.vl"
             if (((((ls < (cs - 1)) && velo_cmp_gt_u_s(ls, 0)) && velo_cmp_eq_u_s(rest[(ls - 1)], ':')) && velo_cmp_gt_u_s(ls, 1))) {
 #line 159 "src/main.vl"
@@ -68320,371 +69492,386 @@ void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* sr
                 if (((((ffile != NULL && "semantic" != NULL) ? (strcmp(ffile, "semantic") == 0) : (ffile == "semantic")) || ((ffile != NULL && "parser" != NULL) ? (strcmp(ffile, "parser") == 0) : (ffile == "parser"))) || ((ffile != NULL && "parse" != NULL) ? (strcmp(ffile, "parse") == 0) : (ffile == "parse")))) {
 #line 167 "src/main.vl"
                     fname = src_path;
-                }
+#line 168 "src/main.vl"
+                    const char* real_f = diag_get_emitted_file(diag_idx);
+#line 169 "src/main.vl"
+                    if (((((real_f != NULL) && velo_cmp_gt_u_s(((usize)strlen(real_f)), 0)) && (!diag_is_stage_label(real_f))) && (!diag_paths_equal(real_f, src_path)))) {
 #line 170 "src/main.vl"
-                sb_append_str(sb, "{\"file\": \"");
-#line 171 "src/main.vl"
-                check_json_escape(sb, fname);
-#line 172 "src/main.vl"
-                sb_append_str(sb, "\", \"line\": ");
-#line 173 "src/main.vl"
-                sb_append_int(sb, flines);
+                        fname = real_f;
+                    }
+                }
 #line 174 "src/main.vl"
-                sb_append_str(sb, ", \"col\": ");
+                sb_append_str(sb, "{\"file\": \"");
 #line 175 "src/main.vl"
-                sb_append_int(sb, fcols);
+                check_json_escape(sb, fname);
 #line 176 "src/main.vl"
-                sb_append_str(sb, ", \"severity\": \"");
+                sb_append_str(sb, "\", \"line\": ");
 #line 177 "src/main.vl"
-                sb_append_str(sb, name);
+                sb_append_int(sb, flines);
 #line 178 "src/main.vl"
-                sb_append_str(sb, "\", \"message\": \"");
+                sb_append_str(sb, ", \"col\": ");
 #line 179 "src/main.vl"
-                check_json_escape(sb, copy_slice_to_string(rest, ((size_t)((dash + 2))), ((size_t)(((((int32_t)(rlen)) - dash) - 2)))));
+                sb_append_int(sb, fcols);
 #line 180 "src/main.vl"
-                sb_append_str(sb, "\"}");
+                sb_append_str(sb, ", \"severity\": \"");
 #line 181 "src/main.vl"
+                sb_append_str(sb, name);
+#line 182 "src/main.vl"
+                sb_append_str(sb, "\", \"message\": \"");
+#line 183 "src/main.vl"
+                check_json_escape(sb, copy_slice_to_string(rest, ((size_t)((dash + 2))), ((size_t)(((((int32_t)(rlen)) - dash) - 2)))));
+#line 184 "src/main.vl"
+                sb_append_str(sb, "\"}");
+#line 185 "src/main.vl"
                 positioned = true;
             }
         }
     }
-#line 185 "src/main.vl"
-    if ((!positioned)) {
-#line 187 "src/main.vl"
-        sb_append_str(sb, "{\"file\": \"");
-#line 188 "src/main.vl"
-        check_json_escape(sb, src_path);
 #line 189 "src/main.vl"
-        sb_append_str(sb, "\", \"line\": 0, \"col\": 0, \"severity\": \"");
-#line 190 "src/main.vl"
-        sb_append_str(sb, name);
+    if ((!positioned)) {
 #line 191 "src/main.vl"
-        sb_append_str(sb, "\", \"message\": \"");
+        sb_append_str(sb, "{\"file\": \"");
 #line 192 "src/main.vl"
-        check_json_escape(sb, rest);
+        check_json_escape(sb, src_path);
 #line 193 "src/main.vl"
+        sb_append_str(sb, "\", \"line\": 0, \"col\": 0, \"severity\": \"");
+#line 194 "src/main.vl"
+        sb_append_str(sb, name);
+#line 195 "src/main.vl"
+        sb_append_str(sb, "\", \"message\": \"");
+#line 196 "src/main.vl"
+        check_json_escape(sb, rest);
+#line 197 "src/main.vl"
         sb_append_str(sb, "\"}");
     }
 }
 
-#line 198 "src/main.vl"
-bool check_is_noise(const char* line_text) {
 #line 202 "src/main.vl"
-    if ((!check_starts_with(line_text, "[Velo"))) {
-#line 203 "src/main.vl"
-        return true;
-    }
-#line 205 "src/main.vl"
-    if (check_starts_with(line_text, "[Velo] ")) {
+bool check_is_noise(const char* line_text) {
 #line 206 "src/main.vl"
+    if ((!check_starts_with(line_text, "[Velo"))) {
+#line 207 "src/main.vl"
         return true;
     }
-#line 208 "src/main.vl"
-    if (check_starts_with(line_text, "Semantic analysis failed with")) {
 #line 209 "src/main.vl"
+    if (check_starts_with(line_text, "[Velo] ")) {
+#line 210 "src/main.vl"
         return true;
     }
-#line 211 "src/main.vl"
-    if (check_starts_with(line_text, "[Velo Error] Semantic analysis failed with")) {
 #line 212 "src/main.vl"
+    if (check_starts_with(line_text, "Semantic analysis failed with")) {
+#line 213 "src/main.vl"
         return true;
     }
-#line 214 "src/main.vl"
-    size_t n = ((usize)strlen(line_text));
 #line 215 "src/main.vl"
-    bool all_blank = true;
+    if (check_starts_with(line_text, "[Velo Error] Semantic analysis failed with")) {
 #line 216 "src/main.vl"
-    size_t i = 0;
-#line 217 "src/main.vl"
-    for (int32_t it = 0; ((i < n)); it++) {
+        return true;
+    }
 #line 218 "src/main.vl"
-        if ((!is_whitespace(line_text[i]))) {
+    size_t n = ((usize)strlen(line_text));
 #line 219 "src/main.vl"
-            all_blank = false;
+    bool all_blank = true;
 #line 220 "src/main.vl"
+    size_t i = 0;
+#line 221 "src/main.vl"
+    for (int32_t it = 0; ((i < n)); it++) {
+#line 222 "src/main.vl"
+        if ((!is_whitespace(line_text[i]))) {
+#line 223 "src/main.vl"
+            all_blank = false;
+#line 224 "src/main.vl"
             i += n;
         }
-#line 222 "src/main.vl"
+#line 226 "src/main.vl"
         i += 1;
-        __loop_cont_763: __attribute__((unused));
+        __loop_cont_781: __attribute__((unused));
     }
-    __loop_break_763: __attribute__((unused));
-#line 224 "src/main.vl"
+    __loop_break_781: __attribute__((unused));
+#line 228 "src/main.vl"
     return all_blank;
 }
 
-#line 230 "src/main.vl"
-int32_t check_count_errors(const char* captured) {
-#line 231 "src/main.vl"
-    size_t n = ((usize)strlen(captured));
-#line 232 "src/main.vl"
-    int32_t count = 0;
-#line 233 "src/main.vl"
-    size_t stop = n;
 #line 234 "src/main.vl"
-    size_t line_start = 0;
+int32_t check_count_errors(const char* captured) {
 #line 235 "src/main.vl"
-    size_t i = 0;
+    size_t n = ((usize)strlen(captured));
 #line 236 "src/main.vl"
-    for (int32_t it = 0; ((i <= stop)); it++) {
+    int32_t count = 0;
 #line 237 "src/main.vl"
-        if (((i == stop) || velo_cmp_eq_u_s(captured[i], '\n'))) {
+    size_t stop = n;
 #line 238 "src/main.vl"
-            size_t llen = (i - line_start);
+    size_t line_start = 0;
 #line 239 "src/main.vl"
-            if ((velo_cmp_gt_u_s(llen, 0) && velo_cmp_eq_u_s(captured[(i - 1)], '\r'))) {
+    size_t i = 0;
 #line 240 "src/main.vl"
+    for (int32_t it = 0; ((i <= stop)); it++) {
+#line 241 "src/main.vl"
+        if (((i == stop) || velo_cmp_eq_u_s(captured[i], '\n'))) {
+#line 242 "src/main.vl"
+            size_t llen = (i - line_start);
+#line 243 "src/main.vl"
+            if ((velo_cmp_gt_u_s(llen, 0) && velo_cmp_eq_u_s(captured[(i - 1)], '\r'))) {
+#line 244 "src/main.vl"
                 llen -= 1;
             }
-#line 242 "src/main.vl"
+#line 246 "src/main.vl"
             if (velo_cmp_gt_u_s(llen, 0)) {
-#line 243 "src/main.vl"
+#line 247 "src/main.vl"
                 const char* line_text = copy_slice_to_string(captured, line_start, llen);
-#line 244 "src/main.vl"
+#line 248 "src/main.vl"
                 if ((check_starts_with(line_text, "[Velo Error] ") && (!check_is_noise(line_text)))) {
-#line 245 "src/main.vl"
+#line 249 "src/main.vl"
                     count += 1;
                 }
             }
-#line 248 "src/main.vl"
+#line 252 "src/main.vl"
             line_start = (i + 1);
         }
-#line 250 "src/main.vl"
+#line 254 "src/main.vl"
         i += 1;
-        __loop_cont_764: __attribute__((unused));
+        __loop_cont_782: __attribute__((unused));
     }
-    __loop_break_764: __attribute__((unused));
-#line 252 "src/main.vl"
+    __loop_break_782: __attribute__((unused));
+#line 256 "src/main.vl"
     return count;
 }
 
-#line 256 "src/main.vl"
+#line 260 "src/main.vl"
 const char* check_build_json(const char* captured, const char* src_path, bool ok) {
-#line 257 "src/main.vl"
-    size_t n = ((usize)strlen(captured));
-#line 258 "src/main.vl"
-    StringBuilder body = create_sb((n + 256));
-#line 259 "src/main.vl"
-    bool have_diag = false;
 #line 261 "src/main.vl"
-    size_t stop = n;
+    size_t n = ((usize)strlen(captured));
 #line 262 "src/main.vl"
-    size_t line_start = 0;
+    StringBuilder body = create_sb((n + 256));
 #line 263 "src/main.vl"
-    size_t i = 0;
+    bool have_diag = false;
 #line 264 "src/main.vl"
-    for (int32_t it = 0; ((i <= stop)); it++) {
-#line 265 "src/main.vl"
-        if (((i == stop) || velo_cmp_eq_u_s(captured[i], '\n'))) {
+    int32_t diag_idx = 0;
 #line 266 "src/main.vl"
-            size_t llen = (i - line_start);
+    size_t stop = n;
 #line 267 "src/main.vl"
-            if ((velo_cmp_gt_u_s(llen, 0) && velo_cmp_eq_u_s(captured[(i - 1)], '\r'))) {
+    size_t line_start = 0;
 #line 268 "src/main.vl"
+    size_t i = 0;
+#line 269 "src/main.vl"
+    for (int32_t it = 0; ((i <= stop)); it++) {
+#line 270 "src/main.vl"
+        if (((i == stop) || velo_cmp_eq_u_s(captured[i], '\n'))) {
+#line 271 "src/main.vl"
+            size_t llen = (i - line_start);
+#line 272 "src/main.vl"
+            if ((velo_cmp_gt_u_s(llen, 0) && velo_cmp_eq_u_s(captured[(i - 1)], '\r'))) {
+#line 273 "src/main.vl"
                 llen -= 1;
             }
-#line 270 "src/main.vl"
+#line 275 "src/main.vl"
             if (velo_cmp_gt_u_s(llen, 0)) {
-#line 271 "src/main.vl"
+#line 276 "src/main.vl"
                 const char* line_text = copy_slice_to_string(captured, line_start, llen);
-#line 272 "src/main.vl"
+#line 277 "src/main.vl"
                 if ((!check_is_noise(line_text))) {
-#line 273 "src/main.vl"
+#line 278 "src/main.vl"
                     if (have_diag) {
-#line 274 "src/main.vl"
+#line 279 "src/main.vl"
                         sb_append_str((&(body)), ", ");
                     }
-#line 276 "src/main.vl"
-                    check_diag_to_json((&(body)), line_text, src_path);
-#line 277 "src/main.vl"
+#line 281 "src/main.vl"
+                    check_diag_to_json((&(body)), line_text, src_path, diag_idx);
+#line 282 "src/main.vl"
                     have_diag = true;
+#line 283 "src/main.vl"
+                    diag_idx += 1;
                 }
             }
-#line 280 "src/main.vl"
+#line 286 "src/main.vl"
             line_start = (i + 1);
         }
-#line 282 "src/main.vl"
-        i += 1;
-        __loop_cont_765: __attribute__((unused));
-    }
-    __loop_break_765: __attribute__((unused));
-#line 285 "src/main.vl"
-    StringBuilder out = create_sb((n + 256));
-#line 286 "src/main.vl"
-    sb_append_str((&(out)), "{\"file\": \"");
-#line 287 "src/main.vl"
-    check_json_escape((&(out)), src_path);
 #line 288 "src/main.vl"
+        i += 1;
+        __loop_cont_783: __attribute__((unused));
+    }
+    __loop_break_783: __attribute__((unused));
+#line 291 "src/main.vl"
+    StringBuilder out = create_sb((n + 256));
+#line 292 "src/main.vl"
+    sb_append_str((&(out)), "{\"file\": \"");
+#line 293 "src/main.vl"
+    check_json_escape((&(out)), src_path);
+#line 294 "src/main.vl"
     sb_append_str((&(out)), "\", \"ok\": ");
-#line 289 "src/main.vl"
+#line 295 "src/main.vl"
     if (ok) {
-#line 290 "src/main.vl"
+#line 296 "src/main.vl"
         sb_append_str((&(out)), "true");
     } else {
-#line 292 "src/main.vl"
+#line 298 "src/main.vl"
         sb_append_str((&(out)), "false");
     }
-#line 294 "src/main.vl"
+#line 300 "src/main.vl"
     sb_append_str((&(out)), ", \"diagnostics\": [");
-#line 295 "src/main.vl"
+#line 301 "src/main.vl"
     sb_append_str((&(out)), sb_to_string((&(body))));
-#line 296 "src/main.vl"
+#line 302 "src/main.vl"
     sb_append_str((&(out)), "]}");
-#line 297 "src/main.vl"
+#line 303 "src/main.vl"
     return sb_to_string((&(out)));
 }
 
-#line 301 "src/main.vl"
-void check_print_minimal_json(const char* src_path, const char* message) {
-#line 302 "src/main.vl"
-    StringBuilder out = create_sb(((((usize)strlen(src_path)) + ((usize)strlen(message))) + 128));
-#line 303 "src/main.vl"
-    sb_append_str((&(out)), "{\"file\": \"");
-#line 304 "src/main.vl"
-    check_json_escape((&(out)), src_path);
-#line 305 "src/main.vl"
-    sb_append_str((&(out)), "\", \"ok\": false, \"diagnostics\": [{\"file\": \"");
-#line 306 "src/main.vl"
-    check_json_escape((&(out)), src_path);
 #line 307 "src/main.vl"
-    sb_append_str((&(out)), "\", \"line\": 0, \"col\": 0, \"severity\": \"error\", \"message\": \"");
+void check_print_minimal_json(const char* src_path, const char* message) {
 #line 308 "src/main.vl"
-    check_json_escape((&(out)), message);
+    StringBuilder out = create_sb(((((usize)strlen(src_path)) + ((usize)strlen(message))) + 128));
 #line 309 "src/main.vl"
-    sb_append_str((&(out)), "\"}]}");
+    sb_append_str((&(out)), "{\"file\": \"");
 #line 310 "src/main.vl"
+    check_json_escape((&(out)), src_path);
+#line 311 "src/main.vl"
+    sb_append_str((&(out)), "\", \"ok\": false, \"diagnostics\": [{\"file\": \"");
+#line 312 "src/main.vl"
+    check_json_escape((&(out)), src_path);
+#line 313 "src/main.vl"
+    sb_append_str((&(out)), "\", \"line\": 0, \"col\": 0, \"severity\": \"error\", \"message\": \"");
+#line 314 "src/main.vl"
+    check_json_escape((&(out)), message);
+#line 315 "src/main.vl"
+    sb_append_str((&(out)), "\"}]}");
+#line 316 "src/main.vl"
     println_str(sb_to_string((&(out))));
 }
 
-#line 314 "src/main.vl"
+#line 320 "src/main.vl"
 int32_t run_check_json_mode(const char* src_path, bool unsafe_index, bool strict_safety, bool is_freestanding) {
-#line 315 "src/main.vl"
+#line 321 "src/main.vl"
     const char* tmp = check_capture_path();
-#line 316 "src/main.vl"
+#line 322 "src/main.vl"
     if ((velo_capture_begin(tmp) != 0)) {
-#line 317 "src/main.vl"
+#line 323 "src/main.vl"
         check_print_minimal_json(src_path, "internal error: stdout capture failed");
-#line 318 "src/main.vl"
-        return 1;
-    }
 #line 324 "src/main.vl"
-    const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
-#line 325 "src/main.vl"
-    bool ok = (c_code != NULL);
-#line 326 "src/main.vl"
-    velo_capture_end();
-#line 327 "src/main.vl"
-    io_print_cleanup();
-#line 329 "src/main.vl"
-    const char* captured = fs_read_to_str(tmp);
-#line 330 "src/main.vl"
-    if ((captured == NULL)) {
-#line 331 "src/main.vl"
-        check_print_minimal_json(src_path, "internal error: capture file unreadable");
-#line 332 "src/main.vl"
-        fs_remove_file_str(tmp);
-#line 333 "src/main.vl"
         return 1;
     }
+#line 330 "src/main.vl"
+    diag_set_suppress_snippets(true);
+#line 331 "src/main.vl"
+    const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
+#line 332 "src/main.vl"
+    diag_set_suppress_snippets(false);
+#line 333 "src/main.vl"
+    bool ok = (c_code != NULL);
+#line 334 "src/main.vl"
+    velo_capture_end();
+#line 335 "src/main.vl"
+    io_print_cleanup();
 #line 337 "src/main.vl"
-    if ((check_count_errors(captured) > 0)) {
+    const char* captured = fs_read_to_str(tmp);
 #line 338 "src/main.vl"
-        println_str(check_build_json(captured, src_path, false));
+    if ((captured == NULL)) {
 #line 339 "src/main.vl"
-        fs_remove_file_str(tmp);
+        check_print_minimal_json(src_path, "internal error: capture file unreadable");
 #line 340 "src/main.vl"
+        fs_remove_file_str(tmp);
+#line 341 "src/main.vl"
+        return 1;
+    }
+#line 345 "src/main.vl"
+    if ((check_count_errors(captured) > 0)) {
+#line 346 "src/main.vl"
+        println_str(check_build_json(captured, src_path, false));
+#line 347 "src/main.vl"
+        fs_remove_file_str(tmp);
+#line 348 "src/main.vl"
         {
             int32_t __ret_val = 1;
-#line 335 "src/main.vl"
+#line 343 "src/main.vl"
             heap_free_str(captured);
             return __ret_val;
         }
     }
-#line 342 "src/main.vl"
+#line 350 "src/main.vl"
     const char* out = check_build_json(captured, src_path, ok);
-#line 343 "src/main.vl"
+#line 351 "src/main.vl"
     println_str(out);
-#line 344 "src/main.vl"
+#line 352 "src/main.vl"
     fs_remove_file_str(tmp);
-#line 345 "src/main.vl"
+#line 353 "src/main.vl"
     if (ok) {
-#line 346 "src/main.vl"
+#line 354 "src/main.vl"
         {
             int32_t __ret_val = 0;
-#line 335 "src/main.vl"
+#line 343 "src/main.vl"
             heap_free_str(captured);
             return __ret_val;
         }
     }
-#line 348 "src/main.vl"
+#line 356 "src/main.vl"
     {
         int32_t __ret_val = 1;
-#line 335 "src/main.vl"
+#line 343 "src/main.vl"
         heap_free_str(captured);
         return __ret_val;
     }
 }
 
-#line 351 "src/main.vl"
+#line 359 "src/main.vl"
 int32_t run_check_json_opts(const char* src_path, bool unsafe_index, bool strict_safety) {
-#line 352 "src/main.vl"
+#line 359 "src/main.vl"
     return run_check_json_mode(src_path, unsafe_index, strict_safety, false);
 }
 
-#line 355 "src/main.vl"
+#line 360 "src/main.vl"
 int32_t run_check_json(const char* src_path, bool unsafe_index) {
-#line 356 "src/main.vl"
+#line 360 "src/main.vl"
     return run_check_json_opts(src_path, unsafe_index, false);
 }
 
-#line 362 "src/main.vl"
+#line 365 "src/main.vl"
 bool run_check_pretty_mode(const char* src_path, bool unsafe_index, bool strict_safety, bool is_freestanding) {
-#line 363 "src/main.vl"
-    const char* tmp = check_capture_path();
-#line 364 "src/main.vl"
-    if ((velo_capture_begin(tmp) != 0)) {
 #line 366 "src/main.vl"
-        const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
+    const char* tmp = check_capture_path();
 #line 367 "src/main.vl"
+    if ((velo_capture_begin(tmp) != 0)) {
+#line 368 "src/main.vl"
+        const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
+#line 369 "src/main.vl"
         return (c_code != NULL);
     }
-#line 369 "src/main.vl"
-    const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
-#line 370 "src/main.vl"
-    bool ok = (c_code != NULL);
 #line 371 "src/main.vl"
-    velo_capture_end();
+    const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
 #line 372 "src/main.vl"
-    io_print_cleanup();
+    bool ok = (c_code != NULL);
+#line 373 "src/main.vl"
+    velo_capture_end();
 #line 374 "src/main.vl"
-    const char* captured = fs_read_to_str(tmp);
-#line 375 "src/main.vl"
-    fs_remove_file_str(tmp);
+    io_print_cleanup();
 #line 376 "src/main.vl"
-    if ((captured == NULL)) {
+    const char* captured = fs_read_to_str(tmp);
 #line 377 "src/main.vl"
+    fs_remove_file_str(tmp);
+#line 378 "src/main.vl"
+    if ((captured == NULL)) {
+#line 379 "src/main.vl"
         return ok;
     }
-#line 380 "src/main.vl"
+#line 382 "src/main.vl"
     recon_emit_pretty(captured, src_path);
-#line 381 "src/main.vl"
+#line 383 "src/main.vl"
     {
         bool __ret_val = (ok && (check_count_errors(captured) == 0));
-#line 379 "src/main.vl"
+#line 381 "src/main.vl"
         heap_free_str(captured);
         return __ret_val;
     }
 }
 
-#line 384 "src/main.vl"
+#line 386 "src/main.vl"
 bool run_check_pretty_opts(const char* src_path, bool unsafe_index, bool strict_safety) {
-#line 385 "src/main.vl"
+#line 386 "src/main.vl"
     return run_check_pretty_mode(src_path, unsafe_index, strict_safety, false);
 }
 
-#line 388 "src/main.vl"
+#line 387 "src/main.vl"
 bool run_check_pretty(const char* src_path, bool unsafe_index) {
-#line 389 "src/main.vl"
+#line 387 "src/main.vl"
     return run_check_pretty_opts(src_path, unsafe_index, false);
 }
 
@@ -68712,9 +69899,9 @@ LockEntry* lockfile_find(LockFile* lock, const char* name) {
         }
 #line 38 "src/main.vl"
         cur = cur->next;
-        __loop_cont_766: __attribute__((unused));
+        __loop_cont_784: __attribute__((unused));
     }
-    __loop_break_766: __attribute__((unused));
+    __loop_break_784: __attribute__((unused));
 #line 40 "src/main.vl"
     return NULL;
 }
@@ -68744,9 +69931,9 @@ void lockfile_add_entry(LockFile* lock, const char* name, const char* source, co
         for (int32_t it = 0; ((cur->next != NULL)); it++) {
 #line 56 "src/main.vl"
             cur = cur->next;
-            __loop_cont_767: __attribute__((unused));
+            __loop_cont_785: __attribute__((unused));
         }
-        __loop_break_767: __attribute__((unused));
+        __loop_break_785: __attribute__((unused));
 #line 58 "src/main.vl"
         cur->next = entry;
     }
@@ -68819,9 +70006,9 @@ DependencySpec* manifest_find_dep_in_graph(const char* root_dir, PackageManifest
         }
 #line 96 "src/main.vl"
         cur = cur->next;
-        __loop_cont_768: __attribute__((unused));
+        __loop_cont_786: __attribute__((unused));
     }
-    __loop_break_768: __attribute__((unused));
+    __loop_break_786: __attribute__((unused));
 #line 98 "src/main.vl"
     return NULL;
 }
@@ -68970,9 +70157,9 @@ const char* lockfile_serialize(LockFile* lock) {
         sb_append_str((&(sb)), "\" }\n");
 #line 179 "src/main.vl"
         cur = cur->next;
-        __loop_cont_769: __attribute__((unused));
+        __loop_cont_787: __attribute__((unused));
     }
-    __loop_break_769: __attribute__((unused));
+    __loop_break_787: __attribute__((unused));
 #line 181 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -68987,9 +70174,9 @@ const char* extract_quoted_string(const char* s, size_t start_idx, size_t* out_e
     for (int32_t it = 0; (((i < slen) && velo_cmp_ne_u_s(s[i], '"'))); it++) {
 #line 188 "src/main.vl"
         i += 1;
-        __loop_cont_770: __attribute__((unused));
+        __loop_cont_788: __attribute__((unused));
     }
-    __loop_break_770: __attribute__((unused));
+    __loop_break_788: __attribute__((unused));
 #line 190 "src/main.vl"
     if ((i >= slen)) {
 #line 191 "src/main.vl"
@@ -69010,9 +70197,9 @@ const char* extract_quoted_string(const char* s, size_t start_idx, size_t* out_e
         }
 #line 198 "src/main.vl"
         i += 1;
-        __loop_cont_771: __attribute__((unused));
+        __loop_cont_789: __attribute__((unused));
     }
-    __loop_break_771: __attribute__((unused));
+    __loop_break_789: __attribute__((unused));
 #line 200 "src/main.vl"
     const char* res = copy_slice_to_string(s, q_start, (i - q_start));
 #line 201 "src/main.vl"
@@ -69047,13 +70234,13 @@ const char* extract_field_value(const char* s, const char* key) {
 #line 214 "src/main.vl"
                 match = false;
 #line 214 "src/main.vl"
-                goto __loop_break_773;
+                goto __loop_break_791;
             }
 #line 215 "src/main.vl"
             j += 1;
-            __loop_cont_773: __attribute__((unused));
+            __loop_cont_791: __attribute__((unused));
         }
-        __loop_break_773: __attribute__((unused));
+        __loop_break_791: __attribute__((unused));
 #line 217 "src/main.vl"
         if (match) {
 #line 218 "src/main.vl"
@@ -69062,9 +70249,9 @@ const char* extract_field_value(const char* s, const char* key) {
             for (int32_t it = 0; (((p < slen) && ((velo_cmp_eq_u_s(s[p], ' ') || velo_cmp_eq_u_s(s[p], '=')) || velo_cmp_eq_u_s(s[p], ':')))); it++) {
 #line 220 "src/main.vl"
                 p += 1;
-                __loop_cont_774: __attribute__((unused));
+                __loop_cont_792: __attribute__((unused));
             }
-            __loop_break_774: __attribute__((unused));
+            __loop_break_792: __attribute__((unused));
 #line 222 "src/main.vl"
             if (((p < slen) && velo_cmp_eq_u_s(s[p], '"'))) {
 #line 223 "src/main.vl"
@@ -69075,9 +70262,9 @@ const char* extract_field_value(const char* s, const char* key) {
         }
 #line 227 "src/main.vl"
         i += 1;
-        __loop_cont_772: __attribute__((unused));
+        __loop_cont_790: __attribute__((unused));
     }
-    __loop_break_772: __attribute__((unused));
+    __loop_break_790: __attribute__((unused));
 #line 229 "src/main.vl"
     return "";
 }
@@ -69103,9 +70290,9 @@ LockFile lockfile_parse(const char* source, const char* filename) {
         for (int32_t it = 0; (((line_end < slen) && velo_cmp_ne_u_s(source[line_end], '\n'))); it++) {
 #line 242 "src/main.vl"
             line_end += 1;
-            __loop_cont_776: __attribute__((unused));
+            __loop_cont_794: __attribute__((unused));
         }
-        __loop_break_776: __attribute__((unused));
+        __loop_break_794: __attribute__((unused));
 #line 244 "src/main.vl"
         const char* line = copy_slice_to_string(source, line_start, (line_end - line_start));
 #line 245 "src/main.vl"
@@ -69118,9 +70305,9 @@ LockFile lockfile_parse(const char* source, const char* filename) {
         for (int32_t it = 0; (((p < llen) && ((velo_cmp_eq_u_s(line[p], ' ') || velo_cmp_eq_u_s(line[p], '\t')) || velo_cmp_eq_u_s(line[p], '\r')))); it++) {
 #line 250 "src/main.vl"
             p += 1;
-            __loop_cont_777: __attribute__((unused));
+            __loop_cont_795: __attribute__((unused));
         }
-        __loop_break_777: __attribute__((unused));
+        __loop_break_795: __attribute__((unused));
 #line 252 "src/main.vl"
         if ((((p >= llen) || velo_cmp_eq_u_s(line[p], '#')) || ((((p + 1) < llen) && velo_cmp_eq_u_s(line[p], '/')) && velo_cmp_eq_u_s(line[(p + 1)], '/')))) {
         } else
@@ -69142,9 +70329,9 @@ LockFile lockfile_parse(const char* source, const char* filename) {
                 lockfile_add_entry((&(lock)), pkg_name, src_val, ver_val, hash_val);
             }
         }
-        __loop_cont_775: __attribute__((unused));
+        __loop_cont_793: __attribute__((unused));
     }
-    __loop_break_775: __attribute__((unused));
+    __loop_break_793: __attribute__((unused));
 #line 265 "src/main.vl"
     return lock;
 }
@@ -69248,9 +70435,9 @@ void add_manifest_deps_to_lock(const char* root_dir, PackageManifest* m, LockFil
         }
 #line 321 "src/main.vl"
         cur = cur->next;
-        __loop_cont_778: __attribute__((unused));
+        __loop_cont_796: __attribute__((unused));
     }
-    __loop_break_778: __attribute__((unused));
+    __loop_break_796: __attribute__((unused));
 }
 
 #line 325 "src/main.vl"
@@ -69305,9 +70492,9 @@ bool verify_lockfile_integrity(PackageManifest* m, const char* m_dir, LockFile* 
         }
 #line 351 "src/main.vl"
         lcur = lcur->next;
-        __loop_cont_779: __attribute__((unused));
+        __loop_cont_797: __attribute__((unused));
     }
-    __loop_break_779: __attribute__((unused));
+    __loop_break_797: __attribute__((unused));
 #line 353 "src/main.vl"
     DependencySpec* cur = m->first_dep;
 #line 354 "src/main.vl"
@@ -69323,9 +70510,9 @@ bool verify_lockfile_integrity(PackageManifest* m, const char* m_dir, LockFile* 
         }
 #line 360 "src/main.vl"
         cur = cur->next;
-        __loop_cont_780: __attribute__((unused));
+        __loop_cont_798: __attribute__((unused));
     }
-    __loop_break_780: __attribute__((unused));
+    __loop_break_798: __attribute__((unused));
 #line 362 "src/main.vl"
     return true;
 }
@@ -69576,9 +70763,9 @@ bool install_dependencies_rec(const char* root_dir, PackageManifest* m, bool ins
         }
 #line 166 "src/main.vl"
         cur = cur->next;
-        __loop_cont_781: __attribute__((unused));
+        __loop_cont_799: __attribute__((unused));
     }
-    __loop_break_781: __attribute__((unused));
+    __loop_break_799: __attribute__((unused));
 #line 168 "src/main.vl"
     return true;
 }
@@ -69743,13 +70930,13 @@ void print_dep_tree(const char* root_dir, const char* pkg_dir, PackageManifest* 
 #line 102 "src/main.vl"
                 is_cycle = true;
 #line 103 "src/main.vl"
-                goto __loop_break_783;
+                goto __loop_break_801;
             }
 #line 105 "src/main.vl"
             a += 1;
-            __loop_cont_783: __attribute__((unused));
+            __loop_cont_801: __attribute__((unused));
         }
-        __loop_break_783: __attribute__((unused));
+        __loop_break_801: __attribute__((unused));
 #line 108 "src/main.vl"
         if (is_cycle) {
 #line 109 "src/main.vl"
@@ -69793,9 +70980,9 @@ void print_dep_tree(const char* root_dir, const char* pkg_dir, PackageManifest* 
                             next_ancestors[ai] = ancestors[ai];
 #line 133 "src/main.vl"
                             ai += 1;
-                            __loop_cont_784: __attribute__((unused));
+                            __loop_cont_802: __attribute__((unused));
                         }
-                        __loop_break_784: __attribute__((unused));
+                        __loop_break_802: __attribute__((unused));
 #line 135 "src/main.vl"
                         next_ancestors[ancestor_count] = cur->name;
 #line 137 "src/main.vl"
@@ -69808,9 +70995,9 @@ void print_dep_tree(const char* root_dir, const char* pkg_dir, PackageManifest* 
         idx += 1;
 #line 144 "src/main.vl"
         cur = cur->next;
-        __loop_cont_782: __attribute__((unused));
+        __loop_cont_800: __attribute__((unused));
     }
-    __loop_break_782: __attribute__((unused));
+    __loop_break_800: __attribute__((unused));
 }
 
 #line 149 "src/main.vl"
@@ -69954,9 +71141,9 @@ int32_t pkg_verify_run(const char* manifest_path) {
         }
 #line 241 "src/main.vl"
         cur = cur->next;
-        __loop_cont_785: __attribute__((unused));
+        __loop_cont_803: __attribute__((unused));
     }
-    __loop_break_785: __attribute__((unused));
+    __loop_break_803: __attribute__((unused));
 #line 245 "src/main.vl"
     LockEntry* lcur = lock.first;
 #line 246 "src/main.vl"
@@ -70011,9 +71198,9 @@ int32_t pkg_verify_run(const char* manifest_path) {
         }
 #line 275 "src/main.vl"
         lcur = lcur->next;
-        __loop_cont_786: __attribute__((unused));
+        __loop_cont_804: __attribute__((unused));
     }
-    __loop_break_786: __attribute__((unused));
+    __loop_break_804: __attribute__((unused));
 #line 278 "src/main.vl"
     if ((drift_count > 0)) {
 #line 279 "src/main.vl"
@@ -70093,9 +71280,9 @@ int32_t pkg_publish_run(int32_t argc, const char** argv) {
         }
 #line 46 "src/main.vl"
         i += 1;
-        __loop_cont_787: __attribute__((unused));
+        __loop_cont_805: __attribute__((unused));
     }
-    __loop_break_787: __attribute__((unused));
+    __loop_break_805: __attribute__((unused));
 #line 49 "src/main.vl"
     if (velo_cmp_eq_u_s(((usize)strlen(m_path)), 0)) {
 #line 50 "src/main.vl"
@@ -70402,9 +71589,9 @@ void append_pkg_linker_items(StringBuilder* sb, ManifestStringItem* first, bool 
         }
 #line 65 "src/main.vl"
         cur = cur->next;
-        __loop_cont_788: __attribute__((unused));
+        __loop_cont_806: __attribute__((unused));
     }
-    __loop_break_788: __attribute__((unused));
+    __loop_break_806: __attribute__((unused));
 }
 
 #line 70 "src/main.vl"
@@ -70600,13 +71787,13 @@ bool pkg_contains_ci(const char* haystack, const char* needle) {
 #line 159 "src/main.vl"
                 match_ok = false;
 #line 160 "src/main.vl"
-                goto __loop_break_790;
+                goto __loop_break_808;
             }
 #line 162 "src/main.vl"
             j += 1;
-            __loop_cont_790: __attribute__((unused));
+            __loop_cont_808: __attribute__((unused));
         }
-        __loop_break_790: __attribute__((unused));
+        __loop_break_808: __attribute__((unused));
 #line 164 "src/main.vl"
         if (match_ok) {
 #line 164 "src/main.vl"
@@ -70614,9 +71801,9 @@ bool pkg_contains_ci(const char* haystack, const char* needle) {
         }
 #line 165 "src/main.vl"
         i += 1;
-        __loop_cont_789: __attribute__((unused));
+        __loop_cont_807: __attribute__((unused));
     }
-    __loop_break_789: __attribute__((unused));
+    __loop_break_807: __attribute__((unused));
 #line 167 "src/main.vl"
     return false;
 }
@@ -70666,9 +71853,9 @@ const char* pkg_pick_latest_version_from_json(const char* index_body) {
         }
 #line 195 "src/main.vl"
         cur = cur->next;
-        __loop_cont_791: __attribute__((unused));
+        __loop_cont_809: __attribute__((unused));
     }
-    __loop_break_791: __attribute__((unused));
+    __loop_break_809: __attribute__((unused));
 #line 197 "src/main.vl"
     json_doc_free((&(doc)));
 #line 198 "src/main.vl"
@@ -70747,9 +71934,9 @@ int32_t pkg_search_run(int32_t argc, const char** argv) {
         }
 #line 227 "src/main.vl"
         i += 1;
-        __loop_cont_792: __attribute__((unused));
+        __loop_cont_810: __attribute__((unused));
     }
-    __loop_break_792: __attribute__((unused));
+    __loop_break_810: __attribute__((unused));
 #line 230 "src/main.vl"
     const char* reg_url = pkg_resolve_registry_url(reg_override);
 #line 231 "src/main.vl"
@@ -70888,9 +72075,9 @@ int32_t pkg_search_run(int32_t argc, const char** argv) {
         }
 #line 304 "src/main.vl"
         cur = cur->next;
-        __loop_cont_793: __attribute__((unused));
+        __loop_cont_811: __attribute__((unused));
     }
-    __loop_break_793: __attribute__((unused));
+    __loop_break_811: __attribute__((unused));
 #line 306 "src/main.vl"
     json_doc_free((&(doc)));
 #line 307 "src/main.vl"
@@ -70979,9 +72166,9 @@ int32_t pkg_test_run(int32_t argc, const char** argv, bool unsafe_index) {
         }
 #line 339 "src/main.vl"
         i += 1;
-        __loop_cont_794: __attribute__((unused));
+        __loop_cont_812: __attribute__((unused));
     }
-    __loop_break_794: __attribute__((unused));
+    __loop_break_812: __attribute__((unused));
 #line 342 "src/main.vl"
     if ((!is_supported_cc_backend(cc))) {
 #line 343 "src/main.vl"
@@ -71080,9 +72267,9 @@ bool pkg_is_valid_ident(const char* name) {
         }
 #line 13 "src/main.vl"
         i += 1;
-        __loop_cont_795: __attribute__((unused));
+        __loop_cont_813: __attribute__((unused));
     }
-    __loop_break_795: __attribute__((unused));
+    __loop_break_813: __attribute__((unused));
 #line 15 "src/main.vl"
     return true;
 }
@@ -71119,9 +72306,9 @@ const char* pkg_sanitize_name(const char* raw) {
         }
 #line 29 "src/main.vl"
         i += 1;
-        __loop_cont_796: __attribute__((unused));
+        __loop_cont_814: __attribute__((unused));
     }
-    __loop_break_796: __attribute__((unused));
+    __loop_break_814: __attribute__((unused));
 #line 31 "src/main.vl"
     const char* out = sb_to_string((&(sb)));
 #line 32 "src/main.vl"
@@ -71158,9 +72345,9 @@ const char* pkg_slash_escape(const char* raw) {
         }
 #line 45 "src/main.vl"
         i += 1;
-        __loop_cont_797: __attribute__((unused));
+        __loop_cont_815: __attribute__((unused));
     }
-    __loop_break_797: __attribute__((unused));
+    __loop_break_815: __attribute__((unused));
 #line 47 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -71183,11 +72370,11 @@ bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close) {
             for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(src[i], '\n'))); it++) {
 #line 58 "src/main.vl"
                 i += 1;
-                __loop_cont_799: __attribute__((unused));
+                __loop_cont_817: __attribute__((unused));
             }
-            __loop_break_799: __attribute__((unused));
+            __loop_break_817: __attribute__((unused));
 #line 59 "src/main.vl"
-            goto __loop_cont_798;
+            goto __loop_cont_816;
         }
 #line 61 "src/main.vl"
         if (velo_cmp_eq_u_s(ch, '"')) {
@@ -71203,16 +72390,16 @@ bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close) {
 #line 64 "src/main.vl"
                     i += 1;
                 }
-                __loop_cont_800: __attribute__((unused));
+                __loop_cont_818: __attribute__((unused));
             }
-            __loop_break_800: __attribute__((unused));
+            __loop_break_818: __attribute__((unused));
 #line 66 "src/main.vl"
             if ((i < n)) {
 #line 66 "src/main.vl"
                 i += 1;
             }
 #line 67 "src/main.vl"
-            goto __loop_cont_798;
+            goto __loop_cont_816;
         }
 #line 69 "src/main.vl"
         if (velo_cmp_eq_u_s(ch, '{')) {
@@ -71221,7 +72408,7 @@ bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close) {
 #line 69 "src/main.vl"
             i += 1;
 #line 69 "src/main.vl"
-            goto __loop_cont_798;
+            goto __loop_cont_816;
         }
 #line 70 "src/main.vl"
         if (velo_cmp_eq_u_s(ch, '}')) {
@@ -71230,7 +72417,7 @@ bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close) {
 #line 70 "src/main.vl"
             i += 1;
 #line 70 "src/main.vl"
-            goto __loop_cont_798;
+            goto __loop_cont_816;
         }
 #line 71 "src/main.vl"
         if (((depth == 0) && is_ident_start(ch))) {
@@ -71240,9 +72427,9 @@ bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close) {
             for (int32_t it = 0; (((i < n) && is_ident_part(src[i]))); it++) {
 #line 73 "src/main.vl"
                 i += 1;
-                __loop_cont_801: __attribute__((unused));
+                __loop_cont_819: __attribute__((unused));
             }
-            __loop_break_801: __attribute__((unused));
+            __loop_break_819: __attribute__((unused));
 #line 74 "src/main.vl"
             const char* word = copy_slice_to_string(src, start, (i - start));
 #line 75 "src/main.vl"
@@ -71253,9 +72440,9 @@ bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close) {
                 for (int32_t it = 0; (((j < n) && is_whitespace(src[j]))); it++) {
 #line 77 "src/main.vl"
                     j += 1;
-                    __loop_cont_802: __attribute__((unused));
+                    __loop_cont_820: __attribute__((unused));
                 }
-                __loop_break_802: __attribute__((unused));
+                __loop_break_820: __attribute__((unused));
 #line 78 "src/main.vl"
                 if (((j < n) && velo_cmp_eq_u_s(src[j], '{'))) {
 #line 79 "src/main.vl"
@@ -71274,11 +72461,11 @@ bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close) {
                             for (int32_t it = 0; (((k < n) && velo_cmp_ne_u_s(src[k], '\n'))); it++) {
 #line 85 "src/main.vl"
                                 k += 1;
-                                __loop_cont_804: __attribute__((unused));
+                                __loop_cont_822: __attribute__((unused));
                             }
-                            __loop_break_804: __attribute__((unused));
+                            __loop_break_822: __attribute__((unused));
 #line 85 "src/main.vl"
-                            goto __loop_cont_803;
+                            goto __loop_cont_821;
                         }
 #line 87 "src/main.vl"
                         if (velo_cmp_eq_u_s(c, '"')) {
@@ -71294,16 +72481,16 @@ bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close) {
 #line 90 "src/main.vl"
                                     k += 1;
                                 }
-                                __loop_cont_805: __attribute__((unused));
+                                __loop_cont_823: __attribute__((unused));
                             }
-                            __loop_break_805: __attribute__((unused));
+                            __loop_break_823: __attribute__((unused));
 #line 92 "src/main.vl"
                             if ((k < n)) {
 #line 92 "src/main.vl"
                                 k += 1;
                             }
 #line 93 "src/main.vl"
-                            goto __loop_cont_803;
+                            goto __loop_cont_821;
                         }
 #line 95 "src/main.vl"
                         if (velo_cmp_eq_u_s(c, '{')) {
@@ -71324,21 +72511,21 @@ bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close) {
                         }
 #line 97 "src/main.vl"
                         k += 1;
-                        __loop_cont_803: __attribute__((unused));
+                        __loop_cont_821: __attribute__((unused));
                     }
-                    __loop_break_803: __attribute__((unused));
+                    __loop_break_821: __attribute__((unused));
 #line 99 "src/main.vl"
                     return false;
                 }
             }
 #line 102 "src/main.vl"
-            goto __loop_cont_798;
+            goto __loop_cont_816;
         }
 #line 104 "src/main.vl"
         i += 1;
-        __loop_cont_798: __attribute__((unused));
+        __loop_cont_816: __attribute__((unused));
     }
-    __loop_break_798: __attribute__((unused));
+    __loop_break_816: __attribute__((unused));
 #line 106 "src/main.vl"
     return false;
 }
@@ -71353,9 +72540,9 @@ bool pkg_line_matches_dep(const char* line, const char* dep_name) {
     for (int32_t it = 0; (((i < n) && (velo_cmp_eq_u_s(line[i], ' ') || velo_cmp_eq_u_s(line[i], '\t')))); it++) {
 #line 113 "src/main.vl"
         i += 1;
-        __loop_cont_806: __attribute__((unused));
+        __loop_cont_824: __attribute__((unused));
     }
-    __loop_break_806: __attribute__((unused));
+    __loop_break_824: __attribute__((unused));
 #line 114 "src/main.vl"
     size_t dlen = ((usize)strlen(dep_name));
 #line 115 "src/main.vl"
@@ -71374,18 +72561,18 @@ bool pkg_line_matches_dep(const char* line, const char* dep_name) {
         }
 #line 119 "src/main.vl"
         j += 1;
-        __loop_cont_807: __attribute__((unused));
+        __loop_cont_825: __attribute__((unused));
     }
-    __loop_break_807: __attribute__((unused));
+    __loop_break_825: __attribute__((unused));
 #line 121 "src/main.vl"
     size_t k = (i + dlen);
 #line 122 "src/main.vl"
     for (int32_t it = 0; (((k < n) && (velo_cmp_eq_u_s(line[k], ' ') || velo_cmp_eq_u_s(line[k], '\t')))); it++) {
 #line 122 "src/main.vl"
         k += 1;
-        __loop_cont_808: __attribute__((unused));
+        __loop_cont_826: __attribute__((unused));
     }
-    __loop_break_808: __attribute__((unused));
+    __loop_break_826: __attribute__((unused));
 #line 123 "src/main.vl"
     return ((k < n) && velo_cmp_eq_u_s(line[k], ':'));
 }
@@ -71446,9 +72633,9 @@ const char* pkg_rewrite_deps_text(const char* src, const char* dep_name, const c
         for (int32_t it = 0; (((end < ilen) && velo_cmp_ne_u_s(inner[end], '\n'))); it++) {
 #line 150 "src/main.vl"
             end += 1;
-            __loop_cont_810: __attribute__((unused));
+            __loop_cont_828: __attribute__((unused));
         }
-        __loop_break_810: __attribute__((unused));
+        __loop_break_828: __attribute__((unused));
 #line 151 "src/main.vl"
         bool has_nl = ((end < ilen) && velo_cmp_eq_u_s(inner[end], '\n'));
 #line 152 "src/main.vl"
@@ -71494,9 +72681,9 @@ const char* pkg_rewrite_deps_text(const char* src, const char* dep_name, const c
         }
 #line 169 "src/main.vl"
         pos = ((has_nl) ? ((end + 1)) : (end));
-        __loop_cont_809: __attribute__((unused));
+        __loop_cont_827: __attribute__((unused));
     }
-    __loop_break_809: __attribute__((unused));
+    __loop_break_827: __attribute__((unused));
 #line 172 "src/main.vl"
     if (((!is_remove) && (!replaced))) {
 #line 173 "src/main.vl"
@@ -71562,9 +72749,9 @@ int32_t pkg_init_run(int32_t argc, const char** argv) {
         }
 #line 29 "src/main.vl"
         i += 1;
-        __loop_cont_811: __attribute__((unused));
+        __loop_cont_829: __attribute__((unused));
     }
-    __loop_break_811: __attribute__((unused));
+    __loop_break_829: __attribute__((unused));
 #line 32 "src/main.vl"
     if (velo_cmp_eq_u_s(((usize)strlen(target_dir)), 0)) {
 #line 32 "src/main.vl"
@@ -71845,9 +73032,9 @@ int32_t pkg_add_run(int32_t argc, const char** argv) {
         }
 #line 127 "src/main.vl"
         i += 1;
-        __loop_cont_812: __attribute__((unused));
+        __loop_cont_830: __attribute__((unused));
     }
-    __loop_break_812: __attribute__((unused));
+    __loop_break_830: __attribute__((unused));
 #line 130 "src/main.vl"
     if (velo_cmp_eq_u_s(((usize)strlen(spec)), 0)) {
 #line 131 "src/main.vl"
@@ -71870,13 +73057,13 @@ int32_t pkg_add_run(int32_t argc, const char** argv) {
 #line 140 "src/main.vl"
             has_at = true;
 #line 140 "src/main.vl"
-            goto __loop_break_813;
+            goto __loop_break_831;
         }
 #line 141 "src/main.vl"
         at_idx += 1;
-        __loop_cont_813: __attribute__((unused));
+        __loop_cont_831: __attribute__((unused));
     }
-    __loop_break_813: __attribute__((unused));
+    __loop_break_831: __attribute__((unused));
 #line 143 "src/main.vl"
     if (has_at) {
 #line 144 "src/main.vl"
@@ -72115,9 +73302,9 @@ const char* parse_pkg_args(int32_t argc, const char** argv, bool* out_insecure, 
         }
 #line 34 "src/main.vl"
         i += 1;
-        __loop_cont_814: __attribute__((unused));
+        __loop_cont_832: __attribute__((unused));
     }
-    __loop_break_814: __attribute__((unused));
+    __loop_break_832: __attribute__((unused));
 #line 36 "src/main.vl"
     if (velo_cmp_eq_u_s(((usize)strlen(m_path)), 0)) {
 #line 36 "src/main.vl"
@@ -72598,9 +73785,9 @@ int32_t handle_pkg_command(int32_t argc, const char** argv, bool unsafe_index) {
             }
 #line 290 "src/main.vl"
             i += 1;
-            __loop_cont_815: __attribute__((unused));
+            __loop_cont_833: __attribute__((unused));
         }
-        __loop_break_815: __attribute__((unused));
+        __loop_break_833: __attribute__((unused));
 #line 293 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(manifest_path)), 0)) {
 #line 294 "src/main.vl"
@@ -72939,9 +74126,9 @@ int32_t handle_run_cmd_mode(int32_t argc, const char** argv, bool unsafe_index, 
         }
 #line 99 "src/main.vl"
         i += 1;
-        __loop_cont_816: __attribute__((unused));
+        __loop_cont_834: __attribute__((unused));
     }
-    __loop_break_816: __attribute__((unused));
+    __loop_break_834: __attribute__((unused));
 #line 101 "src/main.vl"
     if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 102 "src/main.vl"
@@ -73227,9 +74414,9 @@ int32_t handle_build_cmd_mode(int32_t argc, const char** argv, bool unsafe_index
         }
 #line 226 "src/main.vl"
         i += 1;
-        __loop_cont_817: __attribute__((unused));
+        __loop_cont_835: __attribute__((unused));
     }
-    __loop_break_817: __attribute__((unused));
+    __loop_break_835: __attribute__((unused));
 #line 228 "src/main.vl"
     if ((verify_determinism && velo_cmp_eq_u_s(((usize)strlen(source_file)), 0))) {
 #line 229 "src/main.vl"
@@ -73382,12 +74569,12 @@ int32_t read_lsp_line(BufferedReader* r, uint8_t* out_buf, size_t max_len) {
                 return (-1);
             }
 #line 17 "src/main.vl"
-            goto __loop_break_818;
+            goto __loop_break_836;
         }
 #line 19 "src/main.vl"
         if ((b == ((uint8_t)(10)))) {
 #line 20 "src/main.vl"
-            goto __loop_break_818;
+            goto __loop_break_836;
         }
 #line 22 "src/main.vl"
         if ((b != ((uint8_t)(13)))) {
@@ -73396,9 +74583,9 @@ int32_t read_lsp_line(BufferedReader* r, uint8_t* out_buf, size_t max_len) {
 #line 24 "src/main.vl"
             count += 1;
         }
-        __loop_cont_818: __attribute__((unused));
+        __loop_cont_836: __attribute__((unused));
     }
-    __loop_break_818: __attribute__((unused));
+    __loop_break_836: __attribute__((unused));
 #line 27 "src/main.vl"
     out_buf[count] = ((uint8_t)(0));
 #line 28 "src/main.vl"
@@ -73439,9 +74626,9 @@ bool line_starts_with_ci(uint8_t* buf, size_t len, const char* prefix) {
         }
 #line 42 "src/main.vl"
         i += 1;
-        __loop_cont_819: __attribute__((unused));
+        __loop_cont_837: __attribute__((unused));
     }
-    __loop_break_819: __attribute__((unused));
+    __loop_break_837: __attribute__((unused));
 #line 44 "src/main.vl"
     return true;
 }
@@ -73454,9 +74641,9 @@ size_t parse_header_length(uint8_t* buf, size_t len) {
     for (int32_t it = 0; (((i < len) && (buf[i] != ((uint8_t)(':'))))); it++) {
 #line 51 "src/main.vl"
         i += 1;
-        __loop_cont_820: __attribute__((unused));
+        __loop_cont_838: __attribute__((unused));
     }
-    __loop_break_820: __attribute__((unused));
+    __loop_break_838: __attribute__((unused));
 #line 53 "src/main.vl"
     if (((i < len) && (buf[i] == ((uint8_t)(':'))))) {
 #line 54 "src/main.vl"
@@ -73466,9 +74653,9 @@ size_t parse_header_length(uint8_t* buf, size_t len) {
     for (int32_t it = 0; (((i < len) && ((buf[i] == ((uint8_t)(' '))) || (buf[i] == ((uint8_t)('\t')))))); it++) {
 #line 57 "src/main.vl"
         i += 1;
-        __loop_cont_821: __attribute__((unused));
+        __loop_cont_839: __attribute__((unused));
     }
-    __loop_break_821: __attribute__((unused));
+    __loop_break_839: __attribute__((unused));
 #line 59 "src/main.vl"
     size_t result = 0;
 #line 60 "src/main.vl"
@@ -73477,9 +74664,9 @@ size_t parse_header_length(uint8_t* buf, size_t len) {
         result = ((result * 10) + ((size_t)((buf[i] - ((uint8_t)('0'))))));
 #line 62 "src/main.vl"
         i += 1;
-        __loop_cont_822: __attribute__((unused));
+        __loop_cont_840: __attribute__((unused));
     }
-    __loop_break_822: __attribute__((unused));
+    __loop_break_840: __attribute__((unused));
 #line 64 "src/main.vl"
     return result;
 }
@@ -73504,7 +74691,7 @@ const char* read_lsp_message(BufferedReader* r, uint8_t* line_buf) {
 #line 78 "src/main.vl"
             if (has_len) {
 #line 79 "src/main.vl"
-                goto __loop_break_823;
+                goto __loop_break_841;
             }
         } else {
 #line 82 "src/main.vl"
@@ -73515,9 +74702,9 @@ const char* read_lsp_message(BufferedReader* r, uint8_t* line_buf) {
                 has_len = true;
             }
         }
-        __loop_cont_823: __attribute__((unused));
+        __loop_cont_841: __attribute__((unused));
     }
-    __loop_break_823: __attribute__((unused));
+    __loop_break_841: __attribute__((unused));
 #line 89 "src/main.vl"
     if (((!has_len) || velo_cmp_eq_u_s(content_len, 0))) {
 #line 90 "src/main.vl"
@@ -73547,9 +74734,9 @@ const char* read_lsp_message(BufferedReader* r, uint8_t* line_buf) {
         }
 #line 106 "src/main.vl"
         read_total += n;
-        __loop_cont_824: __attribute__((unused));
+        __loop_cont_842: __attribute__((unused));
     }
-    __loop_break_824: __attribute__((unused));
+    __loop_break_842: __attribute__((unused));
 #line 108 "src/main.vl"
     body_buf[content_len] = ((uint8_t)(0));
 #line 109 "src/main.vl"
@@ -73617,9 +74804,9 @@ void lsp_json_escape(StringBuilder* sb, const char* s) {
         }
 #line 142 "src/main.vl"
         i += 1;
-        __loop_cont_825: __attribute__((unused));
+        __loop_cont_843: __attribute__((unused));
     }
-    __loop_break_825: __attribute__((unused));
+    __loop_break_843: __attribute__((unused));
 }
 
 #line 147 "src/main.vl"
@@ -73655,9 +74842,9 @@ void lsp_append_id(StringBuilder* sb, JsonValue* id_node) {
             sb_append_char(sb, b);
 #line 162 "src/main.vl"
             i += 1;
-            __loop_cont_826: __attribute__((unused));
+            __loop_cont_844: __attribute__((unused));
         }
-        __loop_break_826: __attribute__((unused));
+        __loop_break_844: __attribute__((unused));
 #line 164 "src/main.vl"
         sb_append_char(sb, '"');
     } else {
@@ -73750,9 +74937,9 @@ const char* lsp_path_to_uri(const char* path) {
         }
 #line 218 "src/main.vl"
         i += 1;
-        __loop_cont_827: __attribute__((unused));
+        __loop_cont_845: __attribute__((unused));
     }
-    __loop_break_827: __attribute__((unused));
+    __loop_break_845: __attribute__((unused));
 #line 220 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -73964,9 +75151,9 @@ void lsp_publish_collected_diagnostics(const char* uri, int32_t version) {
         }
 #line 101 "src/main.vl"
         cur = cur->next;
-        __loop_cont_828: __attribute__((unused));
+        __loop_cont_846: __attribute__((unused));
     }
-    __loop_break_828: __attribute__((unused));
+    __loop_break_846: __attribute__((unused));
 #line 104 "src/main.vl"
     sb_append_str((&(sb)), "]}}");
 #line 105 "src/main.vl"
@@ -74040,9 +75227,9 @@ void lsp_analyze_document(const char* uri, const char* text, int32_t version) {
                         }
 #line 151 "src/main.vl"
                         cur = cur->next;
-                        __loop_cont_829: __attribute__((unused));
+                        __loop_cont_847: __attribute__((unused));
                     }
-                    __loop_break_829: __attribute__((unused));
+                    __loop_break_847: __attribute__((unused));
 #line 155 "src/main.vl"
                     StmtNode* decl = prog->first_decl;
 #line 156 "src/main.vl"
@@ -74082,9 +75269,9 @@ void lsp_analyze_document(const char* uri, const char* text, int32_t version) {
                         }
 #line 176 "src/main.vl"
                         decl = nxt;
-                        __loop_cont_830: __attribute__((unused));
+                        __loop_cont_848: __attribute__((unused));
                     }
-                    __loop_break_830: __attribute__((unused));
+                    __loop_break_848: __attribute__((unused));
 #line 179 "src/main.vl"
                     if (((!p.had_error) && (d.first_decl != NULL))) {
 #line 180 "src/main.vl"
@@ -74139,9 +75326,9 @@ const char* lsp_slice_to_heap_str(StrSlice s) {
         buf[i] = s.ptr[i];
 #line 37 "src/main.vl"
         i += 1;
-        __loop_cont_831: __attribute__((unused));
+        __loop_cont_849: __attribute__((unused));
     }
-    __loop_break_831: __attribute__((unused));
+    __loop_break_849: __attribute__((unused));
 #line 39 "src/main.vl"
     buf[s.len] = ((uint8_t)(0));
 #line 40 "src/main.vl"
@@ -74161,9 +75348,9 @@ LspDoc* lsp_find_doc(LspServerState* state, StrSlice uri_slice) {
         }
 #line 50 "src/main.vl"
         cur = cur->next;
-        __loop_cont_832: __attribute__((unused));
+        __loop_cont_850: __attribute__((unused));
     }
-    __loop_break_832: __attribute__((unused));
+    __loop_break_850: __attribute__((unused));
 #line 52 "src/main.vl"
     return NULL;
 }
@@ -74195,9 +75382,9 @@ void lsp_store_doc(LspServerState* state, const char* uri, const char* text, int
         }
 #line 70 "src/main.vl"
         cur = cur->next;
-        __loop_cont_833: __attribute__((unused));
+        __loop_cont_851: __attribute__((unused));
     }
-    __loop_break_833: __attribute__((unused));
+    __loop_break_851: __attribute__((unused));
 #line 72 "src/main.vl"
     LspDoc* node = ((LspDoc*)velo_heap_alloc(sizeof(LspDoc), (size_t)(1)));
 #line 73 "src/main.vl"
@@ -74249,9 +75436,9 @@ void lsp_close_doc(LspServerState* state, StrSlice uri_slice) {
         prev = cur;
 #line 101 "src/main.vl"
         cur = cur->next;
-        __loop_cont_834: __attribute__((unused));
+        __loop_cont_852: __attribute__((unused));
     }
-    __loop_break_834: __attribute__((unused));
+    __loop_break_852: __attribute__((unused));
 }
 
 #line 106 "src/main.vl"
@@ -74478,7 +75665,7 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
 #line 217 "src/main.vl"
         if ((cur_line == line0)) {
 #line 217 "src/main.vl"
-            goto __loop_break_835;
+            goto __loop_break_853;
         }
 #line 218 "src/main.vl"
         if ((text[i] == ((uint8_t)('\n')))) {
@@ -74489,9 +75676,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
         }
 #line 222 "src/main.vl"
         i += 1;
-        __loop_cont_835: __attribute__((unused));
+        __loop_cont_853: __attribute__((unused));
     }
-    __loop_break_835: __attribute__((unused));
+    __loop_break_853: __attribute__((unused));
 #line 224 "src/main.vl"
     if (((cur_line != line0) || (line_start >= tlen))) {
 #line 224 "src/main.vl"
@@ -74503,9 +75690,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
     for (int32_t it = 0; ((((line_end < tlen) && (text[line_end] != ((uint8_t)('\n')))) && (text[line_end] != ((uint8_t)('\r'))))); it++) {
 #line 228 "src/main.vl"
         line_end += 1;
-        __loop_cont_836: __attribute__((unused));
+        __loop_cont_854: __attribute__((unused));
     }
-    __loop_break_836: __attribute__((unused));
+    __loop_break_854: __attribute__((unused));
 #line 230 "src/main.vl"
     size_t line_len = (line_end - line_start);
 #line 231 "src/main.vl"
@@ -74543,18 +75730,18 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
     for (int32_t it = 0; ((velo_cmp_gt_u_s(s_pos, 0) && is_ident_part(text[((line_start + s_pos) - 1)]))); it++) {
 #line 248 "src/main.vl"
         s_pos -= 1;
-        __loop_cont_837: __attribute__((unused));
+        __loop_cont_855: __attribute__((unused));
     }
-    __loop_break_837: __attribute__((unused));
+    __loop_break_855: __attribute__((unused));
 #line 250 "src/main.vl"
     size_t e_pos = pos;
 #line 251 "src/main.vl"
     for (int32_t it = 0; (((e_pos < line_len) && is_ident_part(text[(line_start + e_pos)]))); it++) {
 #line 252 "src/main.vl"
         e_pos += 1;
-        __loop_cont_838: __attribute__((unused));
+        __loop_cont_856: __attribute__((unused));
     }
-    __loop_break_838: __attribute__((unused));
+    __loop_break_856: __attribute__((unused));
 #line 255 "src/main.vl"
     size_t word_len = (e_pos - s_pos);
 #line 256 "src/main.vl"
@@ -74577,9 +75764,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
         for (int32_t it = 0; (((next_pos < line_len) && ((text[(line_start + next_pos)] == ((uint8_t)(' '))) || (text[(line_start + next_pos)] == ((uint8_t)('\t')))))); it++) {
 #line 266 "src/main.vl"
             next_pos += 1;
-            __loop_cont_839: __attribute__((unused));
+            __loop_cont_857: __attribute__((unused));
         }
-        __loop_break_839: __attribute__((unused));
+        __loop_break_857: __attribute__((unused));
 #line 268 "src/main.vl"
         if (((next_pos < line_len) && is_ident_part(text[(line_start + next_pos)]))) {
 #line 269 "src/main.vl"
@@ -74590,9 +75777,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
             for (int32_t it = 0; (((e_pos < line_len) && is_ident_part(text[(line_start + e_pos)]))); it++) {
 #line 272 "src/main.vl"
                 e_pos += 1;
-                __loop_cont_840: __attribute__((unused));
+                __loop_cont_858: __attribute__((unused));
             }
-            __loop_break_840: __attribute__((unused));
+            __loop_break_858: __attribute__((unused));
         }
     }
 #line 277 "src/main.vl"
@@ -74610,9 +75797,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
         out_name[k] = text[((line_start + s_pos) + k)];
 #line 282 "src/main.vl"
         k += 1;
-        __loop_cont_841: __attribute__((unused));
+        __loop_cont_859: __attribute__((unused));
     }
-    __loop_break_841: __attribute__((unused));
+    __loop_break_859: __attribute__((unused));
 #line 284 "src/main.vl"
     out_name[final_len] = ((uint8_t)(0));
 #line 285 "src/main.vl"
@@ -74697,9 +75884,9 @@ void lsp_sym_append_func(StringBuilder* sb, StmtNode* decl, int32_t e_line) {
         pcount += 1;
 #line 61 "src/main.vl"
         pcur = pcur->next;
-        __loop_cont_842: __attribute__((unused));
+        __loop_cont_860: __attribute__((unused));
     }
-    __loop_break_842: __attribute__((unused));
+    __loop_break_860: __attribute__((unused));
 #line 63 "src/main.vl"
     sb_append_str(sb, ") -> ");
 #line 64 "src/main.vl"
@@ -74786,9 +75973,9 @@ void lsp_sym_append_data(StringBuilder* sb, StmtNode* decl, int32_t e_line) {
         fcount += 1;
 #line 110 "src/main.vl"
         fcur = fcur->next;
-        __loop_cont_843: __attribute__((unused));
+        __loop_cont_861: __attribute__((unused));
     }
-    __loop_break_843: __attribute__((unused));
+    __loop_break_861: __attribute__((unused));
 #line 112 "src/main.vl"
     sb_append_str(sb, "]}");
 }
@@ -74846,9 +76033,9 @@ void lsp_sym_append_kind(StringBuilder* sb, StmtNode* decl, int32_t e_line) {
         vcount += 1;
 #line 143 "src/main.vl"
         vcur = vcur->next;
-        __loop_cont_844: __attribute__((unused));
+        __loop_cont_862: __attribute__((unused));
     }
-    __loop_break_844: __attribute__((unused));
+    __loop_break_862: __attribute__((unused));
 #line 145 "src/main.vl"
     sb_append_str(sb, "]}");
 }
@@ -75041,9 +76228,9 @@ void lsp_send_document_symbols(JsonValue* id_node, const char* text) {
                     }
 #line 258 "src/main.vl"
                     cur = cur->next;
-                    __loop_cont_845: __attribute__((unused));
+                    __loop_cont_863: __attribute__((unused));
                 }
-                __loop_break_845: __attribute__((unused));
+                __loop_break_863: __attribute__((unused));
             }
         }
         velo_zone_pop(__zone_wm_1);
@@ -75070,9 +76257,9 @@ void lsp_hover_append_slice(StringBuilder* sb, StrSlice sl) {
         sb_append_char(sb, sl.ptr[i]);
 #line 32 "src/main.vl"
         i += 1;
-        __loop_cont_846: __attribute__((unused));
+        __loop_cont_864: __attribute__((unused));
     }
-    __loop_break_846: __attribute__((unused));
+    __loop_break_864: __attribute__((unused));
 }
 
 #line 37 "src/main.vl"
@@ -75158,9 +76345,9 @@ bool lsp_find_local_in_stmt(StmtNode* stmt, const char* target, int32_t max_line
             }
 #line 79 "src/main.vl"
             cur = cur->next;
-            __loop_cont_847: __attribute__((unused));
+            __loop_cont_865: __attribute__((unused));
         }
-        __loop_break_847: __attribute__((unused));
+        __loop_break_865: __attribute__((unused));
     } else
 #line 81 "src/main.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -75221,9 +76408,9 @@ void lsp_format_decl_markdown(StringBuilder* sb, StmtNode* decl, StrSlice filena
             pi += 1;
 #line 104 "src/main.vl"
             p = p->next;
-            __loop_cont_848: __attribute__((unused));
+            __loop_cont_866: __attribute__((unused));
         }
-        __loop_break_848: __attribute__((unused));
+        __loop_break_866: __attribute__((unused));
 #line 106 "src/main.vl"
         sb_append_str(sb, ") -> ");
 #line 107 "src/main.vl"
@@ -75272,9 +76459,9 @@ void lsp_format_decl_markdown(StringBuilder* sb, StmtNode* decl, StrSlice filena
             sb_append_char(sb, '`');
 #line 128 "src/main.vl"
             f = f->next;
-            __loop_cont_849: __attribute__((unused));
+            __loop_cont_867: __attribute__((unused));
         }
-        __loop_break_849: __attribute__((unused));
+        __loop_break_867: __attribute__((unused));
 #line 130 "src/main.vl"
         sb_append_str(sb, "\n\n*declared in ");
 #line 131 "src/main.vl"
@@ -75311,9 +76498,9 @@ void lsp_format_decl_markdown(StringBuilder* sb, StmtNode* decl, StrSlice filena
             vi += 1;
 #line 145 "src/main.vl"
             v = v->next;
-            __loop_cont_850: __attribute__((unused));
+            __loop_cont_868: __attribute__((unused));
         }
-        __loop_break_850: __attribute__((unused));
+        __loop_break_868: __attribute__((unused));
 #line 147 "src/main.vl"
         sb_append_str(sb, "\n\n*declared in ");
 #line 148 "src/main.vl"
@@ -75446,9 +76633,9 @@ void lsp_send_hover_result(JsonValue* id_node, const char* uri, const char* text
                     }
 #line 222 "src/main.vl"
                     cur = cur->next;
-                    __loop_cont_851: __attribute__((unused));
+                    __loop_cont_869: __attribute__((unused));
                 }
-                __loop_break_851: __attribute__((unused));
+                __loop_break_869: __attribute__((unused));
 #line 225 "src/main.vl"
                 if ((enclosing_act != NULL)) {
 #line 227 "src/main.vl"
@@ -75473,13 +76660,13 @@ void lsp_send_hover_result(JsonValue* id_node, const char* uri, const char* text
 #line 235 "src/main.vl"
                             found = true;
 #line 236 "src/main.vl"
-                            goto __loop_break_852;
+                            goto __loop_break_870;
                         }
 #line 238 "src/main.vl"
                         pcur = pcur->next;
-                        __loop_cont_852: __attribute__((unused));
+                        __loop_cont_870: __attribute__((unused));
                     }
-                    __loop_break_852: __attribute__((unused));
+                    __loop_break_870: __attribute__((unused));
 #line 242 "src/main.vl"
                     if (((!found) && (enclosing_act->body != NULL))) {
 #line 243 "src/main.vl"
@@ -75521,13 +76708,13 @@ void lsp_send_hover_result(JsonValue* id_node, const char* uri, const char* text
 #line 263 "src/main.vl"
                             found = true;
 #line 264 "src/main.vl"
-                            goto __loop_break_853;
+                            goto __loop_break_871;
                         }
 #line 266 "src/main.vl"
                         dcur = dcur->next;
-                        __loop_cont_853: __attribute__((unused));
+                        __loop_cont_871: __attribute__((unused));
                     }
-                    __loop_break_853: __attribute__((unused));
+                    __loop_break_871: __attribute__((unused));
                 }
             }
         }
@@ -75655,7 +76842,7 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
 #line 47 "src/main.vl"
         if ((cur_line == line0)) {
 #line 47 "src/main.vl"
-            goto __loop_break_854;
+            goto __loop_break_872;
         }
 #line 48 "src/main.vl"
         if ((text[i] == ((uint8_t)('\n')))) {
@@ -75666,9 +76853,9 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
         }
 #line 52 "src/main.vl"
         i += 1;
-        __loop_cont_854: __attribute__((unused));
+        __loop_cont_872: __attribute__((unused));
     }
-    __loop_break_854: __attribute__((unused));
+    __loop_break_872: __attribute__((unused));
 #line 54 "src/main.vl"
     if (((cur_line != line0) || (line_start >= tlen))) {
 #line 54 "src/main.vl"
@@ -75680,9 +76867,9 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
     for (int32_t it = 0; ((((line_end < tlen) && (text[line_end] != ((uint8_t)('\n')))) && (text[line_end] != ((uint8_t)('\r'))))); it++) {
 #line 58 "src/main.vl"
         line_end += 1;
-        __loop_cont_855: __attribute__((unused));
+        __loop_cont_873: __attribute__((unused));
     }
-    __loop_break_855: __attribute__((unused));
+    __loop_break_873: __attribute__((unused));
 #line 60 "src/main.vl"
     size_t line_len = (line_end - line_start);
 #line 61 "src/main.vl"
@@ -75705,13 +76892,13 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
 #line 69 "src/main.vl"
                 match_name = false;
 #line 70 "src/main.vl"
-                goto __loop_break_857;
+                goto __loop_break_875;
             }
 #line 72 "src/main.vl"
             k += 1;
-            __loop_cont_857: __attribute__((unused));
+            __loop_cont_875: __attribute__((unused));
         }
-        __loop_break_857: __attribute__((unused));
+        __loop_break_875: __attribute__((unused));
 #line 74 "src/main.vl"
         if (match_name) {
 #line 75 "src/main.vl"
@@ -75746,9 +76933,9 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
         }
 #line 89 "src/main.vl"
         c += 1;
-        __loop_cont_856: __attribute__((unused));
+        __loop_cont_874: __attribute__((unused));
     }
-    __loop_break_856: __attribute__((unused));
+    __loop_break_874: __attribute__((unused));
 #line 91 "src/main.vl"
     return 0;
 }
@@ -75783,9 +76970,9 @@ bool lsp_find_local_decl_in_stmt(StmtNode* stmt, const char* target, int32_t max
             }
 #line 109 "src/main.vl"
             cur = cur->next;
-            __loop_cont_858: __attribute__((unused));
+            __loop_cont_876: __attribute__((unused));
         }
-        __loop_break_858: __attribute__((unused));
+        __loop_break_876: __attribute__((unused));
     } else
 #line 111 "src/main.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -75862,9 +77049,9 @@ bool lsp_search_decls_for_name(ProgramNode* prog, const char* text, const char* 
                 }
 #line 143 "src/main.vl"
                 f = f->next;
-                __loop_cont_860: __attribute__((unused));
+                __loop_cont_878: __attribute__((unused));
             }
-            __loop_break_860: __attribute__((unused));
+            __loop_break_878: __attribute__((unused));
         } else
 #line 145 "src/main.vl"
         if ((cur->kind == DECL_KIND)) {
@@ -75892,15 +77079,15 @@ bool lsp_search_decls_for_name(ProgramNode* prog, const char* text, const char* 
                 }
 #line 156 "src/main.vl"
                 v = v->next;
-                __loop_cont_861: __attribute__((unused));
+                __loop_cont_879: __attribute__((unused));
             }
-            __loop_break_861: __attribute__((unused));
+            __loop_break_879: __attribute__((unused));
         }
 #line 159 "src/main.vl"
         cur = cur->next;
-        __loop_cont_859: __attribute__((unused));
+        __loop_cont_877: __attribute__((unused));
     }
-    __loop_break_859: __attribute__((unused));
+    __loop_break_877: __attribute__((unused));
 #line 161 "src/main.vl"
     return false;
 }
@@ -76024,15 +77211,15 @@ bool lsp_search_symbol_in_file(LspServerState* state, const char* file_path, con
 #line 226 "src/main.vl"
                                     found = true;
 #line 227 "src/main.vl"
-                                    goto __loop_break_862;
+                                    goto __loop_break_880;
                                 }
                             }
                         }
 #line 231 "src/main.vl"
                         u = u->next;
-                        __loop_cont_862: __attribute__((unused));
+                        __loop_cont_880: __attribute__((unused));
                     }
-                    __loop_break_862: __attribute__((unused));
+                    __loop_break_880: __attribute__((unused));
                 }
             }
         }
@@ -76119,9 +77306,9 @@ void lsp_send_definition_result(JsonValue* id_node, LspServerState* state, const
                     }
 #line 288 "src/main.vl"
                     cur = cur->next;
-                    __loop_cont_863: __attribute__((unused));
+                    __loop_cont_881: __attribute__((unused));
                 }
-                __loop_break_863: __attribute__((unused));
+                __loop_break_881: __attribute__((unused));
 #line 291 "src/main.vl"
                 if ((enclosing_act != NULL)) {
 #line 293 "src/main.vl"
@@ -76148,13 +77335,13 @@ void lsp_send_definition_result(JsonValue* id_node, LspServerState* state, const
 #line 302 "src/main.vl"
                             found = true;
 #line 303 "src/main.vl"
-                            goto __loop_break_864;
+                            goto __loop_break_882;
                         }
 #line 305 "src/main.vl"
                         pcur = pcur->next;
-                        __loop_cont_864: __attribute__((unused));
+                        __loop_cont_882: __attribute__((unused));
                     }
-                    __loop_break_864: __attribute__((unused));
+                    __loop_break_882: __attribute__((unused));
 #line 309 "src/main.vl"
                     if (((!found) && (enclosing_act->body != NULL))) {
 #line 310 "src/main.vl"
@@ -76235,15 +77422,15 @@ void lsp_send_definition_result(JsonValue* id_node, LspServerState* state, const
 #line 354 "src/main.vl"
                                     found = true;
 #line 355 "src/main.vl"
-                                    goto __loop_break_865;
+                                    goto __loop_break_883;
                                 }
                             }
                         }
 #line 359 "src/main.vl"
                         ucur = ucur->next;
-                        __loop_cont_865: __attribute__((unused));
+                        __loop_cont_883: __attribute__((unused));
                     }
-                    __loop_break_865: __attribute__((unused));
+                    __loop_break_883: __attribute__((unused));
                 }
 #line 364 "src/main.vl"
                 if ((!found)) {
@@ -76325,9 +77512,9 @@ bool lsp_str_starts_with(const char* s, const char* prefix) {
         }
 #line 20 "src/main.vl"
         i += 1;
-        __loop_cont_866: __attribute__((unused));
+        __loop_cont_884: __attribute__((unused));
     }
-    __loop_break_866: __attribute__((unused));
+    __loop_break_884: __attribute__((unused));
 #line 22 "src/main.vl"
     return true;
 }
@@ -76849,9 +78036,9 @@ void lsp_complete_globals(StringBuilder* sb, ProgramNode* prog, const char* toke
             }
 #line 208 "src/main.vl"
             cur = cur->next;
-            __loop_cont_867: __attribute__((unused));
+            __loop_cont_885: __attribute__((unused));
         }
-        __loop_break_867: __attribute__((unused));
+        __loop_break_885: __attribute__((unused));
     }
 }
 
@@ -76876,9 +78063,9 @@ StmtNode* lsp_find_struct_decl(ProgramNode* prog, const char* name) {
         }
 #line 35 "src/main.vl"
         cur = cur->next;
-        __loop_cont_868: __attribute__((unused));
+        __loop_cont_886: __attribute__((unused));
     }
-    __loop_break_868: __attribute__((unused));
+    __loop_break_886: __attribute__((unused));
 #line 37 "src/main.vl"
     return NULL;
 }
@@ -76923,9 +78110,9 @@ const char* lsp_find_local_type(StmtNode* stmt, const char* var_name, int32_t ma
             }
 #line 59 "src/main.vl"
             cur = cur->next;
-            __loop_cont_869: __attribute__((unused));
+            __loop_cont_887: __attribute__((unused));
         }
-        __loop_break_869: __attribute__((unused));
+        __loop_break_887: __attribute__((unused));
     } else
 #line 61 "src/main.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -76979,9 +78166,9 @@ const char* lsp_resolve_var_type(ProgramNode* prog, const char* var_name, int32_
                 }
 #line 84 "src/main.vl"
                 p = p->next;
-                __loop_cont_871: __attribute__((unused));
+                __loop_cont_889: __attribute__((unused));
             }
-            __loop_break_871: __attribute__((unused));
+            __loop_break_889: __attribute__((unused));
 #line 86 "src/main.vl"
             const char* ltype = lsp_find_local_type(cur_decl->body, var_name, line1);
 #line 87 "src/main.vl"
@@ -76992,9 +78179,9 @@ const char* lsp_resolve_var_type(ProgramNode* prog, const char* var_name, int32_
         }
 #line 89 "src/main.vl"
         cur_decl = cur_decl->next;
-        __loop_cont_870: __attribute__((unused));
+        __loop_cont_888: __attribute__((unused));
     }
-    __loop_break_870: __attribute__((unused));
+    __loop_break_888: __attribute__((unused));
 #line 91 "src/main.vl"
     return NULL;
 }
@@ -77014,18 +78201,18 @@ const char* lsp_clean_type_name(const char* t, uint8_t* out_buf) {
     for (int32_t it = 0; (((start < tlen) && ((t[start] == ((uint8_t)('@'))) || (t[start] == ((uint8_t)(' ')))))); it++) {
 #line 100 "src/main.vl"
         start += 1;
-        __loop_cont_872: __attribute__((unused));
+        __loop_cont_890: __attribute__((unused));
     }
-    __loop_break_872: __attribute__((unused));
+    __loop_break_890: __attribute__((unused));
 #line 102 "src/main.vl"
     size_t end = start;
 #line 103 "src/main.vl"
     for (int32_t it = 0; (((end < tlen) && is_ident_part(t[end]))); it++) {
 #line 104 "src/main.vl"
         end += 1;
-        __loop_cont_873: __attribute__((unused));
+        __loop_cont_891: __attribute__((unused));
     }
-    __loop_break_873: __attribute__((unused));
+    __loop_break_891: __attribute__((unused));
 #line 106 "src/main.vl"
     size_t len = (end - start);
 #line 107 "src/main.vl"
@@ -77041,9 +78228,9 @@ const char* lsp_clean_type_name(const char* t, uint8_t* out_buf) {
         out_buf[i] = t[(start + i)];
 #line 111 "src/main.vl"
         i += 1;
-        __loop_cont_874: __attribute__((unused));
+        __loop_cont_892: __attribute__((unused));
     }
-    __loop_break_874: __attribute__((unused));
+    __loop_break_892: __attribute__((unused));
 #line 113 "src/main.vl"
     out_buf[len] = ((uint8_t)(0));
 #line 114 "src/main.vl"
@@ -77074,9 +78261,9 @@ bool lsp_complete_struct_fields(StringBuilder* sb, ProgramNode* prog, const char
         }
 #line 128 "src/main.vl"
         f = f->next;
-        __loop_cont_875: __attribute__((unused));
+        __loop_cont_893: __attribute__((unused));
     }
-    __loop_break_875: __attribute__((unused));
+    __loop_break_893: __attribute__((unused));
 #line 130 "src/main.vl"
     return (count > 0);
 }
@@ -77142,7 +78329,7 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 163 "src/main.vl"
         if ((cur_line == line0)) {
 #line 163 "src/main.vl"
-            goto __loop_break_876;
+            goto __loop_break_894;
         }
 #line 164 "src/main.vl"
         if ((text[i] == ((uint8_t)('\n')))) {
@@ -77153,18 +78340,18 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
         }
 #line 168 "src/main.vl"
         i += 1;
-        __loop_cont_876: __attribute__((unused));
+        __loop_cont_894: __attribute__((unused));
     }
-    __loop_break_876: __attribute__((unused));
+    __loop_break_894: __attribute__((unused));
 #line 170 "src/main.vl"
     size_t line_end = line_start;
 #line 171 "src/main.vl"
     for (int32_t it = 0; ((((line_end < tlen) && (text[line_end] != ((uint8_t)('\n')))) && (text[line_end] != ((uint8_t)('\r'))))); it++) {
 #line 172 "src/main.vl"
         line_end += 1;
-        __loop_cont_877: __attribute__((unused));
+        __loop_cont_895: __attribute__((unused));
     }
-    __loop_break_877: __attribute__((unused));
+    __loop_break_895: __attribute__((unused));
 #line 174 "src/main.vl"
     size_t line_len = (line_end - line_start);
 #line 175 "src/main.vl"
@@ -77193,16 +78380,16 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 186 "src/main.vl"
             dot_idx = k;
 #line 187 "src/main.vl"
-            goto __loop_break_878;
+            goto __loop_break_896;
         }
 #line 189 "src/main.vl"
         if ((!is_ident_part(c))) {
 #line 189 "src/main.vl"
-            goto __loop_break_878;
+            goto __loop_break_896;
         }
-        __loop_cont_878: __attribute__((unused));
+        __loop_cont_896: __attribute__((unused));
     }
-    __loop_break_878: __attribute__((unused));
+    __loop_break_896: __attribute__((unused));
 #line 192 "src/main.vl"
     diag_collector_start();
 #line 194 "src/main.vl"
@@ -77251,9 +78438,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                 after_len += 1;
 #line 219 "src/main.vl"
                 m += 1;
-                __loop_cont_879: __attribute__((unused));
+                __loop_cont_897: __attribute__((unused));
             }
-            __loop_break_879: __attribute__((unused));
+            __loop_break_897: __attribute__((unused));
 #line 221 "src/main.vl"
             after_buf[after_len] = ((uint8_t)(0));
 #line 222 "src/main.vl"
@@ -77264,18 +78451,18 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
             for (int32_t it = 0; ((velo_cmp_gt_u_s(head_end, 0) && ((text[((line_start + head_end) - 1)] == ((uint8_t)(' '))) || (text[((line_start + head_end) - 1)] == ((uint8_t)('\t')))))); it++) {
 #line 226 "src/main.vl"
                 head_end -= 1;
-                __loop_cont_880: __attribute__((unused));
+                __loop_cont_898: __attribute__((unused));
             }
-            __loop_break_880: __attribute__((unused));
+            __loop_break_898: __attribute__((unused));
 #line 228 "src/main.vl"
             size_t head_start = head_end;
 #line 229 "src/main.vl"
             for (int32_t it = 0; ((velo_cmp_gt_u_s(head_start, 0) && is_ident_part(text[((line_start + head_start) - 1)]))); it++) {
 #line 230 "src/main.vl"
                 head_start -= 1;
-                __loop_cont_881: __attribute__((unused));
+                __loop_cont_899: __attribute__((unused));
             }
-            __loop_break_881: __attribute__((unused));
+            __loop_break_899: __attribute__((unused));
 #line 232 "src/main.vl"
             size_t head_len = (head_end - head_start);
 #line 233 "src/main.vl"
@@ -77290,9 +78477,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                     head_buf[hi] = text[((line_start + head_start) + hi)];
 #line 238 "src/main.vl"
                     hi += 1;
-                    __loop_cont_882: __attribute__((unused));
+                    __loop_cont_900: __attribute__((unused));
                 }
-                __loop_break_882: __attribute__((unused));
+                __loop_break_900: __attribute__((unused));
 #line 240 "src/main.vl"
                 head_buf[head_len] = ((uint8_t)(0));
 #line 241 "src/main.vl"
@@ -77309,9 +78496,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                     for (int32_t it = 0; ((velo_cmp_gt_u_s(prev_dot, 0) && ((text[((line_start + prev_dot) - 1)] == ((uint8_t)(' '))) || (text[((line_start + prev_dot) - 1)] == ((uint8_t)('\t')))))); it++) {
 #line 248 "src/main.vl"
                         prev_dot -= 1;
-                        __loop_cont_883: __attribute__((unused));
+                        __loop_cont_901: __attribute__((unused));
                     }
-                    __loop_break_883: __attribute__((unused));
+                    __loop_break_901: __attribute__((unused));
 #line 250 "src/main.vl"
                     if ((velo_cmp_gt_u_s(prev_dot, 0) && (text[((line_start + prev_dot) - 1)] == ((uint8_t)('.'))))) {
 #line 251 "src/main.vl"
@@ -77320,18 +78507,18 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                         for (int32_t it = 0; ((velo_cmp_gt_u_s(parent_end, 0) && ((text[((line_start + parent_end) - 1)] == ((uint8_t)(' '))) || (text[((line_start + parent_end) - 1)] == ((uint8_t)('\t')))))); it++) {
 #line 253 "src/main.vl"
                             parent_end -= 1;
-                            __loop_cont_884: __attribute__((unused));
+                            __loop_cont_902: __attribute__((unused));
                         }
-                        __loop_break_884: __attribute__((unused));
+                        __loop_break_902: __attribute__((unused));
 #line 255 "src/main.vl"
                         size_t parent_start = parent_end;
 #line 256 "src/main.vl"
                         for (int32_t it = 0; ((velo_cmp_gt_u_s(parent_start, 0) && is_ident_part(text[((line_start + parent_start) - 1)]))); it++) {
 #line 257 "src/main.vl"
                             parent_start -= 1;
-                            __loop_cont_885: __attribute__((unused));
+                            __loop_cont_903: __attribute__((unused));
                         }
-                        __loop_break_885: __attribute__((unused));
+                        __loop_break_903: __attribute__((unused));
 #line 259 "src/main.vl"
                         size_t parent_len = (parent_end - parent_start);
 #line 260 "src/main.vl"
@@ -77346,9 +78533,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                                 parent_buf[pi] = text[((line_start + parent_start) + pi)];
 #line 265 "src/main.vl"
                                 pi += 1;
-                                __loop_cont_886: __attribute__((unused));
+                                __loop_cont_904: __attribute__((unused));
                             }
-                            __loop_break_886: __attribute__((unused));
+                            __loop_break_904: __attribute__((unused));
 #line 267 "src/main.vl"
                             parent_buf[parent_len] = ((uint8_t)(0));
 #line 268 "src/main.vl"
@@ -77374,13 +78561,13 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 278 "src/main.vl"
                                                 resolved_type = pf->type_name;
 #line 279 "src/main.vl"
-                                                goto __loop_break_887;
+                                                goto __loop_break_905;
                                             }
 #line 281 "src/main.vl"
                                             pf = pf->next;
-                                            __loop_cont_887: __attribute__((unused));
+                                            __loop_cont_905: __attribute__((unused));
                                         }
-                                        __loop_break_887: __attribute__((unused));
+                                        __loop_break_905: __attribute__((unused));
                                     }
                                 }
                             }
@@ -77410,9 +78597,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
             for (int32_t it = 0; ((velo_cmp_gt_u_s(tok_start, 0) && is_ident_part(text[((line_start + tok_start) - 1)]))); it++) {
 #line 303 "src/main.vl"
                 tok_start -= 1;
-                __loop_cont_888: __attribute__((unused));
+                __loop_cont_906: __attribute__((unused));
             }
-            __loop_break_888: __attribute__((unused));
+            __loop_break_906: __attribute__((unused));
 #line 305 "src/main.vl"
             size_t tok_len = (pos_idx - tok_start);
 #line 306 "src/main.vl"
@@ -77425,9 +78612,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                 tok_buf[ti] = text[((line_start + tok_start) + ti)];
 #line 310 "src/main.vl"
                 ti += 1;
-                __loop_cont_889: __attribute__((unused));
+                __loop_cont_907: __attribute__((unused));
             }
-            __loop_break_889: __attribute__((unused));
+            __loop_break_907: __attribute__((unused));
 #line 312 "src/main.vl"
             tok_buf[ti] = ((uint8_t)(0));
 #line 313 "src/main.vl"
@@ -77685,9 +78872,9 @@ bool lsp_decl_has_local(StmtNode* stmt, const char* name) {
             }
 #line 115 "src/main.vl"
             cur = cur->next;
-            __loop_cont_890: __attribute__((unused));
+            __loop_cont_908: __attribute__((unused));
         }
-        __loop_break_890: __attribute__((unused));
+        __loop_break_908: __attribute__((unused));
     } else
 #line 117 "src/main.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -77853,13 +79040,13 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
 #line 197 "src/main.vl"
                                 is_param = true;
 #line 198 "src/main.vl"
-                                goto __loop_break_892;
+                                goto __loop_break_910;
                             }
 #line 200 "src/main.vl"
                             pparam = pparam->next;
-                            __loop_cont_892: __attribute__((unused));
+                            __loop_cont_910: __attribute__((unused));
                         }
-                        __loop_break_892: __attribute__((unused));
+                        __loop_break_910: __attribute__((unused));
 #line 202 "src/main.vl"
                         if ((is_param || lsp_decl_has_local(cur->body, old_name))) {
 #line 203 "src/main.vl"
@@ -77870,14 +79057,14 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
                                 scope_end_line = (cur->next->line - 1);
                             }
 #line 207 "src/main.vl"
-                            goto __loop_break_891;
+                            goto __loop_break_909;
                         }
                     }
 #line 210 "src/main.vl"
                     cur = cur->next;
-                    __loop_cont_891: __attribute__((unused));
+                    __loop_cont_909: __attribute__((unused));
                 }
-                __loop_break_891: __attribute__((unused));
+                __loop_break_909: __attribute__((unused));
             }
         }
         velo_zone_pop(__zone_wm_1);
@@ -77929,13 +79116,13 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
 #line 240 "src/main.vl"
                             match = false;
 #line 241 "src/main.vl"
-                            goto __loop_break_895;
+                            goto __loop_break_913;
                         }
 #line 243 "src/main.vl"
                         k += 1;
-                        __loop_cont_895: __attribute__((unused));
+                        __loop_cont_913: __attribute__((unused));
                     }
-                    __loop_break_895: __attribute__((unused));
+                    __loop_break_913: __attribute__((unused));
 #line 245 "src/main.vl"
                     if (match) {
 #line 246 "src/main.vl"
@@ -77987,22 +79174,22 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
                                 sb_append_char((&(sb)), new_name_slice.ptr[ni]);
 #line 265 "src/main.vl"
                                 ni += 1;
-                                __loop_cont_896: __attribute__((unused));
+                                __loop_cont_914: __attribute__((unused));
                             }
-                            __loop_break_896: __attribute__((unused));
+                            __loop_break_914: __attribute__((unused));
 #line 267 "src/main.vl"
                             sb_append_str((&(sb)), "\"}");
 #line 268 "src/main.vl"
                             c += old_len;
 #line 269 "src/main.vl"
-                            goto __loop_cont_894;
+                            goto __loop_cont_912;
                         }
                     }
 #line 272 "src/main.vl"
                     c += 1;
-                    __loop_cont_894: __attribute__((unused));
+                    __loop_cont_912: __attribute__((unused));
                 }
-                __loop_break_894: __attribute__((unused));
+                __loop_break_912: __attribute__((unused));
             }
 #line 275 "src/main.vl"
             cur_l += 1;
@@ -78011,9 +79198,9 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
         }
 #line 278 "src/main.vl"
         i += 1;
-        __loop_cont_893: __attribute__((unused));
+        __loop_cont_911: __attribute__((unused));
     }
-    __loop_break_893: __attribute__((unused));
+    __loop_break_911: __attribute__((unused));
 #line 281 "src/main.vl"
     sb_append_str((&(sb)), "]}}}");
 #line 282 "src/main.vl"
@@ -78093,13 +79280,13 @@ bool lsp_doc_has_import(const char* text, const char* mod_name) {
 #line 35 "src/main.vl"
                         match = false;
 #line 36 "src/main.vl"
-                        goto __loop_break_898;
+                        goto __loop_break_916;
                     }
 #line 38 "src/main.vl"
                     k += 1;
-                    __loop_cont_898: __attribute__((unused));
+                    __loop_cont_916: __attribute__((unused));
                 }
-                __loop_break_898: __attribute__((unused));
+                __loop_break_916: __attribute__((unused));
 #line 40 "src/main.vl"
                 if (match) {
 #line 41 "src/main.vl"
@@ -78114,9 +79301,9 @@ bool lsp_doc_has_import(const char* text, const char* mod_name) {
         }
 #line 48 "src/main.vl"
         i += 1;
-        __loop_cont_897: __attribute__((unused));
+        __loop_cont_915: __attribute__((unused));
     }
-    __loop_break_897: __attribute__((unused));
+    __loop_break_915: __attribute__((unused));
 #line 50 "src/main.vl"
     return false;
 }
@@ -78147,13 +79334,13 @@ bool lsp_doc_uses_module(const char* text, const char* mod_name) {
 #line 65 "src/main.vl"
                 match = false;
 #line 66 "src/main.vl"
-                goto __loop_break_900;
+                goto __loop_break_918;
             }
 #line 68 "src/main.vl"
             k += 1;
-            __loop_cont_900: __attribute__((unused));
+            __loop_cont_918: __attribute__((unused));
         }
-        __loop_break_900: __attribute__((unused));
+        __loop_break_918: __attribute__((unused));
 #line 70 "src/main.vl"
         if ((match && (text[(i + mlen)] == ((uint8_t)('.'))))) {
 #line 71 "src/main.vl"
@@ -78171,9 +79358,9 @@ bool lsp_doc_uses_module(const char* text, const char* mod_name) {
         }
 #line 79 "src/main.vl"
         i += 1;
-        __loop_cont_899: __attribute__((unused));
+        __loop_cont_917: __attribute__((unused));
     }
-    __loop_break_899: __attribute__((unused));
+    __loop_break_917: __attribute__((unused));
 #line 81 "src/main.vl"
     return false;
 }
@@ -78741,7 +79928,7 @@ int32_t handle_lsp_command(void) {
 #line 252 "src/main.vl"
         if ((msg == NULL)) {
 #line 253 "src/main.vl"
-            goto __loop_break_901;
+            goto __loop_break_919;
         }
 #line 255 "src/main.vl"
         bool should_exit = lsp_dispatch_message((&(state)), msg);
@@ -78753,11 +79940,11 @@ int32_t handle_lsp_command(void) {
 #line 259 "src/main.vl"
         if (should_exit) {
 #line 260 "src/main.vl"
-            goto __loop_break_901;
+            goto __loop_break_919;
         }
-        __loop_cont_901: __attribute__((unused));
+        __loop_cont_919: __attribute__((unused));
     }
-    __loop_break_901: __attribute__((unused));
+    __loop_break_919: __attribute__((unused));
 #line 264 "src/main.vl"
     if ((line_buf != NULL)) {
 #line 265 "src/main.vl"
@@ -78783,9 +79970,9 @@ int32_t handle_lsp_command(void) {
         velo_heap_free((void*)(((uint8_t*)(cur))));
 #line 279 "src/main.vl"
         cur = nxt;
-        __loop_cont_902: __attribute__((unused));
+        __loop_cont_920: __attribute__((unused));
     }
-    __loop_break_902: __attribute__((unused));
+    __loop_break_920: __attribute__((unused));
 #line 281 "src/main.vl"
     state.first_doc = NULL;
 #line 283 "src/main.vl"
@@ -78838,9 +80025,9 @@ void add_fmt_token(FmtTokenList* list, int32_t kind, const char* text, int32_t l
             new_buf[k] = list->tokens[k];
 #line 47 "src/main.vl"
             k += 1;
-            __loop_cont_903: __attribute__((unused));
+            __loop_cont_921: __attribute__((unused));
         }
-        __loop_break_903: __attribute__((unused));
+        __loop_break_921: __attribute__((unused));
 #line 49 "src/main.vl"
         list->tokens = new_buf;
 #line 50 "src/main.vl"
@@ -79120,9 +80307,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
             for (int32_t it = 0; ((((i < n) && velo_cmp_ne_u_s(source[i], '\n')) && velo_cmp_ne_u_s(source[i], '\r'))); it++) {
 #line 142 "src/main.vl"
                 i += 1;
-                __loop_cont_905: __attribute__((unused));
+                __loop_cont_923: __attribute__((unused));
             }
-            __loop_break_905: __attribute__((unused));
+            __loop_break_923: __attribute__((unused));
 #line 144 "src/main.vl"
             const char* text = copy_slice_to_string(source, start_pos, (i - start_pos));
 #line 145 "src/main.vl"
@@ -79172,9 +80359,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 166 "src/main.vl"
                     col += 1;
                 }
-                __loop_cont_906: __attribute__((unused));
+                __loop_cont_924: __attribute__((unused));
             }
-            __loop_break_906: __attribute__((unused));
+            __loop_break_924: __attribute__((unused));
 #line 169 "src/main.vl"
             if (velo_cmp_gt_u_s(depth, 0)) {
 #line 169 "src/main.vl"
@@ -79205,9 +80392,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                 }
 #line 182 "src/main.vl"
                 i += 1;
-                __loop_cont_907: __attribute__((unused));
+                __loop_cont_925: __attribute__((unused));
             }
-            __loop_break_907: __attribute__((unused));
+            __loop_break_925: __attribute__((unused));
 #line 184 "src/main.vl"
             if ((i < n)) {
 #line 184 "src/main.vl"
@@ -79238,16 +80425,16 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 194 "src/main.vl"
                 if ((velo_cmp_eq_u_s(source[i], '\n') || velo_cmp_eq_u_s(source[i], '\r'))) {
 #line 195 "src/main.vl"
-                    goto __loop_break_908;
+                    goto __loop_break_926;
                 } else {
 #line 197 "src/main.vl"
                     i += 1;
 #line 198 "src/main.vl"
                     col += 1;
                 }
-                __loop_cont_908: __attribute__((unused));
+                __loop_cont_926: __attribute__((unused));
             }
-            __loop_break_908: __attribute__((unused));
+            __loop_break_926: __attribute__((unused));
 #line 201 "src/main.vl"
             if (((i < n) && velo_cmp_eq_u_s(source[i], '"'))) {
 #line 201 "src/main.vl"
@@ -79278,16 +80465,16 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 211 "src/main.vl"
                 if ((velo_cmp_eq_u_s(source[i], '\n') || velo_cmp_eq_u_s(source[i], '\r'))) {
 #line 212 "src/main.vl"
-                    goto __loop_break_909;
+                    goto __loop_break_927;
                 } else {
 #line 214 "src/main.vl"
                     i += 1;
 #line 215 "src/main.vl"
                     col += 1;
                 }
-                __loop_cont_909: __attribute__((unused));
+                __loop_cont_927: __attribute__((unused));
             }
-            __loop_break_909: __attribute__((unused));
+            __loop_break_927: __attribute__((unused));
 #line 218 "src/main.vl"
             if (((i < n) && velo_cmp_eq_u_s(source[i], '\''))) {
 #line 218 "src/main.vl"
@@ -79308,9 +80495,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                 i += 1;
 #line 224 "src/main.vl"
                 col += 1;
-                __loop_cont_910: __attribute__((unused));
+                __loop_cont_928: __attribute__((unused));
             }
-            __loop_break_910: __attribute__((unused));
+            __loop_break_928: __attribute__((unused));
 #line 226 "src/main.vl"
             size_t tok_len = (i - start_pos);
 #line 227 "src/main.vl"
@@ -79340,9 +80527,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                     i += 1;
 #line 240 "src/main.vl"
                     col += 1;
-                    __loop_cont_911: __attribute__((unused));
+                    __loop_cont_929: __attribute__((unused));
                 }
-                __loop_break_911: __attribute__((unused));
+                __loop_break_929: __attribute__((unused));
             } else {
 #line 243 "src/main.vl"
                 for (int32_t it = 0; (((i < n) && (is_digit(source[i]) || velo_cmp_eq_u_s(source[i], '_')))); it++) {
@@ -79350,9 +80537,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                     i += 1;
 #line 245 "src/main.vl"
                     col += 1;
-                    __loop_cont_912: __attribute__((unused));
+                    __loop_cont_930: __attribute__((unused));
                 }
-                __loop_break_912: __attribute__((unused));
+                __loop_break_930: __attribute__((unused));
 #line 247 "src/main.vl"
                 if (((((i + 1) < n) && velo_cmp_eq_u_s(source[i], '.')) && is_digit(source[(i + 1)]))) {
 #line 248 "src/main.vl"
@@ -79365,9 +80552,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                         i += 1;
 #line 252 "src/main.vl"
                         col += 1;
-                        __loop_cont_913: __attribute__((unused));
+                        __loop_cont_931: __attribute__((unused));
                     }
-                    __loop_break_913: __attribute__((unused));
+                    __loop_break_931: __attribute__((unused));
                 }
 #line 255 "src/main.vl"
                 if (((i < n) && (velo_cmp_eq_u_s(source[i], 'e') || velo_cmp_eq_u_s(source[i], 'E')))) {
@@ -79388,9 +80575,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                         i += 1;
 #line 264 "src/main.vl"
                         col += 1;
-                        __loop_cont_914: __attribute__((unused));
+                        __loop_cont_932: __attribute__((unused));
                     }
-                    __loop_break_914: __attribute__((unused));
+                    __loop_break_932: __attribute__((unused));
                 }
             }
 #line 268 "src/main.vl"
@@ -79401,9 +80588,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                     i += 1;
 #line 271 "src/main.vl"
                     col += 1;
-                    __loop_cont_915: __attribute__((unused));
+                    __loop_cont_933: __attribute__((unused));
                 }
-                __loop_break_915: __attribute__((unused));
+                __loop_break_933: __attribute__((unused));
             }
 #line 274 "src/main.vl"
             const char* text = copy_slice_to_string(source, start_pos, (i - start_pos));
@@ -79447,9 +80634,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 296 "src/main.vl"
             col += ((int32_t)(sym_len));
         }
-        __loop_cont_904: __attribute__((unused));
+        __loop_cont_922: __attribute__((unused));
     }
-    __loop_break_904: __attribute__((unused));
+    __loop_break_922: __attribute__((unused));
 #line 299 "src/main.vl"
     return list;
 }
@@ -79733,9 +80920,9 @@ const char* cleanup_formatted_text(const char* text) {
             for (int32_t it = 0; (((j < tlen) && (velo_cmp_eq_u_s(text[j], ' ') || velo_cmp_eq_u_s(text[j], '\t')))); it++) {
 #line 20 "src/main.vl"
                 j += 1;
-                __loop_cont_917: __attribute__((unused));
+                __loop_cont_935: __attribute__((unused));
             }
-            __loop_break_917: __attribute__((unused));
+            __loop_break_935: __attribute__((unused));
 #line 22 "src/main.vl"
             if (((j < tlen) && (velo_cmp_eq_u_s(text[j], '\n') || velo_cmp_eq_u_s(text[j], '\r')))) {
 #line 23 "src/main.vl"
@@ -79757,16 +80944,16 @@ const char* cleanup_formatted_text(const char* text) {
 #line 32 "src/main.vl"
             i += 1;
         }
-        __loop_cont_916: __attribute__((unused));
+        __loop_cont_934: __attribute__((unused));
     }
-    __loop_break_916: __attribute__((unused));
+    __loop_break_934: __attribute__((unused));
 #line 35 "src/main.vl"
     for (int32_t it = 0; ((velo_cmp_gt_u_s(sb.len, 0) && (velo_cmp_eq_u_s(sb.buffer[(sb.len - 1)], '\n') || velo_cmp_eq_u_s(sb.buffer[(sb.len - 1)], '\r')))); it++) {
 #line 36 "src/main.vl"
         sb.len -= 1;
-        __loop_cont_918: __attribute__((unused));
+        __loop_cont_936: __attribute__((unused));
     }
-    __loop_break_918: __attribute__((unused));
+    __loop_break_936: __attribute__((unused));
 #line 38 "src/main.vl"
     if (velo_cmp_gt_u_s(sb.len, 0)) {
 #line 39 "src/main.vl"
@@ -79854,9 +81041,9 @@ const char* format_source(const char* source) {
                     sb_append_char((&(sb)), ' ');
 #line 85 "src/main.vl"
                     s += 1;
-                    __loop_cont_920: __attribute__((unused));
+                    __loop_cont_938: __attribute__((unused));
                 }
-                __loop_break_920: __attribute__((unused));
+                __loop_break_938: __attribute__((unused));
 #line 87 "src/main.vl"
                 at_line_start = false;
             }
@@ -79898,9 +81085,9 @@ const char* format_source(const char* source) {
 #line 111 "src/main.vl"
             i += 1;
         }
-        __loop_cont_919: __attribute__((unused));
+        __loop_cont_937: __attribute__((unused));
     }
-    __loop_break_919: __attribute__((unused));
+    __loop_break_937: __attribute__((unused));
 #line 115 "src/main.vl"
     const char* unformatted = sb_to_string((&(sb)));
 #line 116 "src/main.vl"
@@ -79935,36 +81122,36 @@ void print_fmt_diff(const char* path, const char* original, const char* formatte
             for (int32_t it = 0; ((velo_cmp_gt_u_s(o_start, 0) && velo_cmp_ne_u_s(original[(o_start - 1)], '\n'))); it++) {
 #line 131 "src/main.vl"
                 o_start -= 1;
-                __loop_cont_922: __attribute__((unused));
+                __loop_cont_940: __attribute__((unused));
             }
-            __loop_break_922: __attribute__((unused));
+            __loop_break_940: __attribute__((unused));
 #line 132 "src/main.vl"
             size_t o_end = o_idx;
 #line 133 "src/main.vl"
             for (int32_t it = 0; ((((o_end < olen) && velo_cmp_ne_u_s(original[o_end], '\n')) && velo_cmp_ne_u_s(original[o_end], '\r'))); it++) {
 #line 133 "src/main.vl"
                 o_end += 1;
-                __loop_cont_923: __attribute__((unused));
+                __loop_cont_941: __attribute__((unused));
             }
-            __loop_break_923: __attribute__((unused));
+            __loop_break_941: __attribute__((unused));
 #line 134 "src/main.vl"
             size_t f_start = f_idx;
 #line 135 "src/main.vl"
             for (int32_t it = 0; ((velo_cmp_gt_u_s(f_start, 0) && velo_cmp_ne_u_s(formatted[(f_start - 1)], '\n'))); it++) {
 #line 135 "src/main.vl"
                 f_start -= 1;
-                __loop_cont_924: __attribute__((unused));
+                __loop_cont_942: __attribute__((unused));
             }
-            __loop_break_924: __attribute__((unused));
+            __loop_break_942: __attribute__((unused));
 #line 136 "src/main.vl"
             size_t f_end = f_idx;
 #line 137 "src/main.vl"
             for (int32_t it = 0; ((((f_end < flen) && velo_cmp_ne_u_s(formatted[f_end], '\n')) && velo_cmp_ne_u_s(formatted[f_end], '\r'))); it++) {
 #line 137 "src/main.vl"
                 f_end += 1;
-                __loop_cont_925: __attribute__((unused));
+                __loop_cont_943: __attribute__((unused));
             }
-            __loop_break_925: __attribute__((unused));
+            __loop_break_943: __attribute__((unused));
 #line 139 "src/main.vl"
             const char* o_line = copy_slice_to_string(original, o_start, (o_end - o_start));
 #line 140 "src/main.vl"
@@ -79993,9 +81180,9 @@ void print_fmt_diff(const char* path, const char* original, const char* formatte
         o_idx += 1;
 #line 152 "src/main.vl"
         f_idx += 1;
-        __loop_cont_921: __attribute__((unused));
+        __loop_cont_939: __attribute__((unused));
     }
-    __loop_break_921: __attribute__((unused));
+    __loop_break_939: __attribute__((unused));
 #line 154 "src/main.vl"
     if (((o_idx < olen) || (f_idx < flen))) {
 #line 155 "src/main.vl"
@@ -80094,9 +81281,9 @@ int32_t format_directory(const char* dir_path, bool check_mode) {
                 }
             }
         }
-        __loop_cont_926: __attribute__((unused));
+        __loop_cont_944: __attribute__((unused));
     }
-    __loop_break_926: __attribute__((unused));
+    __loop_break_944: __attribute__((unused));
 #line 209 "src/main.vl"
     fs_dir_close((&(dir_it)));
 #line 210 "src/main.vl"
@@ -80143,9 +81330,9 @@ int32_t handle_fmt_cmd(int32_t argc, const char** argv) {
         }
 #line 233 "src/main.vl"
         i += 1;
-        __loop_cont_927: __attribute__((unused));
+        __loop_cont_945: __attribute__((unused));
     }
-    __loop_break_927: __attribute__((unused));
+    __loop_break_945: __attribute__((unused));
 #line 235 "src/main.vl"
     if (velo_cmp_eq_u_s(((usize)strlen(target_path)), 0)) {
 #line 236 "src/main.vl"
@@ -80203,7 +81390,7 @@ ptrdiff_t read_repl_line(uint8_t* buf, size_t max_len) {
 #line 23 "src/main.vl"
             if (velo_cmp_gt_u_s(idx, 0)) {
 #line 23 "src/main.vl"
-                goto __loop_break_928;
+                goto __loop_break_946;
             }
 #line 24 "src/main.vl"
             return (-1);
@@ -80211,7 +81398,7 @@ ptrdiff_t read_repl_line(uint8_t* buf, size_t max_len) {
 #line 26 "src/main.vl"
         if ((ch == ((uint8_t)(10)))) {
 #line 27 "src/main.vl"
-            goto __loop_break_928;
+            goto __loop_break_946;
         }
 #line 29 "src/main.vl"
         if ((ch != ((uint8_t)(13)))) {
@@ -80220,9 +81407,9 @@ ptrdiff_t read_repl_line(uint8_t* buf, size_t max_len) {
 #line 31 "src/main.vl"
             idx += 1;
         }
-        __loop_cont_928: __attribute__((unused));
+        __loop_cont_946: __attribute__((unused));
     }
-    __loop_break_928: __attribute__((unused));
+    __loop_break_946: __attribute__((unused));
 #line 34 "src/main.vl"
     buf[idx] = ((uint8_t)(0));
 #line 35 "src/main.vl"
@@ -80249,9 +81436,9 @@ const char* trim_repl_line(const char* s) {
     for (int32_t it = 0; (((start < len) && (((velo_cmp_eq_u_s(s[start], ' ') || velo_cmp_eq_u_s(s[start], '\t')) || velo_cmp_eq_u_s(s[start], '\r')) || velo_cmp_eq_u_s(s[start], '\n')))); it++) {
 #line 45 "src/main.vl"
         start += 1;
-        __loop_cont_929: __attribute__((unused));
+        __loop_cont_947: __attribute__((unused));
     }
-    __loop_break_929: __attribute__((unused));
+    __loop_break_947: __attribute__((unused));
 #line 47 "src/main.vl"
     if ((start >= len)) {
 #line 47 "src/main.vl"
@@ -80263,9 +81450,9 @@ const char* trim_repl_line(const char* s) {
     for (int32_t it = 0; (((end > start) && (((velo_cmp_eq_u_s(s[(end - 1)], ' ') || velo_cmp_eq_u_s(s[(end - 1)], '\t')) || velo_cmp_eq_u_s(s[(end - 1)], '\r')) || velo_cmp_eq_u_s(s[(end - 1)], '\n')))); it++) {
 #line 50 "src/main.vl"
         end -= 1;
-        __loop_cont_930: __attribute__((unused));
+        __loop_cont_948: __attribute__((unused));
     }
-    __loop_break_930: __attribute__((unused));
+    __loop_break_948: __attribute__((unused));
 #line 52 "src/main.vl"
     return copy_slice_to_string(s, start, (end - start));
 }
@@ -80297,9 +81484,9 @@ bool starts_with_keyword(const char* s, const char* kw) {
         }
 #line 64 "src/main.vl"
         i += 1;
-        __loop_cont_931: __attribute__((unused));
+        __loop_cont_949: __attribute__((unused));
     }
-    __loop_break_931: __attribute__((unused));
+    __loop_break_949: __attribute__((unused));
 #line 66 "src/main.vl"
     return true;
 }
@@ -80354,9 +81541,9 @@ bool contains_assignment_op(const char* s) {
         }
 #line 95 "src/main.vl"
         i += 1;
-        __loop_cont_932: __attribute__((unused));
+        __loop_cont_950: __attribute__((unused));
     }
-    __loop_break_932: __attribute__((unused));
+    __loop_break_950: __attribute__((unused));
 #line 97 "src/main.vl"
     return false;
 }
@@ -80459,9 +81646,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
         }
 #line 145 "src/main.vl"
         i += 1;
-        __loop_cont_933: __attribute__((unused));
+        __loop_cont_951: __attribute__((unused));
     }
-    __loop_break_933: __attribute__((unused));
+    __loop_break_951: __attribute__((unused));
 #line 148 "src/main.vl"
     const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
 #line 149 "src/main.vl"
@@ -80497,7 +81684,7 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 170 "src/main.vl"
             println_str("Goodbye!");
 #line 171 "src/main.vl"
-            goto __loop_break_934;
+            goto __loop_break_952;
         }
 #line 174 "src/main.vl"
         const char* raw_line = ((const char*)(line_buf));
@@ -80506,14 +81693,14 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 176 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(trimmed)), 0)) {
 #line 177 "src/main.vl"
-            goto __loop_cont_934;
+            goto __loop_cont_952;
         }
 #line 180 "src/main.vl"
         if (((((((((trimmed != NULL && ":quit" != NULL) ? (strcmp(trimmed, ":quit") == 0) : (trimmed == ":quit")) || ((trimmed != NULL && ":exit" != NULL) ? (strcmp(trimmed, ":exit") == 0) : (trimmed == ":exit"))) || ((trimmed != NULL && ":q" != NULL) ? (strcmp(trimmed, ":q") == 0) : (trimmed == ":q"))) || ((trimmed != NULL && "quit" != NULL) ? (strcmp(trimmed, "quit") == 0) : (trimmed == "quit"))) || ((trimmed != NULL && "exit" != NULL) ? (strcmp(trimmed, "exit") == 0) : (trimmed == "exit"))) || ((trimmed != NULL && "quit()" != NULL) ? (strcmp(trimmed, "quit()") == 0) : (trimmed == "quit()"))) || ((trimmed != NULL && "exit()" != NULL) ? (strcmp(trimmed, "exit()") == 0) : (trimmed == "exit()")))) {
 #line 181 "src/main.vl"
             println_str("Goodbye!");
 #line 182 "src/main.vl"
-            goto __loop_break_934;
+            goto __loop_break_952;
         }
 #line 185 "src/main.vl"
         if (((trimmed != NULL && ":help" != NULL) ? (strcmp(trimmed, ":help") == 0) : (trimmed == ":help"))) {
@@ -80528,7 +81715,7 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 190 "src/main.vl"
             println_str("  :quit, :q      Exit the REPL");
 #line 191 "src/main.vl"
-            goto __loop_cont_934;
+            goto __loop_cont_952;
         }
 #line 194 "src/main.vl"
         if (((trimmed != NULL && ":reset" != NULL) ? (strcmp(trimmed, ":reset") == 0) : (trimmed == ":reset"))) {
@@ -80539,7 +81726,7 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 197 "src/main.vl"
             println_str("[Velo REPL] Session reset.");
 #line 198 "src/main.vl"
-            goto __loop_cont_934;
+            goto __loop_cont_952;
         }
 #line 201 "src/main.vl"
         if (((trimmed != NULL && ":vars" != NULL) ? (strcmp(trimmed, ":vars") == 0) : (trimmed == ":vars"))) {
@@ -80560,9 +81747,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                         println_str(velo_str_format("  %s", (const char*)(session_imports[ii])));
 #line 210 "src/main.vl"
                         ii += 1;
-                        __loop_cont_935: __attribute__((unused));
+                        __loop_cont_953: __attribute__((unused));
                     }
-                    __loop_break_935: __attribute__((unused));
+                    __loop_break_953: __attribute__((unused));
                 }
 #line 213 "src/main.vl"
                 if (velo_cmp_gt_u_s(session_stmts_count, 0)) {
@@ -80578,20 +81765,20 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                         println_str(velo_str_format("  %llu: %s", (unsigned long long)(num), (const char*)(session_stmts[si])));
 #line 219 "src/main.vl"
                         si += 1;
-                        __loop_cont_936: __attribute__((unused));
+                        __loop_cont_954: __attribute__((unused));
                     }
-                    __loop_break_936: __attribute__((unused));
+                    __loop_break_954: __attribute__((unused));
                 }
             }
 #line 223 "src/main.vl"
-            goto __loop_cont_934;
+            goto __loop_cont_952;
         }
 #line 226 "src/main.vl"
         if (velo_cmp_eq_u_s(trimmed[0], ':')) {
 #line 227 "src/main.vl"
             println_str(velo_str_format("Unknown REPL command '%s'. Type ':help' for available commands.", (const char*)(trimmed)));
 #line 228 "src/main.vl"
-            goto __loop_cont_934;
+            goto __loop_cont_952;
         }
 #line 232 "src/main.vl"
         StringBuilder sb = create_sb(2048);
@@ -80613,9 +81800,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
             sb_append_char((&(sb)), '\n');
 #line 242 "src/main.vl"
             ii += 1;
-            __loop_cont_937: __attribute__((unused));
+            __loop_cont_955: __attribute__((unused));
         }
-        __loop_break_937: __attribute__((unused));
+        __loop_break_955: __attribute__((unused));
 #line 244 "src/main.vl"
         sb_append_char((&(sb)), '\n');
 #line 246 "src/main.vl"
@@ -80639,9 +81826,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                 sb_append_char((&(sb)), '\n');
 #line 256 "src/main.vl"
                 si += 1;
-                __loop_cont_938: __attribute__((unused));
+                __loop_cont_956: __attribute__((unused));
             }
-            __loop_break_938: __attribute__((unused));
+            __loop_break_956: __attribute__((unused));
 #line 258 "src/main.vl"
             if (is_statement(trimmed)) {
 #line 259 "src/main.vl"
@@ -80703,9 +81890,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                 }
             }
         }
-        __loop_cont_934: __attribute__((unused));
+        __loop_cont_952: __attribute__((unused));
     }
-    __loop_break_934: __attribute__((unused));
+    __loop_break_952: __attribute__((unused));
 #line 295 "src/main.vl"
     return 0;
 }
@@ -80764,9 +81951,9 @@ g_velo_os_argv = argv;
         }
 #line 38 "src/main.vl"
         si += 1;
-        __loop_cont_939: __attribute__((unused));
+        __loop_cont_957: __attribute__((unused));
     }
-    __loop_break_939: __attribute__((unused));
+    __loop_break_957: __attribute__((unused));
 #line 41 "src/main.vl"
     if ((((cmd != NULL && "version" != NULL) ? (strcmp(cmd, "version") == 0) : (cmd == "version")) || ((cmd != NULL && "--version" != NULL) ? (strcmp(cmd, "--version") == 0) : (cmd == "--version")))) {
 #line 42 "src/main.vl"
@@ -80849,9 +82036,9 @@ g_velo_os_argv = argv;
             }
 #line 91 "src/main.vl"
             i += 1;
-            __loop_cont_940: __attribute__((unused));
+            __loop_cont_958: __attribute__((unused));
         }
-        __loop_break_940: __attribute__((unused));
+        __loop_break_958: __attribute__((unused));
 #line 93 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 94 "src/main.vl"
@@ -80972,9 +82159,9 @@ g_velo_os_argv = argv;
             }
 #line 154 "src/main.vl"
             i += 1;
-            __loop_cont_941: __attribute__((unused));
+            __loop_cont_959: __attribute__((unused));
         }
-        __loop_break_941: __attribute__((unused));
+        __loop_break_959: __attribute__((unused));
 #line 156 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 157 "src/main.vl"
@@ -81059,9 +82246,9 @@ g_velo_os_argv = argv;
             }
 #line 199 "src/main.vl"
             i += 1;
-            __loop_cont_942: __attribute__((unused));
+            __loop_cont_960: __attribute__((unused));
         }
-        __loop_break_942: __attribute__((unused));
+        __loop_break_960: __attribute__((unused));
 #line 201 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 202 "src/main.vl"
@@ -81229,9 +82416,9 @@ g_velo_os_argv = argv;
             }
 #line 245 "src/main.vl"
             i += 1;
-            __loop_cont_943: __attribute__((unused));
+            __loop_cont_961: __attribute__((unused));
         }
-        __loop_break_943: __attribute__((unused));
+        __loop_break_961: __attribute__((unused));
 #line 247 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(target_path)), 0)) {
 #line 247 "src/main.vl"
