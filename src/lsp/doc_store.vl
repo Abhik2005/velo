@@ -20,6 +20,7 @@ data LspDoc {
 // Persistent LSP server state.
 data LspServerState {
     first_doc: @LspDoc,
+    root_path: string,
     is_shutdown: bool,
 }
 
@@ -286,5 +287,3 @@ act lsp_extract_word_at_pos(text: string, line0: i32, char0: i32, out_name: @u8,
     out_end.@ = e_pos as i32
     return true
 }
-
-

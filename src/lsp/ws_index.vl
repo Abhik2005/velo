@@ -1,0 +1,182 @@
+// Workspace `.vl` discovery and cross-file resolution for Velo LSP.
+// Indexes closed workspace files cleanly on demand for references, symbols, and signatures.
+
+use std.io
+use std.mem
+use std.str
+use std.fs
+use std.path
+use "../common/string_builder.vl"
+use "../common/utils.vl"
+use "../common/diagnostics.vl"
+use "../frontend/token.vl"
+use "../frontend/lexer.vl"
+use "../frontend/parser.vl"
+use "../ast/stmt.vl"
+use "transport.vl"
+use "doc_store.vl"
+use "analysis.vl"
+
+data WsFileNode {
+    file_path: string,
+    uri: string,
+    next: @WsFileNode,
+}
+
+// Checks whether a directory name should be skipped during workspace indexing.
+act lsp_ws_skip_dir(name: string) -> bool {
+    if name == "." or name == ".." or name == ".git" or name == ".velo_cache" { return true }
+    if name == "bin" or name == "website" or name == "node_modules" or name == ".vscode" { return true }
+    return false
+}
+
+// Checks whether a filesystem path matches any currently open LspDoc (to avoid duplicate disk reads).
+act lsp_ws_is_open_path(state: @LspServerState, fs_p: string) -> bool {
+    if state == null or fs_p == null { return false }
+    let norm = path_normalize_str(fs_p)
+    mut matched = false
+    mut doc = state.first_doc
+    loop doc != null {
+        if doc.uri != null {
+            let dp = path_normalize_str(lsp_uri_to_path(doc.uri))
+            if dp != null and norm != null and dp == norm { matched = true }
+            if dp != null { heap_free_str(dp) }
+            if matched { break }
+        }
+        doc = doc.next
+    }
+    if norm != null { heap_free_str(norm) }
+    return matched
+}
+
+// Recursively collects up to `limit` .vl file paths under `dir_path` into a zone-allocated list.
+act lsp_ws_collect_dir(dir_path: string, head: @@WsFileNode, count: @i32, limit: i32) {
+    if dir_path == null or str.len(dir_path) == 0 or count.@ >= limit { return }
+    mut dir_it = fs_dir_open(dir_path)
+    if dir_it.h_find == DIR_INVALID_HANDLE { return }
+    loop fs_dir_next(@dir_it) and count.@ < limit {
+        let entry = fs_dir_entry(@dir_it)
+        let name = entry.name as string
+        if name != null and !lsp_ws_skip_dir(name) {
+            let full_path = path_join_str(dir_path, name)
+            if full_path != null {
+                if entry.is_dir {
+                    lsp_ws_collect_dir(full_path, head, count, limit)
+                    heap_free_str(full_path)
+                } else if entry.is_file and str.ends_with(name, ".vl") {
+                    let node: @WsFileNode = mem.alloc(@WsFileNode, 1)
+                    node.file_path = full_path
+                    node.uri = lsp_path_to_uri(full_path)
+                    node.next = head.@
+                    head.@ = node
+                    count.@ += 1
+                } else {
+                    heap_free_str(full_path)
+                }
+            }
+        }
+    }
+    fs_dir_close(@dir_it)
+}
+
+// Resolves `state.root_path` or falls back to directory of active open document.
+act lsp_ws_effective_root(state: @LspServerState) -> string {
+    if state != null and state.root_path != null and str.len(state.root_path) > 0 {
+        return state.root_path
+    }
+    if state != null and state.first_doc != null and state.first_doc.uri != null {
+        let p = lsp_uri_to_path(state.first_doc.uri)
+        if str.len(p) > 0 { return path_dirname_to_str(p) }
+    }
+    return ""
+}
+
+// Collects all workspace .vl files up to a safe bound.
+act lsp_ws_list_files(state: @LspServerState, limit: i32) -> @WsFileNode {
+    let root = lsp_ws_effective_root(state)
+    if str.len(root) == 0 or !fs_is_dir(root) { return null }
+    mut head: @WsFileNode = null
+    mut count: i32 = 0
+    lsp_ws_collect_dir(root, @head, @count, limit)
+    return head
+}
+
+// Searches `text` + open docs + closed workspace .vl files for a function/decl named `target_name`.
+act lsp_ws_find_func_decl(state: @LspServerState, cur_text: string, target_name: string) -> @StmtNode {
+    if target_name == null or str.len(target_name) == 0 { return null }
+    if cur_text != null {
+        let slen = str.len(cur_text)
+        mut lex = create_lexer(cur_text, slen, slen + 2)
+        tokenize(@lex)
+        if lex.dropped_count == 0 {
+            mut p: Parser
+            init_parser(@p, "memory.vl", cur_text, lex.tokens, lex.token_count)
+            let prog = parse_program(@p)
+            if prog != null {
+                mut cur = prog.first_decl
+                loop cur != null {
+                    if (cur.kind == DECL_FUNCTION or cur.kind == DECL_EXTERN) and cur.name != null and slice_eq_str(slice_from_str(target_name), cur.name) {
+                        return cur
+                    }
+                    cur = cur.next
+                }
+            }
+        }
+    }
+    mut doc = state.first_doc
+    loop doc != null {
+        if doc.text != null {
+            let slen = str.len(doc.text)
+            mut lex = create_lexer(doc.text, slen, slen + 2)
+            tokenize(@lex)
+            if lex.dropped_count == 0 {
+                mut p: Parser
+                init_parser(@p, doc.uri, doc.text, lex.tokens, lex.token_count)
+                let prog = parse_program(@p)
+                if prog != null {
+                    mut cur = prog.first_decl
+                    loop cur != null {
+                        if (cur.kind == DECL_FUNCTION or cur.kind == DECL_EXTERN) and cur.name != null and slice_eq_str(slice_from_str(target_name), cur.name) {
+                            return cur
+                        }
+                        cur = cur.next
+                    }
+                }
+            }
+        }
+        doc = doc.next
+    }
+    mut wf = lsp_ws_list_files(state, 100)
+    loop wf != null {
+        if !lsp_ws_is_open_path(state, wf.file_path) {
+            let ftext = fs_read_to_str(wf.file_path)
+            if ftext != null {
+                let flen = str.len(ftext)
+                if flen > 0 {
+                    mut lex = create_lexer(ftext, flen, flen + 2)
+                    tokenize(@lex)
+                    mut prog: @ProgramNode = null
+                    if lex.dropped_count == 0 {
+                        mut p: Parser
+                        init_parser(@p, wf.file_path, ftext, lex.tokens, lex.token_count)
+                        prog = parse_program(@p)
+                    }
+                    heap_free_str(ftext)
+                    if prog != null {
+                        mut cur = prog.first_decl
+                        loop cur != null {
+                            if (cur.kind == DECL_FUNCTION or cur.kind == DECL_EXTERN) and cur.name != null and slice_eq_str(slice_from_str(target_name), cur.name) {
+                                return cur
+                            }
+                            cur = cur.next
+                        }
+                    }
+                } else {
+                    heap_free_str(ftext)
+                }
+            }
+        }
+        wf = wf.next
+    }
+    return null
+}

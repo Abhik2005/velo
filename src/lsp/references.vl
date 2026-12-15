@@ -15,6 +15,7 @@ use "../ast/stmt.vl"
 use "transport.vl"
 use "doc_store.vl"
 use "rename.vl"
+use "ws_index.vl"
 
 // Emits an empty references array response.
 act lsp_send_empty_references(id_node: @JsonValue) {
@@ -208,6 +209,17 @@ act lsp_handle_references(state: @LspServerState, id_node: @JsonValue, params: @
                     lsp_scan_refs_in_text(@sb, doc.uri, doc.text, name, 0, 1000000, include_decl, uri_str, decl_line0, decl_col0, @is_first)
                 }
                 doc = doc.next
+            }
+            mut wf = lsp_ws_list_files(state, 100)
+            loop wf != null {
+                if !lsp_ws_is_open_path(state, wf.file_path) {
+                    let ftext = fs_read_to_str(wf.file_path)
+                    if ftext != null {
+                        lsp_scan_refs_in_text(@sb, wf.uri, ftext, name, 0, 1000000, include_decl, uri_str, decl_line0, decl_col0, @is_first)
+                        heap_free_str(ftext)
+                    }
+                }
+                wf = wf.next
             }
         }
 

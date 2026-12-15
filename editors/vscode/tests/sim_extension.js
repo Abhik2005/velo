@@ -21,6 +21,7 @@ const state = {
     codeActionProviders: [],
     codeLensProviders: [],
     statusItems: [],
+    testControllers: [],
     execCalls: [],
     config: { mode: "check", compilerPath: "node", compilerArgs: [], strictSafety: false },
 };
@@ -65,6 +66,45 @@ const fakeVscode = {
     },
     Position: class FakePosition {
         constructor(l, c) { this.line = l; this.character = c; }
+    },
+    TestRunProfileKind: { Run: 1 },
+    TestMessage: class FakeTestMessage { constructor(m) { this.message = m; } },
+    tests: {
+        createTestController(id, label) {
+            const makeCol = () => {
+                const m = new Map();
+                return {
+                    get size() { return m.size; },
+                    add(it) { m.set(it.id, it); },
+                    delete(k) { m.delete(k); },
+                    replace(arr) { m.clear(); for (const x of arr) m.set(x.id, x); },
+                    forEach(fn) { for (const v of m.values()) fn(v); },
+                    get(k) { return m.get(k); },
+                };
+            };
+            const ctrl = {
+                id, label,
+                items: makeCol(),
+                runs: [],
+                profiles: [],
+                createTestItem(iid, ilabel, uri) {
+                    return { id: iid, label: ilabel, uri, children: makeCol() };
+                },
+                createRunProfile(name, kind, handler, isDefault) {
+                    const p = { name, kind, handler, isDefault };
+                    ctrl.profiles.push(p);
+                    return p;
+                },
+                createTestRun(req) {
+                    const r = { req, events: [], ended: false, started(it) { r.events.push(["started", it.label]); }, passed(it) { r.events.push(["passed", it.label]); }, failed(it) { r.events.push(["failed", it.label]); }, end() { r.ended = true; } };
+                    ctrl.runs.push(r);
+                    return r;
+                },
+                dispose() {},
+            };
+            state.testControllers.push(ctrl);
+            return ctrl;
+        },
     },
     window: {
         createOutputChannel() {
@@ -297,6 +337,22 @@ function setMode(mode) {
     await pause(300);
     assert(state.logs.some(l => l.includes("VELO-E0023 explanation ok")), "velo.explain logs compiler explanation");
     ok("quick fixes (typo, VELO-E0023, explain) verified");
+
+    // Test 11: Native TestController discovers and runs `test "..."` blocks
+    assert(state.testControllers.length >= 1, "TestController registered");
+    const ctrl = state.testControllers[state.testControllers.length - 1];
+    const testDoc = {
+        languageId: "velo",
+        uri: { scheme: "file", fsPath: path.join(SIM_DIR, "tc_test.vl"), toString: () => "file:///" + path.join(SIM_DIR, "tc_test.vl").replace(/\\/g, "/") },
+        getText: () => 'test "math works" {\n    assert(1 + 1 == 2)\n}\n',
+    };
+    for (const fn of state.listeners.open) fn(testDoc);
+    const fileNode = ctrl.items.get(testDoc.uri.toString());
+    assert(fileNode && fileNode.children.size === 1, "TestController parsed test item from open doc");
+    state.config.compilerArgs = [writeFakeCompiler("fake_test_ok.js", "process.exit(0)")];
+    await ctrl.profiles[0].handler({ include: undefined }, { isCancellationRequested: false });
+    assert(ctrl.runs.length === 1 && ctrl.runs[0].ended && ctrl.runs[0].events.some(e => e[0] === "passed" && e[1] === "math works"), "TestController run passed test item");
+    ok("TestController discovery and test execution verified");
 
     console.log(`\nALL ${passed} SIMULATIONS PASSED`);
     process.exit(0);

@@ -235,7 +235,7 @@ act lsp_search_symbol_in_file(state: @LspServerState, file_path: string, target_
         }
     }
     if needs_free {
-        mem.free(ftext as @u8)
+        heap_free_str(ftext)
     }
     return found
 }

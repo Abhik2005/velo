@@ -15,6 +15,7 @@ use "../ast/stmt.vl"
 use "transport.vl"
 use "doc_store.vl"
 use "symbols.vl"
+use "ws_index.vl"
 
 // Returns lowercase ASCII byte for case-insensitive matching.
 act lsp_ascii_lower(c: u8) -> u8 {
@@ -109,6 +110,48 @@ act lsp_handle_workspace_symbol(state: @LspServerState, id_node: @JsonValue, par
                 }
             }
             doc = doc.next
+        }
+        mut wf = lsp_ws_list_files(state, 100)
+        loop wf != null and emitted < 200 {
+            if !lsp_ws_is_open_path(state, wf.file_path) {
+                let ftext = fs_read_to_str(wf.file_path)
+                if ftext != null {
+                    let flen = str.len(ftext)
+                    mut prog: @ProgramNode = null
+                    if flen > 0 {
+                        mut lex = create_lexer(ftext, flen, flen + 2)
+                        tokenize(@lex)
+                        if lex.dropped_count == 0 {
+                            mut p: Parser
+                            init_parser(@p, wf.file_path, ftext, lex.tokens, lex.token_count)
+                            prog = parse_program(@p)
+                        }
+                    }
+                    heap_free_str(ftext)
+                    if prog != null {
+                        mut cur = prog.first_decl
+                        loop cur != null and emitted < 200 {
+                            let skind = lsp_ws_sym_kind(cur)
+                            if skind > 0 and cur.name != null and lsp_ws_sym_matches(cur.name, query) {
+                                if emitted > 0 { sb_append_char(@sb, ',') }
+                                emitted += 1
+                                let nlen = str.len(cur.name) as i32
+                                sb_append_str(@sb, "{\"name\":\"")
+                                lsp_json_escape(@sb, cur.name)
+                                sb_append_str(@sb, "\",\"kind\":")
+                                sb_append_int(@sb, skind)
+                                sb_append_str(@sb, ",\"location\":{\"uri\":\"")
+                                lsp_json_escape(@sb, wf.uri)
+                                sb_append_str(@sb, "\",\"range\":")
+                                lsp_sym_append_range(@sb, cur.line, cur.col, cur.line, cur.col + nlen)
+                                sb_append_str(@sb, "}}")
+                            }
+                            cur = cur.next
+                        }
+                    }
+                }
+            }
+            wf = wf.next
         }
         diag_collector_stop()
         diag_collector_clear()

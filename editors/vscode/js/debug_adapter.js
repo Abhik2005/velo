@@ -106,6 +106,20 @@ class GdbMiDebugSession extends EventEmitter {
         this._exePath = null;
         this._ownsExe = false;
         this._initialized = false;
+        this._initArgs = null;
+        this._lldbProc = null;
+        this._lldbBuf = Buffer.alloc(0);
+    }
+
+    _findLldbDap(gdbPath) {
+        if (gdbPath || process.platform !== "darwin") return null;
+        for (const cand of ["lldb-dap", "/opt/homebrew/opt/llvm/bin/lldb-dap", "/usr/local/opt/llvm/bin/lldb-dap"]) {
+            try {
+                const res = child_process.spawnSync(cand, ["--version"], { stdio: "ignore" });
+                if (res && !res.error) return cand;
+            } catch (_) {}
+        }
+        return null;
     }
 
     sendResponse(req, body = {}, success = true, message = undefined) {
@@ -165,8 +179,15 @@ class GdbMiDebugSession extends EventEmitter {
 
     async handleRequest(req) {
         try {
+            if (this._lldbProc && this._lldbProc.stdin.writable) {
+                const body = Buffer.from(JSON.stringify(req), "utf8");
+                this._lldbProc.stdin.write(`Content-Length: ${body.length}\r\n\r\n`);
+                this._lldbProc.stdin.write(body);
+                return;
+            }
             switch (req.command) {
                 case "initialize":
+                    this._initArgs = req.arguments || {};
                     this.sendResponse(req, {
                         supportsConfigurationDoneRequest: true,
                         supportsEvaluateForHovers: true,
@@ -263,6 +284,34 @@ class GdbMiDebugSession extends EventEmitter {
             this._exePath = program;
         }
 
+        const lldbBin = this._findLldbDap(args.gdbPath);
+        if (lldbBin) {
+            this._lldbProc = child_process.spawn(lldbBin, [], { cwd, stdio: ["pipe", "pipe", "pipe"] });
+            this._lldbProc.stdout.on("data", (d) => {
+                this._lldbBuf = Buffer.concat([this._lldbBuf, d]);
+                while (true) {
+                    const sep = this._lldbBuf.indexOf("\r\n\r\n");
+                    if (sep === -1) break;
+                    const m = this._lldbBuf.slice(0, sep).toString("ascii").match(/Content-Length:\s*(\d+)/i);
+                    if (!m) { this._lldbBuf = this._lldbBuf.slice(sep + 4); continue; }
+                    const len = parseInt(m[1], 10);
+                    if (this._lldbBuf.length < sep + 4 + len) break;
+                    const body = this._lldbBuf.slice(sep + 4, sep + 4 + len).toString("utf8");
+                    this._lldbBuf = this._lldbBuf.slice(sep + 4 + len);
+                    try { this._send(JSON.parse(body)); } catch (_) {}
+                }
+            });
+            this._lldbProc.on("exit", () => this.sendEvent("terminated"));
+            const forwardDap = (m) => {
+                const b = Buffer.from(JSON.stringify(m), "utf8");
+                this._lldbProc.stdin.write(`Content-Length: ${b.length}\r\n\r\n`);
+                this._lldbProc.stdin.write(b);
+            };
+            forwardDap({ seq: 0, type: "request", command: "initialize", arguments: this._initArgs || {} });
+            forwardDap(Object.assign({}, req, { arguments: Object.assign({}, args, { program: this._exePath }) }));
+            return;
+        }
+
         this._gdb = child_process.spawn(gdbPath, ["--interpreter=mi2", "--quiet", this._exePath], { cwd, stdio: ["pipe", "pipe", "pipe"] });
         this._gdb.stdout.on("data", (d) => this._handleMiOutput(d));
         this._gdb.stderr.on("data", (d) => this.sendEvent("output", { category: "stderr", output: d.toString("utf8") }));
@@ -334,6 +383,10 @@ class GdbMiDebugSession extends EventEmitter {
     }
 
     _cleanup() {
+        if (this._lldbProc) {
+            try { this._lldbProc.kill(); } catch (_) {}
+            this._lldbProc = null;
+        }
         if (this._gdb) {
             try { this._gdb.stdin.write("-gdb-exit\n"); } catch (_) {}
             try { this._gdb.kill(); } catch (_) {}

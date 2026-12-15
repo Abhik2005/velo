@@ -14,6 +14,7 @@ use "../ast/expr.vl"
 use "../ast/stmt.vl"
 use "transport.vl"
 use "doc_store.vl"
+use "ws_index.vl"
 
 // Scans backwards on `line0` from `char0` for the enclosing call `(`, extracting callee & active param index.
 act lsp_find_enclosing_call(text: string, line0: i32, char0: i32, out_callee: @u8, out_param: @i32) -> bool {
@@ -87,26 +88,8 @@ act lsp_handle_signature_help(state: @LspServerState, id_node: @JsonValue, param
     let callee = callee_buf as string
 
     zone {
-        mut found: @StmtNode = null
         diag_collector_start()
-        let slen = str.len(text)
-        mut lex = create_lexer(text, slen, slen + 2)
-        tokenize(@lex)
-        if lex.dropped_count == 0 {
-            mut p: Parser
-            init_parser(@p, "memory.vl", text, lex.tokens, lex.token_count)
-            let prog = parse_program(@p)
-            if prog != null {
-                mut cur = prog.first_decl
-                loop cur != null {
-                    if (cur.kind == DECL_FUNCTION or cur.kind == DECL_EXTERN) and cur.name != null and slice_eq_str(slice_from_str(callee), cur.name) {
-                        found = cur
-                        break
-                    }
-                    cur = cur.next
-                }
-            }
-        }
+        let found = lsp_ws_find_func_decl(state, text, callee)
         diag_collector_stop()
         diag_collector_clear()
 
@@ -164,7 +147,7 @@ act lsp_send_null_hover_like(id_node: @JsonValue) {
 }
 
 // Infers concise display type string for inlay hints from an AST expression.
-act lsp_hint_infer_expr(prog: @ProgramNode, e: @ExprNode) -> string {
+act lsp_hint_infer_expr(state: @LspServerState, prog: @ProgramNode, e: @ExprNode) -> string {
     if e == null { return "" }
     if e.kind == EXPR_INT {
         if e.type_name != null and str.len(e.type_name) > 0 { return e.type_name }
@@ -187,6 +170,10 @@ act lsp_hint_infer_expr(prog: @ProgramNode, e: @ExprNode) -> string {
                 return ""
             }
             cur = cur.next
+        }
+        let ws_decl = lsp_ws_find_func_decl(state, null, e.callee.str_val)
+        if ws_decl != null and ws_decl.return_type != null and str.len(ws_decl.return_type) > 0 and ws_decl.return_type != "auto" {
+            return ws_decl.return_type
         }
     }
     return ""
@@ -226,11 +213,11 @@ act lsp_find_ident_end_col(text: string, want_line: i32, ident: string) -> i32 {
 }
 
 // Recursively emits inlay hints for untyped variable declarations inside `[min_l, max_l]`.
-act lsp_emit_inlay_stmt(sb: @StringBuilder, prog: @ProgramNode, text: string, s: @StmtNode, min_l: i32, max_l: i32, is_first: @bool) {
+act lsp_emit_inlay_stmt(sb: @StringBuilder, state: @LspServerState, prog: @ProgramNode, text: string, s: @StmtNode, min_l: i32, max_l: i32, is_first: @bool) {
     if s == null { return }
     if s.kind == STMT_VAR_DECL and s.line >= min_l and s.line <= max_l {
         if (s.type_name == null or str.len(s.type_name) == 0) and s.name != null and s.name != "_" {
-            let inf = lsp_hint_infer_expr(prog, s.val_expr)
+            let inf = lsp_hint_infer_expr(state, prog, s.val_expr)
             if str.len(inf) > 0 {
                 let end_col = lsp_find_ident_end_col(text, s.line, s.name)
                 if end_col > 0 {
@@ -250,12 +237,12 @@ act lsp_emit_inlay_stmt(sb: @StringBuilder, prog: @ProgramNode, text: string, s:
     }
     if s.kind == STMT_BLOCK {
         mut cur = s.first_stmt
-        loop cur != null { lsp_emit_inlay_stmt(sb, prog, text, cur, min_l, max_l, is_first); cur = cur.next }
+        loop cur != null { lsp_emit_inlay_stmt(sb, state, prog, text, cur, min_l, max_l, is_first); cur = cur.next }
     } else if s.kind == STMT_IF {
-        lsp_emit_inlay_stmt(sb, prog, text, s.body, min_l, max_l, is_first)
-        lsp_emit_inlay_stmt(sb, prog, text, s.else_branch, min_l, max_l, is_first)
+        lsp_emit_inlay_stmt(sb, state, prog, text, s.body, min_l, max_l, is_first)
+        lsp_emit_inlay_stmt(sb, state, prog, text, s.else_branch, min_l, max_l, is_first)
     } else if s.kind == STMT_LOOP or s.kind == STMT_ZONE or s.kind == STMT_UNSAFE {
-        lsp_emit_inlay_stmt(sb, prog, text, s.body, min_l, max_l, is_first)
+        lsp_emit_inlay_stmt(sb, state, prog, text, s.body, min_l, max_l, is_first)
     }
 }
 
@@ -296,7 +283,7 @@ act lsp_handle_inlay_hint(state: @LspServerState, id_node: @JsonValue, params: @
                 mut cur = prog.first_decl
                 loop cur != null {
                     if (cur.kind == DECL_FUNCTION or cur.kind == DECL_TEST) and cur.body != null {
-                        lsp_emit_inlay_stmt(@sb, prog, text, cur.body, min_l, max_l, @is_first)
+                        lsp_emit_inlay_stmt(@sb, state, prog, text, cur.body, min_l, max_l, @is_first)
                     }
                     cur = cur.next
                 }

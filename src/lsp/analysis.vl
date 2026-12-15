@@ -117,7 +117,30 @@ act lsp_publish_collected_diagnostics(uri: string, version: i32, text: string) {
                 }
                 sb_append_str(@sb, ",\"source\":\"velo\",\"message\":\"")
                 lsp_json_escape(@sb, cur.message)
-                sb_append_str(@sb, "\"}")
+                sb_append_char(@sb, '"')
+                if cur.note_message != null and str.len(cur.note_message) > 0 and cur.note_line > 0 {
+                    mut n_uri = uri
+                    if cur.note_file != null and str.len(cur.note_file) > 0 and cur.note_file != doc_path and cur.note_file != "semantic" {
+                        n_uri = lsp_path_to_uri(cur.note_file)
+                    }
+                    let nl = cur.note_line - 1
+                    mut nc: i32 = 0
+                    if cur.note_col > 0 { nc = cur.note_col - 1 }
+                    sb_append_str(@sb, ",\"relatedInformation\":[{\"location\":{\"uri\":\"")
+                    lsp_json_escape(@sb, n_uri)
+                    sb_append_str(@sb, "\",\"range\":{\"start\":{\"line\":")
+                    sb_append_int(@sb, nl)
+                    sb_append_str(@sb, ",\"character\":")
+                    sb_append_int(@sb, nc)
+                    sb_append_str(@sb, "},\"end\":{\"line\":")
+                    sb_append_int(@sb, nl)
+                    sb_append_str(@sb, ",\"character\":")
+                    sb_append_int(@sb, nc + 1)
+                    sb_append_str(@sb, "}}},\"message\":\"")
+                    lsp_json_escape(@sb, cur.note_message)
+                    sb_append_str(@sb, "\"}]")
+                }
+                sb_append_char(@sb, '}')
             }
             cur = cur.next
         }

@@ -15,6 +15,10 @@ data InMemDiag {
     col: i32,
     severity: i32,
     message: string,
+    note_file: string,
+    note_line: i32,
+    note_col: i32,
+    note_message: string,
     next: @InMemDiag,
 }
 
@@ -48,6 +52,8 @@ act diag_collector_clear() {
         let nxt = cur.next
         if cur.filename != null { mem.free(cur.filename as @u8) }
         if cur.message != null { mem.free(cur.message as @u8) }
+        if cur.note_file != null { mem.free(cur.note_file as @u8) }
+        if cur.note_message != null { mem.free(cur.note_message as @u8) }
         mem.free(cur as @u8)
         cur = nxt
     }
@@ -70,6 +76,10 @@ act diag_collector_add(filename: string, line: i32, col: i32, severity: i32, mes
     node.col = col
     node.severity = severity
     node.message = diag_heap_copy(message)
+    node.note_file = null
+    node.note_line = 0
+    node.note_col = 0
+    node.note_message = null
     node.next = null
 
     if g_diag_head == null {
@@ -128,7 +138,16 @@ act report_error(filename: string, line: i32, col: i32, message: string) {
 
 // Emits an additive secondary diagnostic note with source snippet when available.
 act report_note(file_path: string, line: i32, col: i32, message: string) {
-    if g_diag_collector_active or diag_is_suppress_snippets() { return }
+    if g_diag_collector_active {
+        if g_diag_tail != null and g_diag_tail.note_message == null and line > 0 and file_path != null and str.len(file_path) > 0 {
+            g_diag_tail.note_file = diag_heap_copy(file_path)
+            g_diag_tail.note_line = line
+            g_diag_tail.note_col = col
+            g_diag_tail.note_message = diag_heap_copy(message)
+        }
+        return
+    }
+    if diag_is_suppress_snippets() { return }
     if g_total_error_count > g_max_errors { return }
     if line <= 0 or file_path == null or str.len(file_path) == 0 { return }
     let src = diag_lookup_source(file_path)

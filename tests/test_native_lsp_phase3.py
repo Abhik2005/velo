@@ -563,3 +563,78 @@ def test_native_lsp_full_ide_features():
         send_lsp_msg(proc, {"jsonrpc": "2.0", "method": "exit"})
         proc.wait(timeout=2)
 
+
+def test_native_lsp_related_info_and_workspace_index(tmp_path):
+    """Verify diagnostic relatedInformation and cross-file indexing over closed workspace files."""
+    helper = tmp_path / "math_helper.vl"
+    helper.write_text(
+        "view act triple_sum(x: i32, y: i32, z: i32) -> i32 {\n"
+        "    return x + y + z\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    main_file = tmp_path / "app.vl"
+    code = (
+        "use \"math_helper.vl\"\n"
+        "act add_pair(a: i32, b: i32) -> i32 {\n"
+        "    return a + b\n"
+        "}\n"
+        "act main() -> i32 {\n"
+        "    let bad = add_pair(1)\n"
+        "    let res = triple_sum(1, 2, 3)\n"
+        "    return res\n"
+        "}\n"
+    )
+    main_file.write_text(code, encoding="utf-8")
+
+    proc = spawn_native_lsp()
+    root_uri = tmp_path.as_uri()
+    main_uri = main_file.as_uri()
+    try:
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"processId": 1234, "rootUri": root_uri, "capabilities": {}}
+        })
+        recv_lsp_msg(proc)
+
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": main_uri, "text": code, "version": 1}}
+        })
+        diag_msg = recv_lsp_msg(proc)
+        diags = diag_msg["params"]["diagnostics"]
+        e02 = next((d for d in diags if d.get("code") == "VELO-E0002"), None)
+        assert e02 is not None, f"expected VELO-E0002 in {diags}"
+        rel = e02.get("relatedInformation") or []
+        assert len(rel) >= 1 and rel[0]["location"]["range"]["start"]["line"] == 1, f"missing relatedInformation in {e02}"
+
+        # Cross-file workspace/symbol finds `triple_sum` in closed `math_helper.vl`
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 70, "method": "workspace/symbol",
+            "params": {"query": "triple_sum"}
+        })
+        ws_res = recv_lsp_msg(proc)
+        assert any(s["name"] == "triple_sum" and s["location"]["uri"].endswith("math_helper.vl") for s in ws_res["result"])
+
+        # Cross-file signatureHelp resolves `triple_sum` from closed `math_helper.vl`
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 71, "method": "textDocument/signatureHelp",
+            "params": {"textDocument": {"uri": main_uri}, "position": {"line": 6, "character": 29}}
+        })
+        sig_res = recv_lsp_msg(proc)
+        assert sig_res["result"] is not None and "triple_sum" in sig_res["result"]["signatures"][0]["label"]
+
+        # Cross-file references finds `triple_sum` in BOTH `app.vl` and closed `math_helper.vl`
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 72, "method": "textDocument/references",
+            "params": {"textDocument": {"uri": main_uri}, "position": {"line": 6, "character": 18}, "context": {"includeDeclaration": True}}
+        })
+        ref_res = recv_lsp_msg(proc)
+        ref_uris = {r["uri"] for r in ref_res["result"]}
+        assert any(u.endswith("app.vl") for u in ref_uris) and any(u.endswith("math_helper.vl") for u in ref_uris), f"got {ref_uris}"
+    finally:
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 99, "method": "shutdown"})
+        recv_lsp_msg(proc)
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "method": "exit"})
+        proc.wait(timeout=2)
+

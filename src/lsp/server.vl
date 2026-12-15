@@ -22,6 +22,7 @@ use "references.vl"
 use "workspace_sym.vl"
 use "hints.vl"
 use "semantic_tokens.vl"
+use "ws_index.vl"
 
 // Processes 'textDocument/documentSymbol' request.
 act lsp_handle_document_symbol(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
@@ -132,6 +133,25 @@ act lsp_dispatch_message(state: @LspServerState, msg: string) -> bool {
     let m = method_node.str_val
 
     if slice_eq_str(m, "initialize") {
+        if params_node != null and params_node.kind == JSON_OBJECT {
+            let ru = json_obj_get_str(params_node, "rootUri")
+            if ru != null and ru.kind == JSON_STRING and ru.str_val.len > 0 {
+                zone {
+                    let ru_s = copy_slice_to_string(ru.str_val.ptr as string, 0, ru.str_val.len)
+                    let rp = lsp_uri_to_path(ru_s)
+                    if str.len(rp) > 0 {
+                        if state.root_path != null and str.len(state.root_path) > 0 { mem.free(state.root_path as @u8) }
+                        state.root_path = diag_heap_copy(rp)
+                    }
+                }
+            } else {
+                let rpn = json_obj_get_str(params_node, "rootPath")
+                if rpn != null and rpn.kind == JSON_STRING and rpn.str_val.len > 0 {
+                    if state.root_path != null and str.len(state.root_path) > 0 { mem.free(state.root_path as @u8) }
+                    state.root_path = lsp_slice_to_heap_str(rpn.str_val)
+                }
+            }
+        }
         lsp_send_initialize_result(id_node)
         return false
     }
@@ -291,6 +311,7 @@ act handle_lsp_command() -> i32 {
 
     mut state = LspServerState {
         first_doc: null,
+        root_path: null,
         is_shutdown: false,
     }
 
@@ -326,6 +347,10 @@ act handle_lsp_command() -> i32 {
         cur = nxt
     }
     state.first_doc = null
+    if state.root_path != null {
+        mem.free(state.root_path as @u8)
+        state.root_path = null
+    }
 
     if state.is_shutdown {
         return 0

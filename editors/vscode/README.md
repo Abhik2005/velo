@@ -11,7 +11,7 @@ This extension is **100% dependency-free** (no npm or pip packages required): it
 ### 1. Native Language Server (`velo.mode: "lsp"`, default)
 By default (`velo.lspServer: "auto"`), the extension launches Velo's self-hosted native LSP (`bin/velo.exe lsp`) and automatically falls back to the bundled Python server (`_server/velo_lsp.py`) if needed:
 
-* **Live Diagnostics (`VELO-E0001`–`E0045`):** Recomputed as you type with `diag.code` error badges (`VELO-E####`), full token/identifier underline ranges, and multi-file diagnostics.
+* **Live Diagnostics (`VELO-E0001`–`E0045`):** Recomputed as you type with `diag.code` error badges (`VELO-E####`), full token/identifier underline ranges, clickable `relatedInformation` definition notes, and multi-file diagnostics.
 * **Quick Fixes (`Ctrl+.`):**
   * Auto-import missing `use std.<module>` headers.
   * One-click typo fixes from `did you mean '...'?` suggestions.
@@ -20,11 +20,8 @@ By default (`velo.lspServer: "auto"`), the extension launches Velo's self-hosted
   * **`Explain Error VELO-E####`** action opening compiler explanations in the `Velo` output channel.
 * **Format Document (`Shift+Alt+F` / Format on Save):** In-memory formatting via Velo's canonical formatter (`textDocument/formatting`, with CLI `velo fmt` fallback in `check` mode).
 * **Navigation & Refactoring:**
-  * **Go to Definition (`F12`)** across `use`-imported files.
-  * **Find All References (`Shift+F12`)** (scope-aware for locals/params, multi-document for globals/acts).
-  * **Rename Symbol (`F2`)** with `prepareRename` validation.
-  * **Document Outline (`Ctrl+Shift+O`)** (`act`, `data` fields, `kind` variants, `aka`, `pact`, `test`, `extern`).
-  * **Workspace Symbols (`Ctrl+T`)** across open Velo files.
+  * **Go to Definition (`F12`)**, **Find All References (`Shift+F12`)**, & **Workspace Symbols (`Ctrl+T`)** across both open tabs and closed `.vl` workspace files.
+  * **Rename Symbol (`F2`)** with `prepareRename` validation and **Document Outline (`Ctrl+Shift+O`)** (`act`, `data`, `kind`, `aka`, `pact`, `test`, `extern`).
 * **Editing Intelligence:**
   * **Hover (`Ctrl+K Ctrl+I`)** with signatures, struct fields, variants, `aka` targets, and doc comments.
   * **Signature Help** triggered on `(` and `,` with active parameter highlighting.
@@ -32,12 +29,13 @@ By default (`velo.lspServer: "auto"`), the extension launches Velo's self-hosted
   * **Auto-Completion** for keywords, primitives, declarations, and `io.`/`mem.`/`fs.`/`str.`/`math.`/`time.`/`os.`/`thread.` + struct/pointer member fields.
   * **Semantic Tokens** (`textDocument/semanticTokens/full`) refining function, struct, enum, variable, property, enum member, keyword, string, and number scopes.
 
-### 2. Integrated Debugger (GDB/MI DAP)
+### 2. Integrated Debugger (GDB/MI & LLDB-DAP)
 Launch and debug `.vl` files directly (`F5` / **Run and Debug** / **`Debug Current File`**) with no external debugger extension required:
-* Compiles the target with `velo build <file> --debug` and attaches `gdb --interpreter=mi2` (auto-detecting `C:\msys64\ucrt64\bin\gdb.exe` or `gdb` on `PATH`, configurable via `velo.gdbPath`).
+* Compiles the target with `velo build <file> --debug` and launches `gdb --interpreter=mi2` on Windows/Linux (auto-detecting `C:\msys64\ucrt64\bin\gdb.exe` or `gdb` on `PATH`, configurable via `velo.gdbPath`), or bridges `lldb-dap` on macOS.
 * Supports source breakpoints, `stopOnEntry`, stepping (`Continue`, `Step Over`, `Step Into`, `Step Out`), call stack frames, local variables, and Debug Console/Hover watch evaluation.
 
-### 3. Test & Run CodeLens, Commands, & Status Bar
+### 3. Native Testing Sidebar, CodeLens, Commands, & Status Bar
+* **Testing Sidebar (`TestController`):** Automatically discovers `test "..."` blocks across workspace `.vl` files in VS Code's Testing panel with pass/fail status and inline failure output.
 * **CodeLens:** Clickable **`Run`** / **`Debug`** lenses above `act main(...)` and **`Run Test`** above `test "..."` blocks (`velo test "<file>" --filter "<name>"`).
 * **Status Bar:** Live mode + `--strict-safety` indicator (`Velo (lsp) [strict]`) — click to toggle strict safety.
 * **Commands (`Ctrl+Shift+P`):**

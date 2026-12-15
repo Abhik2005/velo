@@ -328,7 +328,7 @@ function activate(context) {
 
     function findNativeCompiler(compilerSetting, repoPath) {
         const fs = require("fs");
-        if (compilerSetting && compilerSetting !== "velo" && fs.existsSync(compilerSetting)) {
+        if (compilerSetting && compilerSetting !== "velo") {
             return compilerSetting;
         }
         if (repoPath) {
@@ -422,6 +422,14 @@ function activate(context) {
                             d.code,
                             d.message
                         );
+                        if (Array.isArray(d.relatedInformation) && d.relatedInformation.length > 0 && vscode.DiagnosticRelatedInformation && vscode.Location) {
+                            diag.relatedInformation = d.relatedInformation
+                                .filter((ri) => ri && ri.location && ri.location.uri && ri.location.range && ri.message)
+                                .map((ri) => new vscode.DiagnosticRelatedInformation(
+                                    new vscode.Location(vscode.Uri.parse(ri.location.uri), toVscodeRange(ri.location.range)),
+                                    ri.message
+                                ));
+                        }
                         mapped.push(diag);
                     }
                     if (mapped.length > 0) {
@@ -1166,6 +1174,99 @@ function activate(context) {
         context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
             if (e.affectsConfiguration("velo")) updateStatusBar();
         }));
+    }
+
+    // Native VS Code Test Explorer (Testing sidebar beaker icon)
+    if (vscode.tests && typeof vscode.tests.createTestController === "function" && vscode.TestRunProfileKind) {
+        const ctrl = vscode.tests.createTestController("veloTests", "Velo Tests");
+        context.subscriptions.push(ctrl);
+
+        const parseTestsInDoc = (uri, text) => {
+            const fileId = uri.toString();
+            const fileItem = ctrl.createTestItem(fileId, path.basename(uri.fsPath), uri);
+            const children = [];
+            const lines = String(text || "").split(/\r?\n/);
+            for (let i = 0; i < lines.length; i++) {
+                const m = lines[i].match(/^\s*test\s+"([^"]+)"\s*\{/);
+                if (m) {
+                    const testName = m[1];
+                    const item = ctrl.createTestItem(`${fileId}::${testName}`, testName, uri);
+                    if (vscode.Position && vscode.Range.length < 4) {
+                        item.range = new vscode.Range(new vscode.Position(i, 0), new vscode.Position(i, lines[i].length));
+                    } else {
+                        item.range = new vscode.Range(i, 0, i, lines[i].length);
+                    }
+                    children.push(item);
+                }
+            }
+            if (children.length > 0) {
+                fileItem.children.replace(children);
+                ctrl.items.add(fileItem);
+            } else {
+                ctrl.items.delete(fileId);
+            }
+        };
+
+        const refreshWorkspaceTests = async () => {
+            if (typeof vscode.workspace.findFiles !== "function") return;
+            const fs = require("fs");
+            const uris = await vscode.workspace.findFiles("**/*.vl", "{**/node_modules/**,**/.git/**,**/bin/**,**/website/**}");
+            for (const u of uris) {
+                try { parseTestsInDoc(u, fs.readFileSync(u.fsPath, "utf8")); } catch (_) {}
+            }
+        };
+
+        ctrl.resolveHandler = async (item) => {
+            if (!item) await refreshWorkspaceTests();
+        };
+        for (const doc of vscode.workspace.textDocuments || []) {
+            if (isEligible(doc) && typeof doc.getText === "function") {
+                parseTestsInDoc(doc.uri, doc.getText());
+            }
+        }
+        context.subscriptions.push(vscode.workspace.onDidOpenTextDocument((doc) => {
+            if (isEligible(doc) && typeof doc.getText === "function") parseTestsInDoc(doc.uri, doc.getText());
+        }));
+        context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((doc) => {
+            if (isEligible(doc) && typeof doc.getText === "function") parseTestsInDoc(doc.uri, doc.getText());
+        }));
+
+        ctrl.createRunProfile("Run Velo Tests", vscode.TestRunProfileKind.Run, async (request, token) => {
+            const run = ctrl.createTestRun(request);
+            const queue = [];
+            const enqueue = (item) => {
+                if (item.children && item.children.size > 0) item.children.forEach(enqueue);
+                else queue.push(item);
+            };
+            if (request.include) request.include.forEach(enqueue);
+            else ctrl.items.forEach(enqueue);
+
+            const compilerPath = findNativeCompiler(setting("compilerPath", "velo"), setting("repoPath", ""));
+            const compilerArgs = setting("compilerArgs", []) || [];
+            const strictSafety = !!setting("strictSafety", false);
+
+            for (const testItem of queue) {
+                if (token && token.isCancellationRequested) break;
+                run.started(testItem);
+                const t0 = Date.now();
+                const file = testItem.uri ? testItem.uri.fsPath : "";
+                const args = [...compilerArgs, "test", ...(strictSafety ? ["--strict-safety"] : []), "--filter", testItem.label, file];
+                await new Promise((resolve) => {
+                    child_process.execFile(compilerPath, args, { cwd: file ? path.dirname(file) : undefined, timeout: CHECK_TIMEOUT_MS * 2 }, (err, stdout, stderr) => {
+                        const dt = Date.now() - t0;
+                        const outText = String(stdout || "") + String(stderr || "");
+                        if (err) {
+                            const msg = vscode.TestMessage ? new vscode.TestMessage(outText || err.message) : { message: outText || err.message };
+                            run.failed(testItem, msg, dt);
+                        } else {
+                            run.passed(testItem, dt);
+                        }
+                        resolve();
+                    });
+                });
+            }
+            run.end();
+        }, true);
     }
 
     relaunch();
