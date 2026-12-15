@@ -69,6 +69,8 @@ def _run(cmd, cwd=None):
         env=_tool_env(),
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=120,
     )
 
@@ -143,6 +145,8 @@ def test_kernel_object_compiles_werror_zero_libc(tmp_path):
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=120,
         env=_tool_env(),
     )
@@ -153,7 +157,7 @@ def test_kernel_object_compiles_werror_zero_libc(tmp_path):
     if not nm:
         pytest.skip("nm unavailable; object -Werror cleanliness already verified")
     undef = subprocess.run(
-        [nm, "-u", str(obj)], capture_output=True, text=True, timeout=60, env=_tool_env()
+        [nm, "-u", str(obj)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, env=_tool_env()
     )
     assert undef.returncode == 0, undef.stderr
     symbols = {
@@ -182,6 +186,8 @@ def test_kernel_elf_link_with_boot_stub(tmp_path):
         [ELF_CC, "-c", str(BOOT_S), "-o", str(boot_o)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=60,
         env=_tool_env(),
     )
@@ -216,7 +222,7 @@ def test_kernel_elf_link_with_boot_stub(tmp_path):
     nm = shutil.which("nm")
     if nm:
         syms = subprocess.run(
-            [nm, str(elf)], capture_output=True, text=True, timeout=60, env=_tool_env()
+            [nm, str(elf)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, env=_tool_env()
         )
         assert syms.returncode == 0, syms.stderr
         assert "_start" in syms.stdout
@@ -234,6 +240,8 @@ def test_qemu_boot_smoke(tmp_path):
         [ELF_CC, "-c", str(BOOT_S), "-o", str(boot_o)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=60,
         env=_tool_env(),
     )

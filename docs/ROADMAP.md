@@ -15,9 +15,9 @@
 ## 📊 High-Level Release Status
 
 - **Current Baseline:** Self-hosted native compiler (`2.0.0-pre`, Stage 2 canonical).
-- **Phase Completion:** **16/17 Phases Closed** (94%).
-- **Task Execution:** **107/108 Tasks Delivered** (99%).
-- **Open / Active Phases:** 1 (Phase 86).
+- **Phase Completion:** **17/17 Phases Closed** (100%).
+- **Task Execution:** **108/108 Tasks Delivered** (100%).
+- **Open / Active Phases:** 0 (None).
 
 ---
 
@@ -57,38 +57,11 @@
 | **83** | Documentation and Claims Integrity | `P1` | ✅ **Closed** | 6/6 | 100% |
 | **84** | Ecosystem, Governance, Showcase | `P2` | ✅ **Closed** | 5/5 | 100% |
 | **85** | Recorded Residual Limitations | `P2` | ✅ **Closed** | 4/4 | 100% |
-| **86** | Freestanding & Bare-Metal Kernel Target | `P1` | ⏳ **Open** | 6/7 | 86% |
+| **86** | Freestanding & Bare-Metal Kernel Target | `P1` | ✅ **Closed** | 7/7 | 100% |
 
 ---
 
 ## 🚀 Active & Open Milestone Phases
-
-### Phase 86: Freestanding & Bare-Metal Kernel Target (`P1`)
-**Current Status:** `OPEN`
-
-**Goal & Scope:**
-> Velo currently targets hosted OS environments exclusively (Windows Tier 1; Linux/macOS Tier 2). Every emitted C translation unit unconditionally `#include`s `velo_runtime.h` (which pulls in `<stdio.h>`, `<stdlib.h>`, `<math.h>`, `<sys/stat.h>`, `malloc`, `printf`, threads, and OS virtual memory APIs), `driver_cc.vl` hardcodes hosted OS linking (`-lws2_32 -ladvapi32` / `-lm -lpthread`) and `main(int argc, char** argv)`, and the language lacks `volatile` MMIO access and inline assembly (`asm(...)`). Bare-metal OS kernels and microcontrollers remain Tier 3 (unsupported) in `docs/COMPATIBILITY.md`.
-
-**Governing Invariants:**
-- **I86.1** `--freestanding` C output must compile cleanly with `gcc`/`clang -ffreestanding -nostdlib -fno-builtin -Werror` using only standard freestanding C99 headers (`<stdint.h>`, `<stddef.h>`, `<stdbool.h>`), with zero hosted libc includes (`<stdio.h>`, `<stdlib.h>`, `malloc`, `printf`).
-- **I86.2** Hosted builds (default mode without `--freestanding`) remain 100% unchanged in semantics, runtime footprint, and determinism (`Gen2 == Gen3` SHA-256).
-- **I86.3** Hardware MMIO accesses and inline assembly blocks stay gated or explicit (`unsafe` / freestanding-safe) and preserve type checking on register/pointer arguments.
-
-**Deliverable Tasks:**
-- [x] **Task 86.1:** Add `--freestanding` CLI flag and codegen mode (`src/cli_cmd.vl`, `src/backend/driver.vl`, `src/backend/codegen_c.vl`): emit `#include "velo_freestanding.h"` instead of `"velo_runtime.h"`, omit the hosted `int main(int argc, char** argv)` wrapper when compiling a kernel entry (`kmain` / `#export` / `extern` functions), and gate hosted stdlib imports cleanly with diagnostics when freestanding mode is active. ✅ (Delivered)
-- [x] **Task 86.2:** Create `runtime/velo_freestanding.h` (synced with `velo/runtime/velo_freestanding.h`) using strictly freestanding C99 headers (`<stdint.h>`, `<stddef.h>`, `<stdbool.h>`), providing minimal safe arithmetic/bounds/slice helpers and a weak/overrideable `velo_kernel_panic` hook with zero `<stdio.h>`, `<stdlib.h>`, or OS syscall dependencies. ✅ (Delivered)
-- [x] **Task 86.3:** Add object-only (`-c`), custom C compiler target (`--target`), linker script (`-T` / `--linker-script`), and `-ffreestanding -nostdlib` driver support in `src/backend/driver_cc.vl` and `src/backend/driver_run.vl` so Velo kernel `.o` artifacts link cleanly alongside `boot.S` and `linker.ld` using `x86_64-elf-gcc` or `clang --target=x86_64-unknown-none-elf`. ✅ (Delivered)
-- [x] **Task 86.4:** Add `volatile` MMIO access support (`volatile` pointer/variable modifier or `mem.volatile_read` / `mem.volatile_write` compiler intrinsics in `src/analysis/` + `src/backend/intrinsic_emitter.vl`) lowering to C99 `volatile` pointer reads/writes so hardware register polling loops (VGA, UART, APIC) are never optimized out under `-O2`/`-O3`. ✅ (Delivered)
-- [x] **Task 86.5:** Add `asm(...)` inline assembly statement / block syntax (`src/frontend/`, `src/ast/`, `src/analysis/`, `src/backend/codegen_stmt.vl`) lowering directly to C99 `__asm__ volatile(...)` for privileged CPU instructions (`cli`, `sti`, `hlt`, `inb`, `outb`, `lgdt`, `lidt`, `mov cr3`, `iretq`). ✅ (Delivered)
-- [x] **Task 86.6:** Support static/physical-buffer `zone` arenas (`zone(buf_ptr, size_bytes) { ... ✅ (Delivered)
-- [ ] **Task 86.7:** Add bare-metal kernel verification suite (`tests/test_freestanding_kernel.py` + `examples/kernel_hello/` with Multiboot/Limine `boot.S`, `linker.ld`, VGA/COM1 serial `"Hello"` kernel, compiled cleanly with `-ffreestanding -nostdlib -Werror` and optionally smoke-tested in QEMU), and document kernel support in `docs/COMPATIBILITY.md`. ⏳ (Scheduled / In Progress)
-
-**Phase Exit Criteria:**
-- [ ] A kernel written in Velo (`examples/kernel_hello/`) compiles via `velo build --freestanding` (or `emit-c --freestanding` + `-c`) with `gcc`/`clang -ffreestanding -nostdlib -Werror` cleanly with zero libc dependencies.
-- [ ] `tests/test_freestanding_kernel.py` passes in CI, verifying zero `<stdio.h>`/`<stdlib.h>`/`malloc` symbols in freestanding C output and ELF/object linkage with `boot.S` + `linker.ld`.
-- [ ] Compiler determinism (`Gen2 == Gen3` SHA-256), 400-line file ceiling (`scripts/count_lines.py`), and hosted test suite remain 100% green.
-
----
 
 ## 📦 Completed Milestone Archives
 
@@ -110,6 +83,7 @@ The following foundational phases have completed their audit contracts and shipp
 - **Phase 83 (Documentation and Claims Integrity — `P1`):** Delivered 6 tasks verified in-tree. Audit trail documented in [`gaps.md`](../gaps.md).
 - **Phase 84 (Ecosystem, Governance, Showcase — `P2`):** Delivered 5 tasks verified in-tree. Audit trail documented in [`gaps.md`](../gaps.md).
 - **Phase 85 (Recorded Residual Limitations — `P2`):** Delivered 4 tasks verified in-tree. Audit trail documented in [`gaps.md`](../gaps.md).
+- **Phase 86 (Freestanding & Bare-Metal Kernel Target — `P1`):** Delivered 7 tasks verified in-tree. Audit trail documented in [`gaps.md`](../gaps.md).
 
 ---
 

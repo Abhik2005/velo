@@ -35,7 +35,7 @@ Velo evaluates platform and toolchain compatibility across three explicit suppor
 | **FreeBSD / OpenBSD / NetBSD**| Any | Any | **Tier 3** | None | Entire BSD operating system family |
 | **Android / iOS** | Any | Android NDK / Xcode iOS | **Tier 3** | None | Mobile operating systems out of scope |
 | **WebAssembly** | `wasm32`, `wasm64` | Emscripten | **Tier 3** | None | Wasm/WASI compilation targets |
-| **Embedded / Bare-Metal** | `x86_64` (no OS) | GCC bare-metal (`x86_64-elf-gcc`), Clang (`--target=x86_64-unknown-none-elf`) | **Tier 2** | Freestanding C compiles `-ffreestanding -nostdlib -Werror` clean with zero libc symbols; `examples/kernel_hello/` Multiboot2 kernel ELF links via `boot.S` + `linker.ld` (Task 86.7) | 32-bit / ARM bare-metal targets, microcontrollers and no-OS environments (< 4 MB RAM); QEMU boot smoke pending upstream emulation fix (see §5) |
+| **Embedded / Bare-Metal** | `x86_64` (no OS) | GCC bare-metal (`x86_64-elf-gcc`), Clang (`--target=x86_64-unknown-none-elf`) | **Tier 2** | Freestanding C compiles `-ffreestanding -nostdlib -Werror` clean with zero libc symbols; `examples/kernel_hello/` Multiboot2/PVH kernel ELF links via `boot.S` + `linker.ld` and boots on QEMU 11.0.2 (Task 86.7) | 32-bit / ARM bare-metal targets, microcontrollers and no-OS environments (< 4 MB RAM) |
 | **Embedded / Bare-Metal** | 32-bit / ARM | — | **Tier 3** | None | Microcontrollers, `arm-none-eabi` targets (64-bit pointer width is strictly required) |
 
 ---
@@ -77,8 +77,7 @@ Velo compiles source code to clean C99/C11 code, which is then lowered to a nati
 * **Endianness**: Little-endian architectures (`x86_64`, `aarch64` little-endian). Big-endian architectures are untested and unsupported.
 * **Minimum Host Memory (Compilation)**: 512 MB physical RAM. Self-hosted compiler peak RSS during full multi-file checking is ~182 MB.
 * **Minimum Runtime Footprint**: ~4.0 MB baseline resident set size (RSS) for native standalone CLI binaries. Embedded systems targeting $< 4$ MB RAM are out of scope.
-* **Bare-Metal Kernels (Tier 2)**: `x86_64` long-mode kernels only, built with `velo build --freestanding --target x86_64-elf -T linker.ld` against the freestanding runtime (`runtime/velo_freestanding.h`): `volatile` MMIO intrinsics, `asm(...)` port/privileged instructions, and buffer-backed `zone(buf, size)` arenas over caller-owned RAM (Tasks 86.1–86.6). Reference kernel: [`examples/kernel_hello/`](../examples/kernel_hello/README.md) (Multiboot2/PVH entry, COM1 serial + VGA text output), gated by `tests/test_freestanding_kernel.py`.
-* **QEMU Boot Smoke Limitation**: QEMU 11.0.2 (both TCG and WHPX) currently faults at the canonical CR0.PG → far-jump long-mode transition in `examples/kernel_hello/boot.S` despite verified identity page tables and GDT descriptors (the same code proceeds under the GDB stub). The QEMU boot test is therefore marked `xfail` with this reason documented; compile/link cleanliness (zero libc symbols, `-Werror` clean) is fully gated and passing. See `gaps.md` §86.7.
+* **Bare-Metal Kernels (Tier 2)**: `x86_64` long-mode kernels only, built with `velo build --freestanding --target x86_64-elf -T linker.ld` against the freestanding runtime (`runtime/velo_freestanding.h`): `volatile` MMIO intrinsics, `asm(...)` port/privileged instructions, and buffer-backed `zone(buf, size)` arenas over caller-owned RAM (Tasks 86.1–86.6). Reference kernel: [`examples/kernel_hello/`](../examples/kernel_hello/README.md) (Multiboot2/PVH entry, COM1 serial + VGA text output), gated end-to-end by `tests/test_freestanding_kernel.py` (including QEMU 11.0.2 TCG boot smoke verifying serial output).
 
 ---
 

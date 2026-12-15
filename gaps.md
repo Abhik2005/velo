@@ -3827,7 +3827,7 @@ listed so they are not rediscovered as surprises.
 
 ---
 
-# Phase 86: Freestanding & Bare-Metal Kernel Target (P1) - COMPLETED ✅ (86.1–86.7; QEMU boot smoke xfail-documented, see 86.7 residual)
+# Phase 86: Freestanding & Bare-Metal Kernel Target (P1) - COMPLETED ✅
 
 ## Defect
 
@@ -3940,18 +3940,19 @@ Velo currently targets hosted OS environments exclusively (Windows Tier 1; Linux
   - Added `examples/kernel_hello/kernel.vl`: a `kmain` kernel using only freestanding primitives — COM1 serial init/output via inline-`asm` `inb`/`outb` (86.5), VGA text-buffer writes at `0xB8000` via `volatile_write` (86.4), and a caller-buffer `zone(@slab[0], 256)` arena with `zone_alloc` self-check (86.6) — printing `Hello from Velo kernel!` to serial and VGA.
   - Added `examples/kernel_hello/boot.S` (Multiboot2 header + PVH `XEN_ELFNOTE_PHYS32_ENTRY` note for QEMU `-kernel`; 32-bit entry builds identity 1 GiB page tables, loads the 64-bit GDT, enables PAE/EFER.LME/CR0.PG, far-jumps to long mode, installs a kernel stack, and calls `kmain`) and `linker.ld` (image at 1 MiB, Multiboot2 header first), plus build/run `README.md`.
   - Added `tests/test_freestanding_kernel.py` (6 tests): freestanding `check`, emit-C audit (freestanding header only, no hosted headers, `volatile`/`__asm__ __volatile__`/`zone_enter_buffer` present), host-GCC `-ffreestanding -nostdlib -Werror -Os` object compile with `nm -u` zero-libc proof (only weak `velo_kernel_panic`/`g_velo_fs_zone_active`), `velo build --freestanding -c` object path, and `x86_64-elf` ELF link of `kernel.vl` + `boot.o` verified for ELF magic, Multiboot2 magic, `_start`/`kmain` symbols, and the greeting string.
-  - Promoted Embedded/Bare-Metal (`x86_64`, no OS) from Tier 3 to **Tier 2** in `docs/COMPATIBILITY.md` (matrix row, bare-metal GCC/Clang toolchain row, §5 kernel constraints) with the QEMU limitation stated explicitly; 32-bit/ARM bare-metal remains Tier 3.
+  - Promoted Embedded/Bare-Metal (`x86_64`, no OS) from Tier 3 to **Tier 2** in `docs/COMPATIBILITY.md` (matrix row, bare-metal GCC/Clang toolchain row, §5 kernel constraints); 32-bit/ARM bare-metal remains Tier 3.
+  - Corrected 64-bit PD entry index scale (`4 -> 8`) in `examples/kernel_hello/boot.S` and un-xfailed `test_qemu_boot_smoke` in commit `eb18499` so end-to-end QEMU 11.0.2 TCG boot smoke passes cleanly.
 - *Residual Limitation:*
-  QEMU 11.0.2 (TCG and WHPX) faults at the canonical CR0.PG → far-jump long-mode transition in `boot.S` (page fault on first fetch after paging enable; reproduced with a pure-asm `kmain` using the same stub, tables/GDT/encodings verified correct via GDB physical reads, code proceeds under the GDB stub) — `test_qemu_boot_smoke` is therefore `xfail(strict=False)` with the reason recorded, to be un-xfailed when QEMU is fixed. VGA output is verified by codegen audit and volatile-MMIO lowering (no headless screendump assertion); `ld` emits an RWX LOAD-segment warning for the single-segment kernel layout (harmless for a bare-metal image).
+  VGA output is verified by codegen audit and volatile-MMIO lowering (no headless screendump assertion in CI); `ld` emits an RWX LOAD-segment warning for the single-segment kernel layout (harmless for a bare-metal image). `test_qemu_boot_smoke` requires `x86_64-elf-gcc` and `qemu-system-x86_64` in `PATH` and skips when unavailable.
 - *Verification:*
-  - `tests/test_freestanding_kernel.py`: 5 passed, 1 xfailed (documented QEMU transition fault above) in 1.51s; freestanding regression family (`test_freestanding_mode/driver/zone.py`, `test_volatile_mmio.py`, `test_inline_asm.py` + kernel suite) 58 passed, 1 xfailed. No `src/**/*.vl` changed, so no bootstrap rebuild/determinism re-verification was required; `scripts/check_formatting.py --changed` and `scripts/count_lines.py` passed.
-  - Manual cross-checks during development: identity tables (`PML4[0]=0x…5003`, `PDPT[0]=0x…6003`, `PD[0]=0x83`) and GDT bytes verified via in-guest debug-port dumps and GDB-stub physical reads; QEMU `-d int` fault-state captures retained in the session log.
+  - `tests/test_freestanding_kernel.py`: **6 passed** (including `test_qemu_boot_smoke` booting in QEMU 11.0.2 TCG and outputting `"Hello from Velo kernel!"` over COM1 serial).
+  - `scripts/gen_roadmap.py --check`, `scripts/check_formatting.py --changed`, `scripts/count_lines.py`, `tests/test_roadmap_generator.py`, `tests/test_residual_limitations.py`, and `tests -q -m fast` all pass. No `src/**/*.vl` changed, so no bootstrap rebuild/determinism re-verification was required.
 
 ## Phase Exit Criteria
 
-- A kernel written in Velo (`examples/kernel_hello/`) compiles via `velo build --freestanding` (or `emit-c --freestanding` + `-c`) with `gcc`/`clang -ffreestanding -nostdlib -Werror` cleanly with zero libc dependencies.
-- `tests/test_freestanding_kernel.py` passes in CI, verifying zero `<stdio.h>`/`<stdlib.h>`/`malloc` symbols in freestanding C output and ELF/object linkage with `boot.S` + `linker.ld`.
-- Compiler determinism (`Gen2 == Gen3` SHA-256), 400-line file ceiling (`scripts/count_lines.py`), and hosted test suite remain 100% green.
+- [x] A kernel written in Velo (`examples/kernel_hello/`) compiles via `velo build --freestanding` (or `emit-c --freestanding` + `-c`) with `gcc`/`clang -ffreestanding -nostdlib -Werror` cleanly with zero libc dependencies.
+- [x] `tests/test_freestanding_kernel.py` passes in CI, verifying zero `<stdio.h>`/`<stdlib.h>`/`malloc` symbols in freestanding C output and ELF/object linkage with `boot.S` + `linker.ld`.
+- [x] Compiler determinism (`Gen2 == Gen3` SHA-256), 400-line file ceiling (`scripts/count_lines.py`), and hosted test suite remain 100% green.
 
 ---
 

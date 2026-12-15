@@ -43,17 +43,6 @@ qemu-system-x86_64 -kernel kernel.elf -serial stdio -display none -no-reboot -m 
 #   [zone arena ok]
 ```
 
-> **Known QEMU limitation (Task 86.7):** with QEMU 11.0.2 (TCG and WHPX)
-> the CPU faults at the canonical CR0.PG → far-jump long-mode transition
-> in `boot.S` (page fault on the first fetch after paging is enabled),
-> even though the identity tables, GDT descriptors, and encodings are
-> verified correct and the same code proceeds under the GDB stub. This
-> is tracked as a documented residual in `gaps.md` §86.7; the automated
-> QEMU smoke test in `tests/test_freestanding_kernel.py` is marked
-> `xfail` until a fixed QEMU build is available. On Multiboot2/Limine
-> loaders and real hardware the stub follows the standard osdev
-> transition sequence.
-
 ## Verification
 
 `tests/test_freestanding_kernel.py` gates this example:
@@ -66,4 +55,6 @@ qemu-system-x86_64 -kernel kernel.elf -serial stdio -display none -no-reboot -m 
   runtime's weak `velo_kernel_panic` hook and zone state).
 - `velo build --freestanding --target x86_64-elf -T linker.ld` links
   `kernel.vl` + `boot.o` into an ELF64 kernel containing the Multiboot2
-  header, `_start`, `kmain`, and the `"Hello from Velo kernel!"` string.
+  header, `_start`, `kmain`, and the `"Hello from Velo kernel!"` string,
+  and `test_qemu_boot_smoke` boots the kernel in `qemu-system-x86_64` to
+  confirm serial `"Hello from Velo kernel!"` output when QEMU is present.
