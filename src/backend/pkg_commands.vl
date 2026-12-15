@@ -178,7 +178,7 @@ act pkg_pick_latest_version_from_json(index_body: string) -> string {
     if versions_obj == null or versions_obj.kind != JSON_OBJECT {
         versions_obj = doc.root
     }
-    mut best_ver = SemVer{ major: -1, minor: -1, patch: -1, is_valid: false }
+    mut best_ver = SemVer { major: -1, minor: -1, patch: -1, is_valid: false }
     mut best_key = ""
     mut cur = versions_obj.first_child
     loop cur != null {

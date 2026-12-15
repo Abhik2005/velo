@@ -45,6 +45,12 @@ act mono_clone_expr(m: @Monomorphizer, e: @ExprNode, scope: @ScopeEntry, params:
     if e.kind == EXPR_UNARY { return make_unary_expr(e.op, mono_clone_expr(m, e.operand, scope, params, args), e.line, e.col) }
     if e.kind == EXPR_IF { return make_if_expr(mono_clone_expr(m, e.left, scope, params, args), mono_clone_expr(m, e.right, scope, params, args), mono_clone_expr(m, e.operand, scope, params, args), e.line, e.col) }
     if e.kind == EXPR_OR_RETURN { return make_or_return_expr(mono_clone_expr(m, e.operand, scope, params, args), e.line, e.col) }
+    if e.kind == EXPR_OR_CATCH {
+        let op_c = mono_clone_expr(m, e.operand, scope, params, args)
+        let r_c = mono_clone_expr(m, e.right, scope, params, args)
+        let b_c: @void = if e.body_stmt != null { mono_clone_stmt(m, e.body_stmt as @StmtNode, scope, params, args, "") as @void } else { null }
+        return make_or_catch_expr(op_c, e.member_name, r_c, b_c, e.line, e.col)
+    }
     if e.kind == EXPR_ADDRESS_OF { return make_address_of_expr(mono_clone_expr(m, e.operand, scope, params, args), e.line, e.col) }
     if e.kind == EXPR_DEREF { return make_deref_expr(mono_clone_expr(m, e.operand, scope, params, args), e.line, e.col) }
     if e.kind == EXPR_MEMBER { return make_member_expr(mono_clone_expr(m, e.target, scope, params, args), e.member_name, e.line, e.col) }

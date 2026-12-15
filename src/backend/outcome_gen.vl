@@ -146,22 +146,35 @@ act emit_or_type_declarations(sb: @StringBuilder, list: @OrTypeNode) {
         sb_append_str(sb, "} ")
         sb_append_str(sb, cur.c_name)
         sb_append_str(sb, ";\n\n")
-
-        if succ_t != "void" and succ_c != "void" {
-            sb_append_str(sb, "static inline ")
-            sb_append_str(sb, succ_c)
-            sb_append_char(sb, ' ')
-            sb_append_str(sb, cur.c_name)
-            sb_append_str(sb, "_fallback(")
-            sb_append_str(sb, cur.c_name)
-            sb_append_str(sb, " _r, ")
-            sb_append_str(sb, succ_c)
-            sb_append_str(sb, " _fb) {\n")
-            sb_append_indent(sb, 1)
-            sb_append_str(sb, "return _r.ok ? _r.as.val : _fb;\n")
-            sb_append_str(sb, "}\n\n")
-        }
         cur = cur.next
+    }
+}
+
+// Emits lazy short-circuiting C99 expression for `left or right` when `left` is an outcome (`T or E`).
+act emit_or_fallback_expr(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode, ltype: string) {
+    let rtype = infer_expr_type(st, expr.right)
+    let succ_t = or_type_success(ltype)
+    let c_l = map_type_to_c(ltype)
+    st.fresh_counter += 1
+    let tmp_id = st.fresh_counter as i32
+    sb_append_str(sb, "({ "); sb_append_str(sb, c_l); sb_append_str(sb, " __or_fb_"); sb_append_int(sb, tmp_id); sb_append_str(sb, " = ")
+    emit_c_expr(sb, st, expr.left)
+    sb_append_str(sb, "; ")
+    if is_or_type(rtype) {
+        let c_r = map_type_to_c(rtype)
+        sb_append_str(sb, "__or_fb_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".ok ? ("); sb_append_str(sb, c_r)
+        if succ_t == "void" {
+            sb_append_str(sb, "){ .ok = true } : (")
+        } else {
+            sb_append_str(sb, "){ .ok = true, .as = { .val = __or_fb_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.val } } : (")
+        }
+        emit_c_expr(sb, st, expr.right); sb_append_str(sb, "); })")
+    } else if succ_t == "void" {
+        sb_append_str(sb, "if (!__or_fb_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".ok) { ")
+        emit_c_expr(sb, st, expr.right); sb_append_str(sb, "; } })")
+    } else {
+        sb_append_str(sb, "__or_fb_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".ok ? __or_fb_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.val : (")
+        emit_c_expr(sb, st, expr.right); sb_append_str(sb, "); })")
     }
 }
 

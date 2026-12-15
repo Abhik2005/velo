@@ -343,6 +343,19 @@ act make_pact_decl(name: string, first_method: @StmtNode, count: usize, line: i3
     return node
 }
 
+// Creates an inline outcome catch expression node (`expr or |err| { ... }` or `expr or |err| <expr>`).
+act make_or_catch_expr(operand: @ExprNode, err_name: string, right_expr: @ExprNode, body_stmt: @void, line: i32, col: i32) -> @ExprNode {
+    mut node: @ExprNode = mem.alloc(@ExprNode, 1)
+    node.kind = EXPR_OR_CATCH
+    node.operand = operand
+    node.member_name = err_name
+    node.right = right_expr
+    node.body_stmt = body_stmt
+    node.line = line
+    node.col = col
+    return node
+}
+
 // Creates the root program node containing all declarations.
 act make_program_node(first_decl: @StmtNode, count: usize) -> @ProgramNode {
     mut prog: @ProgramNode = mem.alloc(@ProgramNode, 1)

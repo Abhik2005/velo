@@ -15,9 +15,9 @@
 ## 📊 High-Level Release Status
 
 - **Current Baseline:** Self-hosted native compiler (`2.0.0-pre`, Stage 2 canonical).
-- **Phase Completion:** **18/18 Phases Closed** (100%).
-- **Task Execution:** **110/110 Tasks Delivered** (100%).
-- **Open / Active Phases:** 0 (None).
+- **Phase Completion:** **18/19 Phases Closed** (95%).
+- **Task Execution:** **112/112 Tasks Delivered** (100%).
+- **Open / Active Phases:** 1 (Phase 88).
 
 ---
 
@@ -59,10 +59,34 @@
 | **85** | Recorded Residual Limitations | `P2` | ✅ **Closed** | 4/4 | 100% |
 | **86** | Freestanding & Bare-Metal Kernel Target | `P1` | ✅ **Closed** | 7/7 | 100% |
 | **87** | Package CLI Workflow & Static Registry | `P1` | ✅ **Closed** | 2/2 | 100% |
+| **88** | Mature Error Handling & Compiler Diagnostics | `P1` | ⏳ **Open** | 2/2 | 100% |
 
 ---
 
 ## 🚀 Active & Open Milestone Phases
+
+### Phase 88: Mature Error Handling & Compiler Diagnostics (`P1`)
+**Current Status:** `OPEN`
+
+**Goal & Scope:**
+> While Velo has algebraic outcome types (`T or E` with `fail` and `or return`) and partial parse-error snippets, both halves of the error story remain incomplete: (1) `expr or <fallback>` eagerly evaluates the fallback argument before checking `.ok` and cannot chain outcome fallbacks (`a or b or default`), there is no inline catch/transform block (`expr or |err| { ... }`), ignoring a `T or E` outcome silently drops errors without warning or `--strict-safety` rejection, and `std.error` does not exist; (2) compiler semantic diagnostics hardcode `"semantic"` without source file paths or code snippets on multi-file/`build`/`run` runs, emit mostly unnumbered messages beyond `VELO-E0022`, and provide no typo hints or secondary declaration notes.
+
+**Governing Invariants:**
+- **I88.1** Fallback and catch expressions on `T or E` (`or <fallback>`, `or |err| { ... }`) must preserve strict lazy evaluation (fallback/catch runs if and only if `.ok == false`), execute active `defer` blocks cleanly on early `fail`/`return`, and preserve lifetime/escape checks on bound error variables.
+- **I88.2** Under `--strict-safety`, discarded `T or E` statement outcomes (`VELO-E0023`) fail compilation; default mode emits an actionable compiler warning without breaking existing valid tests unless opted into `let _ = ...`.
+- **I88.3** Existing diagnostic wire format compatibility (`[Velo Error] semantic:{line}:{col} - ...` and `--json` block-free reports) remains intact while additive source snippets, secondary notes, and `VELO-E####` codes improve multi-file clarity.
+
+**Deliverable Tasks:**
+- [x] **Task 88.1:** Fix lazy short-circuiting and outcome chaining for `expr or <fallback>` (support `T or E` chaining `a or b or default`, tuple targets, zero-evaluation of `<fallback>` on `.ok`, and integer literal adaptation on the fallback expression). ✅ (Delivered)
+- [x] **Task 88.2:** Add inline catch/transform blocks (`expr or |err| { ... ✅ (Delivered)
+
+**Phase Exit Criteria:**
+- [ ] `expr or <fallback>` short-circuits lazily, outcome chaining (`a or b or fallback`) and `expr or |err| { ... }` work across scalars, structs, tuples, generics, and `defer` scopes.
+- [ ] Ignored `T or E` outcomes warn by default and error under `--strict-safety` (`VELO-E0023`).
+- [ ] `std.error` compiles cleanly and passes unit tests.
+- [ ] Compiler diagnostics emit real file snippets across multi-file builds/checks, secondary notes, typo suggestions, and expanded `velo explain VELO-E0001..E0035` codes, while `Gen2 == Gen3` SHA-256 determinism, 400-line ceiling, and test suites pass.
+
+---
 
 ## 📦 Completed Milestone Archives
 

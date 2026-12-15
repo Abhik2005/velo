@@ -13,6 +13,7 @@ use "../common/act_types.vl"
 use "codegen_io.vl"
 use "../analysis/op_resolver.vl"
 use "codegen_types.vl"
+use "outcome_catch_gen.vl"
 use "shelf_gen.vl"
 use "shelf_calls_gen.vl"
 use "ring_gen.vl"
@@ -77,9 +78,9 @@ act emit_c_expr(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
         }
         sb_append_str(sb, ren_name); return
     }
-    if expr.kind == EXPR_SHELF_LIT or expr.kind == EXPR_HEAP_SHELF_LIT { emit_shelf_literal(sb, st, expr); return }  // 5.2 (heap: slice 10)
-    if expr.kind == EXPR_MAP_LIT or expr.kind == EXPR_HEAP_MAP_LIT { emit_map_literal(sb, st, expr); return }  // 5.2 slice 6 / 7.2
-    if expr.kind == EXPR_RING_LIT or expr.kind == EXPR_BITSET_LIT { emit_coll9_literal(sb, st, expr); return }  // 5.2 slice 9
+    if expr.kind == EXPR_SHELF_LIT or expr.kind == EXPR_HEAP_SHELF_LIT { emit_shelf_literal(sb, st, expr); return } // 5.2 (heap: slice 10)
+    if expr.kind == EXPR_MAP_LIT or expr.kind == EXPR_HEAP_MAP_LIT { emit_map_literal(sb, st, expr); return } // 5.2 slice 6 / 7.2
+    if expr.kind == EXPR_RING_LIT or expr.kind == EXPR_BITSET_LIT { emit_coll9_literal(sb, st, expr); return } // 5.2 slice 9
     if expr.kind == EXPR_VARIANT {
         mut kname = expr.type_name; mut k_sym: @KindSym = null
         if kname != null and str.len(kname) > 0 { k_sym = find_kind(st, kname) }
@@ -147,7 +148,7 @@ act emit_c_expr(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
 
     // 3. Member access with auto-dereference (-> vs .)
     if expr.kind == EXPR_MEMBER {
-        if expr.target.kind == EXPR_IDENT and expr.target.str_val == "math" and find_kind(st, expr.target.str_val) == null {  // 5.3: constants emit the shared decimal literals; typing happened in check_math_constant
+        if expr.target.kind == EXPR_IDENT and expr.target.str_val == "math" and find_kind(st, expr.target.str_val) == null { // 5.3: constants emit the shared decimal literals; typing happened in check_math_constant
             let digits = math_constant_digits(expr.member_name)
             if str.len(digits) > 0 { sb_append_str(sb, "("); sb_append_str(sb, digits); sb_append_str(sb, ")"); return }
         }
@@ -160,7 +161,7 @@ act emit_c_expr(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
                 if v_sym != null {
                     if not k_sym.is_tagged_union {
                         sb_append_str(sb, k_sym.name); sb_append_char(sb, '_'); sb_append_str(sb, expr.member_name)
-                    } else {  // tagged union: a struct literal wrap (compressed — 5.3 ceiling discipline)
+                    } else { // tagged union: a struct literal wrap (compressed — 5.3 ceiling discipline)
                         sb_append_char(sb, '('); sb_append_str(sb, k_sym.name); sb_append_str(sb, "){ .kind = "); sb_append_str(sb, k_sym.name); sb_append_char(sb, '_'); sb_append_str(sb, expr.member_name); sb_append_str(sb, " }")
                     }
                     return
@@ -254,7 +255,7 @@ act emit_c_expr(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
             return
         }
         if expr.op == TOK_OR and is_or_type(ltype) {
-            sb_append_str(sb, or_type_c_name(ltype)); sb_append_str(sb, "_fallback("); emit_c_expr(sb, st, expr.left); sb_append_str(sb, ", "); emit_c_expr(sb, st, expr.right); sb_append_char(sb, ')'); return
+            emit_or_fallback_expr(sb, st, expr, ltype); return
         }
         if is_simd_type(ltype) or is_simd_type(rtype) { emit_simd_binary(sb, st, expr, ltype, rtype); return }
         // 5.2 slice 8: raw dyn arithmetic/compares auto-unbox — identical C with Stage 1's _emit_dyn_binop
@@ -372,6 +373,8 @@ act emit_c_expr(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
         sb_append_str(sb, "__or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.val; })")
         return
     }
+
+    if expr.kind == EXPR_OR_CATCH { emit_or_catch_expr(sb, st, expr); return }
 
     // 10. Optional unwrap expression (`expr!`)
     if expr.kind == EXPR_UNWRAP {

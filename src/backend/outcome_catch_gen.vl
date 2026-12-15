@@ -1,0 +1,97 @@
+// Code generation for inline `expr or |err| { ... }` and `expr or |err| <expr>` outcome catch handlers.
+use "../ast/types.vl"
+use "../ast/expr.vl"
+use "../ast/stmt.vl"
+use "../analysis/symbol_table.vl"
+use "../analysis/type_checker.vl"
+use "../analysis/misc_checks.vl"
+use "../analysis/narrow_flow.vl"
+use "../common/string_builder.vl"
+use "codegen_types.vl"
+use "codegen_expr.vl"
+use "codegen_stmt.vl"
+
+// Emits a C99 statement expression lowering `expr or |err| { ... }` or `expr or |err| <expr>`.
+act emit_or_catch_expr(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
+    let op_t = infer_expr_type(st, expr.operand)
+    let res_t = check_or_catch_expr(st, expr)
+    let succ_t = or_type_success(op_t)
+    let err_t = or_type_error(op_t)
+    let c_op = map_type_to_c(op_t)
+    let c_res = map_type_to_c(res_t)
+    let defers = st.active_defers as @@DeferNode
+
+    st.fresh_counter += 1
+    let tmp_id = st.fresh_counter as i32
+
+    sb_append_str(sb, "({ "); sb_append_str(sb, c_op); sb_append_str(sb, " __or_c_"); sb_append_int(sb, tmp_id); sb_append_str(sb, " = ")
+    emit_c_expr(sb, st, expr.operand)
+    sb_append_str(sb, "; ")
+
+    let has_val = res_t != "void" and c_res != "void"
+    if has_val {
+        sb_append_str(sb, c_res); sb_append_str(sb, " __or_cv_"); sb_append_int(sb, tmp_id); sb_append_str(sb, "; ")
+        sb_append_str(sb, "if (__or_c_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".ok) { __or_cv_"); sb_append_int(sb, tmp_id); sb_append_str(sb, " = ")
+        if is_or_type(res_t) {
+            sb_append_char(sb, '('); sb_append_str(sb, c_res)
+            if succ_t == "void" { sb_append_str(sb, "){ .ok = true }") }
+            else { sb_append_str(sb, "){ .ok = true, .as = { .val = __or_c_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.val } }") }
+        } else {
+            sb_append_str(sb, "__or_c_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.val")
+        }
+        sb_append_str(sb, "; } else {\n")
+    } else {
+        sb_append_str(sb, "if (!__or_c_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".ok) {\n")
+    }
+
+    enter_scope(st)
+    let prev_scope = push_block_scope(defers)
+    if expr.member_name != null and str.len(expr.member_name) > 0 and expr.member_name != "_" {
+        define_variable(st, expr.member_name, err_t, false, expr.line, expr.col)
+        sb_append_indent(sb, 2); emit_type_str_then_space(sb, err_t); sb_append_str(sb, expr.member_name)
+        sb_append_str(sb, " = __or_c_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err;\n")
+    }
+
+    if expr.right != null {
+        if has_val {
+            sb_append_indent(sb, 2); sb_append_str(sb, "__or_cv_"); sb_append_int(sb, tmp_id); sb_append_str(sb, " = ")
+            emit_c_expr(sb, st, expr.right); sb_append_str(sb, ";\n")
+        } else {
+            sb_append_indent(sb, 2); emit_c_expr(sb, st, expr.right); sb_append_str(sb, ";\n")
+        }
+    } else if expr.body_stmt != null {
+        let blk = expr.body_stmt as @StmtNode
+        mut cur = blk.first_stmt
+        mut last_s: @StmtNode = null
+        mut block_exited = false
+        loop cur != null {
+            if cur.next == null { last_s = cur; break }
+            emit_c_stmt(sb, st, cur, 2, defers)
+            if stmt_unconditionally_exits(cur) { block_exited = true }
+            cur = cur.next
+        }
+        if last_s != null {
+            if last_s.kind == STMT_EXPR and has_val and not block_exited {
+                sb_append_indent(sb, 2); sb_append_str(sb, "__or_cv_"); sb_append_int(sb, tmp_id); sb_append_str(sb, " = ")
+                emit_c_expr(sb, st, last_s.expr); sb_append_str(sb, ";\n")
+            } else {
+                emit_c_stmt(sb, st, last_s, 2, defers)
+                if stmt_unconditionally_exits(last_s) { block_exited = true }
+            }
+        }
+        if not block_exited and defers != null {
+            mut cur_d = defers.@
+            loop cur_d != null and not cur_d.is_block and not cur_d.is_loop {
+                emit_c_cleanup(sb, st, cur_d, 2, defers); cur_d = cur_d.next
+            }
+        }
+    }
+
+    pop_block_scope(defers, prev_scope)
+    exit_scope(st)
+    if has_val {
+        sb_append_str(sb, " } __or_cv_"); sb_append_int(sb, tmp_id); sb_append_str(sb, "; })")
+    } else {
+        sb_append_str(sb, " } })")
+    }
+}

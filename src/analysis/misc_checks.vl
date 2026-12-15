@@ -2,6 +2,7 @@
 use "symbol_table.vl"
 use "type_checker.vl"
 use "coll9_common.vl"
+use "narrow_flow.vl"
 use "ring_checks.vl"
 use "bitset_checks.vl"
 use "../ast/expr.vl"
@@ -13,12 +14,12 @@ use "../common/utils.vl"
 // 5.2 slice 9: the ring literal element ladder (pre-slice-2 shelf spirit, no
 // dyn arm): homogeneous unchanged, all-numeric-with-float widens to f64, ANY other mix is one strict differ error. Memoized like the shelf ladder.
 act check_coll9_literal_elem(st: @SymbolTable, expr: @ExprNode) -> string {
-    if expr.kind == EXPR_BITSET_LIT { return "bitset" }   // monomorphic — no ladder exists
+    if expr.kind == EXPR_BITSET_LIT { return "bitset" } // monomorphic — no ladder exists
     if expr.bool_val { return expr.type_name }
     if expr.arg_count == 0 {
         if expr.type_name != null and str.len(expr.type_name) > 0 {
             expr.bool_val = true
-            return expr.type_name  // element type pinned by the annotation
+            return expr.type_name // element type pinned by the annotation
         }
         diag("VELO-E0019", expr.line, expr.col); st.error_count += 1
         expr.type_name = "unknown"; expr.bool_val = true
@@ -27,7 +28,7 @@ act check_coll9_literal_elem(st: @SymbolTable, expr: @ExprNode) -> string {
     let elem = infer_expr_type(st, expr.first_arg)
     if elem == "unknown" {
         expr.type_name = "unknown"; expr.bool_val = true
-        return "unknown"  // the element inference already reported
+        return "unknown" // the element inference already reported
     }
     mut is_mixed = false
     mut second = ""
@@ -49,7 +50,7 @@ act check_coll9_literal_elem(st: @SymbolTable, expr: @ExprNode) -> string {
         let t = infer_expr_type(st, cur)
         if t == "unknown" {
             expr.type_name = "unknown"; expr.bool_val = true
-            return "unknown"  // already reported upstream
+            return "unknown" // already reported upstream
         }
         if t != elem { is_mixed = true; if str.len(second) == 0 { second = t } }
         if is_dyn_int_family(t) or is_dyn_float_family(t) {
@@ -180,4 +181,77 @@ act check_coll9_index(st: @SymbolTable, expr: @ExprNode) -> string {
     report_error("semantic", expr.line, expr.col, "bitset does not support subscript reads — use has()")
     st.error_count += 1
     return "unknown"
+}
+
+// Type-checks `expr or |err| { ... }` and `expr or |err| <expr>` inline outcome catch handlers.
+act check_or_catch_expr(st: @SymbolTable, expr: @ExprNode) -> string {
+    if expr.type_name != null and str.len(expr.type_name) > 0 { return expr.type_name }
+    let op_type = infer_expr_type(st, expr.operand)
+    if not is_or_type(op_type) {
+        report_error("semantic", expr.line, expr.col, "'or |err|' requires an outcome type expression")
+        st.error_count += 1
+        expr.type_name = "unknown"
+        return "unknown"
+    }
+    let succ_t = or_type_success(op_type)
+    let err_t = or_type_error(op_type)
+    mut res_t = succ_t
+
+    enter_scope(st)
+    if expr.member_name != null and str.len(expr.member_name) > 0 and expr.member_name != "_" {
+        define_variable(st, expr.member_name, err_t, false, expr.line, expr.col)
+    }
+
+    if expr.right != null {
+        let init_rt = infer_expr_type(st, expr.right)
+        if is_or_type(init_rt) {
+            let r_succ = or_type_success(init_rt)
+            if not types_are_compatible(succ_t, r_succ) {
+                report_error("semantic", expr.line, expr.col, "Chained 'or |err|' outcome success types are incompatible: expected '{succ_t}', got '{r_succ}'")
+                st.error_count += 1
+            }
+            res_t = init_rt
+        } else {
+            try_adapt_int_literal(st, succ_t, expr.right, expr.line, expr.col)
+            let rt = infer_expr_type(st, expr.right)
+            if not types_are_compatible(succ_t, rt) {
+                report_error("semantic", expr.line, expr.col, "Catch expression type mismatch: expected '{succ_t}', got '{rt}'")
+                st.error_count += 1
+            }
+        }
+    } else if expr.body_stmt != null {
+        let blk = expr.body_stmt as @StmtNode
+        mut cur = blk.first_stmt
+        mut last_s: @StmtNode = null
+        mut prior_exited = false
+        loop cur != null {
+            if cur.next == null { last_s = cur; break }
+            check_statement(st, st.current_func_ret_type, cur)
+            if stmt_unconditionally_exits(cur) { prior_exited = true }
+            cur = cur.next
+        }
+        if last_s == null {
+            if succ_t != "void" {
+                report_error("semantic", expr.line, expr.col, "Empty catch block in 'or |err| { ... }' cannot satisfy type '{succ_t}'")
+                st.error_count += 1
+            }
+        } else if last_s.kind == STMT_EXPR and succ_t != "void" and not prior_exited {
+            try_adapt_int_literal(st, succ_t, last_s.expr, last_s.line, last_s.col)
+            let tail_t = infer_expr_type(st, last_s.expr)
+            if not types_are_compatible(succ_t, tail_t) {
+                report_error("semantic", last_s.line, last_s.col, "Catch block recovery type mismatch: expected '{succ_t}', got '{tail_t}'")
+                st.error_count += 1
+            }
+        } else {
+            check_statement(st, st.current_func_ret_type, last_s)
+            if succ_t != "void" and not (prior_exited or stmt_unconditionally_exits(last_s)) {
+                report_error("semantic", expr.line, expr.col, "Catch block in 'or |err| { ... }' must fail, return, break/continue, or yield '{succ_t}'")
+                st.error_count += 1
+            }
+        }
+    }
+
+    exit_scope(st)
+    expr.type_name = res_t
+    return res_t
 }

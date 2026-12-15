@@ -80,6 +80,7 @@ that core and a usable product.
 | **85** | Recorded Residual Limitations | P2 | **COMPLETED** | 4 | 4 |
 | **86** | Freestanding & Bare-Metal Kernel Target | P1 | **COMPLETED** | 7 | 7 |
 | **87** | Package CLI Workflow & Static Registry | P1 | **COMPLETED** | 2 | 1 |
+| **88** | Mature Error Handling & Compiler Diagnostics | P1 | **OPEN** | 6 | 6 |
 
 ## 4. Recommended Execution Waves
 
@@ -4003,6 +4004,63 @@ While Velo supported `velo pkg check/lock/install/update/tree/verify/publish/bui
 - [x] `velo pkg init`, `add`, `remove`, `search`, and `test` pass full end-to-end tests alongside transparent `use <pkg>` dependency resolution.
 - [x] All starter packages pass `velo pkg test`, and `scripts/build_registry.py --check` certifies deterministic `website/public/registry/` artifacts.
 - [x] Compiler determinism (`Gen2 == Gen3` SHA-256), 400-line ceiling, formatting, and test suites pass.
+
+---
+
+# Phase 88: Mature Error Handling & Compiler Diagnostics (P1) - OPEN
+
+## Defect
+
+While Velo has algebraic outcome types (`T or E` with `fail` and `or return`) and partial parse-error snippets, both halves of the error story remain incomplete: (1) `expr or <fallback>` eagerly evaluates the fallback argument before checking `.ok` and cannot chain outcome fallbacks (`a or b or default`), there is no inline catch/transform block (`expr or |err| { ... }`), ignoring a `T or E` outcome silently drops errors without warning or `--strict-safety` rejection, and `std.error` does not exist; (2) compiler semantic diagnostics hardcode `"semantic"` without source file paths or code snippets on multi-file/`build`/`run` runs, emit mostly unnumbered messages beyond `VELO-E0022`, and provide no typo hints or secondary declaration notes.
+
+## Security Invariants
+
+- **I88.1** Fallback and catch expressions on `T or E` (`or <fallback>`, `or |err| { ... }`) must preserve strict lazy evaluation (fallback/catch runs if and only if `.ok == false`), execute active `defer` blocks cleanly on early `fail`/`return`, and preserve lifetime/escape checks on bound error variables.
+- **I88.2** Under `--strict-safety`, discarded `T or E` statement outcomes (`VELO-E0023`) fail compilation; default mode emits an actionable compiler warning without breaking existing valid tests unless opted into `let _ = ...`.
+- **I88.3** Existing diagnostic wire format compatibility (`[Velo Error] semantic:{line}:{col} - ...` and `--json` block-free reports) remains intact while additive source snippets, secondary notes, and `VELO-E####` codes improve multi-file clarity.
+
+## Tasks
+
+**88.1 [COMPLETED] ✅** Fix lazy short-circuiting and outcome chaining for `expr or <fallback>` (support `T or E` chaining `a or b or default`, tuple targets, zero-evaluation of `<fallback>` on `.ok`, and integer literal adaptation on the fallback expression).
+
+- *Former Defect:*
+  `expr or <fallback>` in `src/backend/codegen_expr.vl` emitted a static inline function call `_Velo_Or_..._fallback(left, right)` that eagerly evaluated the fallback expression in C argument evaluation order even when `left.ok` was `true`; additionally, `type_checker.vl` rejected chained outcomes (`a or b or default`) because `right` having type `T or E2` mismatched `succ_t`, `void or E` lacked fallback support, and `mono_subst_single` skipped substituting type parameters inside generic `<T> or <E>` return types.
+- *Fix Applied:*
+  - Replaced eager `_fallback(...)` calls with `emit_or_fallback_expr` in `src/backend/outcome_gen.vl` lowering `left or right` to lazy short-circuiting C99 statement expressions evaluating `left` once and evaluating `right` only when `!__or_fb.ok`, supporting value fallbacks, `void or void`, and heterogeneous outcome chaining (`a or b` yielding `T or E2`).
+  - Updated `src/analysis/type_checker.vl` (`EXPR_BINARY` `TOK_OR`) for chained outcome type-checking and literal adaptation, and fixed `mono_subst_single` in `src/analysis/mono_subst.vl` to recursively substitute type parameters across `<succ> or <err>`.
+- *Residual Limitation:*
+  Emitted statement expressions (`({ ... })`) rely on GCC/Clang extensions (matching `EXPR_OR_RETURN` in `codegen_expr.vl`, as MSVC `cl.exe` is already listed Not Supported in `docs/COMPATIBILITY.md`).
+- *Verification:*
+  - `tests/test_outcome_maturity.py::test_lazy_or_fallback_and_outcome_chaining`: verified lazy non-evaluation of fallback on `.ok`, heterogeneous `or` chaining with `or` fallback and `or return`, `void or void` fallback, and semantic rejection of incompatible chained outcome types.
+
+**88.2 [COMPLETED] ✅** Add inline catch/transform blocks (`expr or |err| { ... }` and `expr or |err| <expr>`) in parser, AST, monomorphization, escape analysis, type checker, and codegen with immutable `err: E` binding, `fail`/`return` propagation, `defer` cleanup, and expression recovery values.
+
+- *Former Defect:*
+  Velo only supported bare `or return` (same error type only) or `or <fallback>` (with no access to the failed error value), forcing boilerplate intermediate variables and `if not r.ok` blocks whenever errors needed transformation, logging, `break`/`continue`, or error-dependent recovery.
+- *Fix Applied:*
+  - Added `EXPR_OR_CATCH` (`src/ast/expr.vl`, `stmt_factory.vl`), `TOK_PIPE` `|err|` handler parsing in `src/frontend/parser_binary.vl` (block `{ ... }` and expression `<expr>` forms), and AST cloning/alias/escape/tuple scans across `alias_resolve.vl`, `escape_checks.vl`, `monomorphize_expr.vl`, and `tuple_gen.vl`.
+  - Implemented `check_or_catch_expr` in `src/analysis/misc_checks.vl` binding immutable `err: E` in scope, checking diverging exits (`stmt_unconditionally_exits`), tail recovery values, literal adaptation, and rejecting non-outcome operands or non-exiting fallthrough blocks.
+  - Created `src/backend/outcome_catch_gen.vl` and tracked `active_defers` in `SymbolTable` (`codegen_stmt.vl`) so catch handlers execute active `defer` cleanups (including loop-local `defer`s on `break`/`continue` and enclosing `defer`s on `fail`/`return`).
+- *Residual Limitation:*
+  Block form `or |err| { ... }` inspects the final statement `last_s` for expression recovery (must end in `fail`/`return`/`break`/`continue`, `if`/`else` that exits, or trailing expression of type `T`).
+- *Verification:*
+  - `tests/test_outcome_maturity.py` (`test_or_catch_expr_block_defer_loop_and_tuples` + semantic diagnostics) and `tests/test_or_error_handling.py`: **9 passed**.
+  - Rebuilt self-hosted compiler (`Gen2 == Gen3` SHA-256 identical), synced `bootstrap.c` + `website/public/bootstrap.c`, and passed `scripts/count_lines.py` (`<= 399` lines).
+
+**88.3 [ ]** Add unused `T or E` outcome detection (`VELO-E0023`): emit a compiler warning by default on bare statement calls returning `T or E`, reject as a hard error under `--strict-safety`, allow explicit `let _ = expr` suppression, and register `VELO-E0023` in `diagnostics.vl` + `docs/ERRORS.md`.
+
+**88.4 [ ]** Create `std.error` providing rich composable `Error` values (error code, message, context wrapping, `@cause` chaining, formatting, and `ErrorKind` helpers) without breaking existing `std/*` signatures.
+
+**88.5 [ ]** Upgrade compiler diagnostics to carry real file provenance and emit source-line snippets + carets (`^^^`) across single-file and multi-file `check`/`build`/`run`/`test` pipelines plus secondary `note:` locations on call/declaration mismatches (keeping `--json` clean).
+
+**88.6 [ ]** Expand the `VELO-E####` error registry (`VELO-E0024`–`VELO-E0035`) with `velo explain` coverage, add bounded Levenshtein "did you mean '...'?" typo hints on undeclared identifiers/fields/variants/members, and update `docs/ERRORS.md` + `docs/SPECIFICATION.md`.
+
+## Phase Exit Criteria
+
+- `expr or <fallback>` short-circuits lazily, outcome chaining (`a or b or fallback`) and `expr or |err| { ... }` work across scalars, structs, tuples, generics, and `defer` scopes.
+- Ignored `T or E` outcomes warn by default and error under `--strict-safety` (`VELO-E0023`).
+- `std.error` compiles cleanly and passes unit tests.
+- Compiler diagnostics emit real file snippets across multi-file builds/checks, secondary notes, typo suggestions, and expanded `velo explain VELO-E0001..E0035` codes, while `Gen2 == Gen3` SHA-256 determinism, 400-line ceiling, and test suites pass.
 
 ---
 

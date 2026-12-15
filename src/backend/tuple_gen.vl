@@ -76,6 +76,10 @@ act scan_expr_tuple_types(e: @ExprNode, list: @@TupleTypeNode) {
         scan_expr_tuple_types(e.right, list)
     } else if e.kind == EXPR_UNARY or e.kind == EXPR_DEREF or e.kind == EXPR_ADDRESS_OF or e.kind == EXPR_CAST or e.kind == EXPR_OR_RETURN or e.kind == EXPR_UNWRAP {
         scan_expr_tuple_types(e.operand, list)
+    } else if e.kind == EXPR_OR_CATCH {
+        scan_expr_tuple_types(e.operand, list)
+        scan_expr_tuple_types(e.right, list)
+        if e.body_stmt != null { scan_stmt_tuple_types(e.body_stmt as @StmtNode, list) }
     } else if e.kind == EXPR_MEMBER {
         scan_expr_tuple_types(e.target, list)
     } else if e.kind == EXPR_INDEX {
@@ -323,4 +327,3 @@ act emit_destructure_stmt(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode,
         cur_p = cur_p.next
     }
 }
-

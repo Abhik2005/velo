@@ -119,6 +119,7 @@ act emit_c_block_stmts(sb: @StringBuilder, st: @SymbolTable, block: @StmtNode, i
 // Emits an individual statement into the C output stream.
 act emit_c_stmt(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode, indent: i32, defers: @@DeferNode) {
     if stmt == null { return }
+    st.active_defers = defers as @void
     if stmt.kind != STMT_DEFER { emit_line_directive(sb, st, stmt.line) }
 
     // 1. Variable declaration & Destructuring

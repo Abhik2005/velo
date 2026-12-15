@@ -146,6 +146,7 @@ data SymbolTable {
     is_codegen: bool
     is_freestanding: bool // 86.1: --freestanding kernel/bare-metal target
     first_use: @StmtNode
+    active_defers: @void
 }
 
 // Initializes the root Symbol Table.
@@ -160,6 +161,7 @@ act init_symbol_table(st: @SymbolTable) {
     st.current_loop_depth = 0; st.check_depth = 0; st.current_file = ""; st.is_codegen = false
     st.is_freestanding = false
     st.first_use = null
+    st.active_defers = null
 }
 
 // Registers a struct blueprint in the symbol table.

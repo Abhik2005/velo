@@ -112,6 +112,18 @@ act parse_logical_or(p: @Parser) -> @ExprNode {
         let op_tok = parser_advance(p)
         if parser_match(p, TOK_RETURN) {
             expr = make_or_return_expr(expr, op_tok.line, op_tok.col)
+        } else if parser_match(p, TOK_PIPE) {
+            let err_tok = parser_consume(p, TOK_IDENTIFIER, "Expected error binding identifier after '|'")
+            let err_name = copy_slice_to_string(p.source, err_tok.start, err_tok.length)
+            parser_consume(p, TOK_PIPE, "Expected closing '|' after error binding")
+            parser_skip_newlines(p)
+            if parser_check(p, TOK_LBRACE) {
+                let blk = parse_block(p)
+                expr = make_or_catch_expr(expr, err_name, null, blk as @void, op_tok.line, op_tok.col)
+            } else {
+                let fallback_expr = parse_logical_or(p)
+                expr = make_or_catch_expr(expr, err_name, fallback_expr, null, op_tok.line, op_tok.col)
+            }
         } else {
             let right = parse_logical_and(p)
             expr = make_binary_expr(expr, op_tok.kind, right, op_tok.line, op_tok.col)

@@ -284,10 +284,17 @@ act infer_expr_type(st: @SymbolTable, expr: @ExprNode) -> string {
         }
         if expr.op == TOK_OR and is_or_type(left_type) {
             let succ_t = or_type_success(left_type)
+            if is_or_type(right_type) {
+                let r_succ = or_type_success(right_type)
+                if not types_are_compatible(succ_t, r_succ) {
+                    report_error("semantic", expr.line, expr.col, "Chained 'or' outcome success types are incompatible: expected '{succ_t}', got '{r_succ}'"); st.error_count += 1
+                }
+                return right_type
+            }
             try_adapt_int_literal(st, succ_t, expr.right, expr.line, expr.col)
             let rt = infer_expr_type(st, expr.right)
             if not types_are_compatible(succ_t, rt) {
-                report_error("semantic", expr.line, expr.col, "Fallback type mismatch for 'or' expression"); st.error_count += 1
+                report_error("semantic", expr.line, expr.col, "Fallback type mismatch for 'or' expression: expected '{succ_t}', got '{rt}'"); st.error_count += 1
             }
             return succ_t
         }
@@ -342,6 +349,8 @@ act infer_expr_type(st: @SymbolTable, expr: @ExprNode) -> string {
         }
         return or_type_success(op_type)
     }
+
+    if expr.kind == EXPR_OR_CATCH { return check_or_catch_expr(st, expr) }
 
     if expr.kind == EXPR_UNWRAP {
         let op_type = infer_expr_type(st, expr.operand)

@@ -19,16 +19,17 @@ let EXPR_STRUCT_LIT: i32 = 115
 let EXPR_VARIANT: i32 = 116
 // 5.2: `shelf[v0, v1, ...]` constructor literal; elements ride the first_arg/next arg chain
 let EXPR_SHELF_LIT: i32 = 117
-let EXPR_MAP_LIT: i32 = 118   // 5.2 slice 6: first_arg chain holds K,V,K,V…; arg_count = 2*pair_count
-let EXPR_RING_LIT: i32 = 150  // 5.2 slice 9: first_arg chain holds the elements; type_name = pinned elem
-let EXPR_BITSET_LIT: i32 = 151  // 5.2 slice 9: first_arg chain holds the index expressions
-let EXPR_HEAP_SHELF_LIT: i32 = 153  // 5.2 slice 10: a shelf literal whose payload is heap-backed
-let EXPR_HEAP_MAP_LIT: i32 = 154    // Task 7.2: a map literal whose payload is heap-backed
-let EXPR_OR_RETURN: i32 = 119       // Algebraic error handling: `expr or return`
-let EXPR_UNWRAP: i32 = 120          // Optional unwrap: `expr!`
-let EXPR_IF: i32 = 121              // Conditional expression: `if c { a } else { b }`
-let EXPR_ARRAY_LIT: i32 = 122        // Fixed-size stack array literal: `[e0, e1, ...]`
-let EXPR_TUPLE_LIT: i32 = 123        // Tuple literal: `(e0, e1, ...)`
+let EXPR_MAP_LIT: i32 = 118 // 5.2 slice 6: first_arg chain holds K,V,K,V…; arg_count = 2*pair_count
+let EXPR_RING_LIT: i32 = 150 // 5.2 slice 9: first_arg chain holds the elements; type_name = pinned elem
+let EXPR_BITSET_LIT: i32 = 151 // 5.2 slice 9: first_arg chain holds the index expressions
+let EXPR_HEAP_SHELF_LIT: i32 = 153 // 5.2 slice 10: a shelf literal whose payload is heap-backed
+let EXPR_HEAP_MAP_LIT: i32 = 154 // Task 7.2: a map literal whose payload is heap-backed
+let EXPR_OR_RETURN: i32 = 119 // Algebraic error handling: `expr or return`
+let EXPR_OR_CATCH: i32 = 124 // Algebraic catch handler: `expr or |err| { ... }` / `expr or |err| <expr>`
+let EXPR_UNWRAP: i32 = 120 // Optional unwrap: `expr!`
+let EXPR_IF: i32 = 121 // Conditional expression: `if c { a } else { b }`
+let EXPR_ARRAY_LIT: i32 = 122 // Fixed-size stack array literal: `[e0, e1, ...]`
+let EXPR_TUPLE_LIT: i32 = 123 // Tuple literal: `(e0, e1, ...)`
 
 // Represents a single field initializer in a struct instantiation (e.g. `x: 10.0`).
 // Linked via `next` to support arbitrary numbers of fields without dynamic heap buffers.
@@ -66,6 +67,8 @@ data ExprNode {
     type_name: string
     member_name: string
     first_init: @FieldInit
+    // Inline catch block (`StmtNode` stored as @void to avoid expr<->stmt header cycle)
+    body_stmt: @void
     // Intrusive linked list pointer for call argument sequences
     next: @ExprNode
 }

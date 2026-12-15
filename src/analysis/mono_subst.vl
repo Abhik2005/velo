@@ -122,9 +122,29 @@ act mono_normalize_type(t: string) -> string {
     return sb_to_string(@sb)
 }
 
+act mono_find_or_sep(s: string) -> i32 {
+    if s == null or str.len(s) < 6 { return -1 }
+    let n = str.len(s)
+    mut i: usize = 0
+    loop i + 4 <= n {
+        if s[i] == ' ' and s[i + 1] == 'o' and s[i + 2] == 'r' and s[i + 3] == ' ' {
+            return i as i32
+        }
+        i += 1
+    }
+    return -1
+}
+
 act mono_subst_single(t: string, p: string, a: string) -> string {
     if t == null { return null }
     if t == p { return a }
+    // Handle algebraic outcome types `<succ> or <err>` cleanly (Phase 88)
+    let or_pos = mono_find_or_sep(t)
+    if or_pos >= 0 {
+        let lhs = copy_slice_to_string(t, 0, or_pos as usize)
+        let rhs = copy_slice_to_string(t, (or_pos as usize) + 4, str.len(t) - ((or_pos as usize) + 4))
+        return mono_concat(mono_subst_single(lhs, p, a), mono_concat(" or ", mono_subst_single(rhs, p, a)))
+    }
     let at_p = mono_concat("@", p)
     if t == at_p { return mono_concat("@", a) }
     let at_at_p = mono_concat("@@", p)
@@ -185,4 +205,3 @@ act mono_subst(t: string, params: string, args: string) -> string {
     let step1 = mono_subst_single(t, p1, a1)
     return mono_subst_single(step1, p2, a2)
 }
-
