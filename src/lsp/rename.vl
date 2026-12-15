@@ -4,6 +4,7 @@
 use std.io
 use std.mem
 use std.str
+use std.fs
 use std.json
 use "../common/string_builder.vl"
 use "../common/utils.vl"
@@ -19,6 +20,7 @@ use "../ast/types.vl"
 use "../ast/stmt.vl"
 use "transport.vl"
 use "doc_store.vl"
+use "ws_index.vl"
 
 // Checks if a word is a reserved language keyword that cannot be renamed.
 act lsp_is_reserved_keyword(word: string) -> bool {
@@ -123,7 +125,65 @@ act lsp_decl_has_local(stmt: @StmtNode, name: string) -> bool {
     return false
 }
 
-// Dispatches 'textDocument/rename' and generates WorkspaceEdit across occurrences.
+// Appends token-aware rename TextEdits for `doc_uri` into `sb` (`changes` map entry) if matches exist.
+act lsp_append_file_rename_edits(sb: @StringBuilder, doc_uri: string, text: string, old_name: string, new_slice: StrSlice, min_line: i32, max_line: i32, has_file: @bool) {
+    if text == null or old_name == null { return }
+    let tlen = str.len(text)
+    let old_len = str.len(old_name)
+    if old_len == 0 or tlen < old_len { return }
+
+    mut fsb = create_sb(256)
+    mut count: i32 = 0
+    mut lex = create_lexer(text, tlen, tlen + 2)
+    tokenize(@lex)
+    mut ti: usize = 0
+    loop ti < lex.token_count {
+        let tok = lex.tokens[ti]
+        if tok.kind == TOK_IDENTIFIER and tok.length == old_len and tok.line > 0 and tok.col > 0 {
+            let l0 = tok.line - 1
+            let c0 = tok.col - 1
+            if l0 >= min_line and l0 <= max_line {
+                mut match = true
+                mut k: usize = 0
+                loop k < old_len {
+                    if text[tok.start + k] != old_name[k] { match = false; break }
+                    k += 1
+                }
+                if match {
+                    if count > 0 { sb_append_char(@fsb, ',') }
+                    count += 1
+                    sb_append_str(@fsb, "{\"range\":{\"start\":{\"line\":")
+                    sb_append_int(@fsb, l0)
+                    sb_append_str(@fsb, ",\"character\":")
+                    sb_append_int(@fsb, c0)
+                    sb_append_str(@fsb, "},\"end\":{\"line\":")
+                    sb_append_int(@fsb, l0)
+                    sb_append_str(@fsb, ",\"character\":")
+                    sb_append_int(@fsb, c0 + (old_len as i32))
+                    sb_append_str(@fsb, "}},\"newText\":\"")
+                    mut ni: usize = 0
+                    loop ni < new_slice.len {
+                        sb_append_char(@fsb, new_slice.ptr[ni])
+                        ni += 1
+                    }
+                    sb_append_str(@fsb, "\"}")
+                }
+            }
+        }
+        ti += 1
+    }
+    if count > 0 {
+        if has_file.@ { sb_append_char(sb, ',') }
+        has_file.@ = true
+        sb_append_str(sb, "\"")
+        lsp_json_escape(sb, doc_uri)
+        sb_append_str(sb, "\":[")
+        sb_append_str(sb, sb_to_string(@fsb))
+        sb_append_char(sb, ']')
+    }
+}
+
+// Dispatches 'textDocument/rename' and generates WorkspaceEdit across local scope or full workspace.
 act lsp_handle_rename(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
     if params == null or params.kind != JSON_OBJECT {
         lsp_send_null_rename(id_node); return
@@ -168,9 +228,7 @@ act lsp_handle_rename(state: @LspServerState, id_node: @JsonValue, params: @Json
     }
 
     let new_name_slice = new_name_node.str_val
-    let old_len = str.len(old_name)
-    let tlen = str.len(text)
-
+    mut is_local = false
     mut scope_start_line: i32 = 0
     mut scope_end_line: i32 = 1000000
 
@@ -189,7 +247,11 @@ act lsp_handle_rename(state: @LspServerState, id_node: @JsonValue, params: @Json
                 let line1 = line0 + 1
                 mut cur = prog.first_decl
                 loop cur != null {
-                    if cur.kind == DECL_FUNCTION and cur.line <= line1 {
+                    if (cur.kind == DECL_FUNCTION or cur.kind == DECL_TEST) and cur.line <= line1 {
+                        if cur.next != null and cur.next.line <= line1 {
+                            cur = cur.next
+                            continue
+                        }
                         mut is_param = false
                         mut pparam = cur.first_param
                         loop pparam != null {
@@ -200,6 +262,7 @@ act lsp_handle_rename(state: @LspServerState, id_node: @JsonValue, params: @Json
                             pparam = pparam.next
                         }
                         if is_param or lsp_decl_has_local(cur.body, old_name) {
+                            is_local = true
                             scope_start_line = cur.line - 1
                             if cur.next != null {
                                 scope_end_line = cur.next.line - 1
@@ -211,76 +274,43 @@ act lsp_handle_rename(state: @LspServerState, id_node: @JsonValue, params: @Json
                 }
             }
         }
+
+        mut sb = create_sb(1024)
+        sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+        lsp_append_id(@sb, id_node)
+        sb_append_str(@sb, ",\"result\":{\"changes\":{")
+
+        mut has_file = false
+        if is_local {
+            lsp_append_file_rename_edits(@sb, uri_str, text, old_name, new_name_slice, scope_start_line, scope_end_line, @has_file)
+        } else {
+            lsp_append_file_rename_edits(@sb, uri_str, text, old_name, new_name_slice, 0, 1000000, @has_file)
+            mut doc = state.first_doc
+            loop doc != null {
+                if doc.uri != null and doc.text != null and !slice_eq_str(slice_from_str(doc.uri), uri_str) {
+                    lsp_append_file_rename_edits(@sb, doc.uri, doc.text, old_name, new_name_slice, 0, 1000000, @has_file)
+                }
+                doc = doc.next
+            }
+            mut wf = lsp_ws_list_files(state, 100)
+            loop wf != null {
+                if !lsp_ws_is_open_path(state, wf.file_path) {
+                    let ftext = fs_read_to_str(wf.file_path)
+                    if ftext != null {
+                        lsp_append_file_rename_edits(@sb, wf.uri, ftext, old_name, new_name_slice, 0, 1000000, @has_file)
+                        heap_free_str(ftext)
+                    }
+                }
+                wf = wf.next
+            }
+        }
+
+        sb_append_str(@sb, "}}}")
+        lsp_send_payload(sb_to_string(@sb))
     }
 
     diag_collector_stop()
     diag_collector_clear()
-
-    mut sb = create_sb(1024)
-    sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
-    lsp_append_id(@sb, id_node)
-    sb_append_str(@sb, ",\"result\":{\"changes\":{\"")
-    lsp_json_escape(@sb, uri_str)
-    sb_append_str(@sb, "\":[")
-
-    mut is_first_edit = true
-    mut cur_l: i32 = 0
-    mut l_start: usize = 0
-    mut i: usize = 0
-    loop i <= tlen {
-        if i == tlen or text[i] == '\n' as u8 {
-            if cur_l >= scope_start_line and cur_l <= scope_end_line {
-                let l_len = i - l_start
-                mut c: usize = 0
-                loop c + old_len <= l_len {
-                    mut match = true
-                    mut k: usize = 0
-                    loop k < old_len {
-                        if text[l_start + c + k] != old_name[k] {
-                            match = false
-                            break
-                        }
-                        k += 1
-                    }
-                    if match {
-                        mut left_ok = (c == 0)
-                        if !left_ok and !is_ident_part(text[l_start + c - 1]) { left_ok = true }
-                        mut right_ok = (c + old_len == l_len)
-                        if !right_ok and !is_ident_part(text[l_start + c + old_len]) { right_ok = true }
-                        if left_ok and right_ok {
-                            if !is_first_edit { sb_append_char(@sb, ',') }
-                            is_first_edit = false
-                            sb_append_str(@sb, "{\"range\":{\"start\":{\"line\":")
-                            sb_append_int(@sb, cur_l)
-                            sb_append_str(@sb, ",\"character\":")
-                            sb_append_int(@sb, c as i32)
-                            sb_append_str(@sb, "},\"end\":{\"line\":")
-                            sb_append_int(@sb, cur_l)
-                            sb_append_str(@sb, ",\"character\":")
-                            sb_append_int(@sb, (c + old_len) as i32)
-                            sb_append_str(@sb, "}},\"newText\":\"")
-                            mut ni: usize = 0
-                            loop ni < new_name_slice.len {
-                                sb_append_char(@sb, new_name_slice.ptr[ni])
-                                ni += 1
-                            }
-                            sb_append_str(@sb, "\"}")
-                            c += old_len
-                            continue
-                        }
-                    }
-                    c += 1
-                }
-            }
-            cur_l += 1
-            l_start = i + 1
-        }
-        i += 1
-    }
-
-    sb_append_str(@sb, "]}}}")
-    let payload = sb_to_string(@sb)
-    lsp_send_payload(payload)
 
     if needs_free {
         heap_free_str(text)

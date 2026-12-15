@@ -629,6 +629,97 @@ function activate(context) {
                     },
                 }, legend));
             }
+            if (typeof vscode.languages.registerTypeDefinitionProvider === "function") {
+                subscriptions.push(vscode.languages.registerTypeDefinitionProvider("velo", {
+                    provideTypeDefinition(doc, position) {
+                        return client && client.request("textDocument/typeDefinition", Object.assign(td(doc), {
+                            position: { line: position.line, character: position.character },
+                        })).then((loc) => {
+                            if (!loc || !loc.uri || !loc.range) return undefined;
+                            return new vscode.Location(vscode.Uri.parse(loc.uri), toVscodeRange(loc.range));
+                        }).catch(() => undefined);
+                    },
+                }));
+            }
+            if (typeof vscode.languages.registerImplementationProvider === "function") {
+                subscriptions.push(vscode.languages.registerImplementationProvider("velo", {
+                    provideImplementation(doc, position) {
+                        return client && client.request("textDocument/implementation", Object.assign(td(doc), {
+                            position: { line: position.line, character: position.character },
+                        })).then((locs) => (locs || []).map((l) =>
+                            new vscode.Location(vscode.Uri.parse(l.uri), toVscodeRange(l.range))
+                        )).catch(() => []);
+                    },
+                }));
+            }
+            if (typeof vscode.languages.registerDocumentHighlightProvider === "function") {
+                subscriptions.push(vscode.languages.registerDocumentHighlightProvider("velo", {
+                    provideDocumentHighlights(doc, position) {
+                        return client && client.request("textDocument/documentHighlight", Object.assign(td(doc), {
+                            position: { line: position.line, character: position.character },
+                        })).then((items) => (items || []).map((h) => {
+                            if (vscode.DocumentHighlight) {
+                                const k = vscode.DocumentHighlightKind
+                                    ? (h.kind === 3 ? vscode.DocumentHighlightKind.Write : vscode.DocumentHighlightKind.Read)
+                                    : h.kind;
+                                return new vscode.DocumentHighlight(toVscodeRange(h.range), k);
+                            }
+                            return { range: toVscodeRange(h.range), kind: h.kind };
+                        })).catch(() => []);
+                    },
+                }));
+            }
+            if (typeof vscode.languages.registerFoldingRangeProvider === "function" && vscode.FoldingRange) {
+                subscriptions.push(vscode.languages.registerFoldingRangeProvider("velo", {
+                    provideFoldingRanges(doc) {
+                        return client && client.request("textDocument/foldingRange", td(doc))
+                            .then((items) => (items || []).map((f) => new vscode.FoldingRange(f.startLine, f.endLine)))
+                            .catch(() => []);
+                    },
+                }));
+            }
+            if (typeof vscode.languages.registerSelectionRangeProvider === "function" && vscode.SelectionRange) {
+                const toSelRange = (sr) => {
+                    if (!sr || !sr.range) return undefined;
+                    return new vscode.SelectionRange(toVscodeRange(sr.range), sr.parent ? toSelRange(sr.parent) : undefined);
+                };
+                subscriptions.push(vscode.languages.registerSelectionRangeProvider("velo", {
+                    provideSelectionRanges(doc, positions) {
+                        return client && client.request("textDocument/selectionRange", Object.assign(td(doc), {
+                            positions: (positions || []).map((p) => ({ line: p.line, character: p.character })),
+                        })).then((items) => (items || []).map(toSelRange).filter(Boolean)).catch(() => []);
+                    },
+                }));
+            }
+            if (typeof vscode.languages.registerCallHierarchyProvider === "function" && vscode.CallHierarchyItem) {
+                const toChItem = (it) => {
+                    const item = new vscode.CallHierarchyItem(
+                        it.kind || vscode.SymbolKind.Function,
+                        it.name, it.detail || "",
+                        vscode.Uri.parse(it.uri),
+                        toVscodeRange(it.range), toVscodeRange(it.selectionRange)
+                    );
+                    item._raw = it;
+                    return item;
+                };
+                subscriptions.push(vscode.languages.registerCallHierarchyProvider("velo", {
+                    prepareCallHierarchy(doc, position) {
+                        return client && client.request("textDocument/prepareCallHierarchy", Object.assign(td(doc), {
+                            position: { line: position.line, character: position.character },
+                        })).then((items) => (items || []).map(toChItem)).catch(() => []);
+                    },
+                    provideCallHierarchyIncomingCalls(item) {
+                        return client && client.request("callHierarchy/incomingCalls", { item: item._raw || { name: item.name, uri: item.uri.toString() } })
+                            .then((calls) => (calls || []).map((c) => new vscode.CallHierarchyIncomingCall(toChItem(c.from), (c.fromRanges || []).map(toVscodeRange))))
+                            .catch(() => []);
+                    },
+                    provideCallHierarchyOutgoingCalls(item) {
+                        return client && client.request("callHierarchy/outgoingCalls", { item: item._raw || { name: item.name, uri: item.uri.toString() } })
+                            .then((calls) => (calls || []).map((c) => new vscode.CallHierarchyOutgoingCall(toChItem(c.to), (c.fromRanges || []).map(toVscodeRange))))
+                            .catch(() => []);
+                    },
+                }));
+            }
         }
 
         function toVscodeSymbol(s) {
@@ -653,17 +744,29 @@ function activate(context) {
             }
         }
 
-        function syncDoc(method, doc, version) {
+        function syncDoc(method, doc, version, rawChanges) {
             const send = () => {
                 if (!client || !isEligible(doc)) return;
+                let contentChanges = [];
+                if (method === "textDocument/didChange") {
+                    if (Array.isArray(rawChanges) && rawChanges.length > 0 && rawChanges.every((c) => c && c.range && c.range.start && c.range.end)) {
+                        contentChanges = rawChanges.map((c) => ({
+                            range: {
+                                start: { line: c.range.start.line, character: c.range.start.character },
+                                end: { line: c.range.end.line, character: c.range.end.character },
+                            },
+                            text: c.text || "",
+                        }));
+                    } else {
+                        contentChanges = [{ text: doc.getText() }];
+                    }
+                }
                 client.notify(method, {
                     textDocument: Object.assign({ uri: doc.uri.toString() }, method === "textDocument/didOpen" ? {
                         languageId: doc.languageId, version: doc.version || version || 0,
                         text: doc.getText(),
                     } : { version: doc.version || version || 0 }),
-                    ...(method === "textDocument/didChange" ? {
-                        contentChanges: [{ text: doc.getText() }],
-                    } : {}),
+                    ...(method === "textDocument/didChange" ? { contentChanges } : {}),
                 });
             };
             if (method === "textDocument/didChange") {
@@ -686,7 +789,7 @@ function activate(context) {
         const saveSub = vscode.workspace.onDidSaveTextDocument((doc) => syncDoc("textDocument/didChange", doc));
         const changeSub = vscode.workspace.onDidChangeTextDocument((event) => {
             if (event.document && isEligible(event.document)) {
-                syncDoc("textDocument/didChange", event.document);
+                syncDoc("textDocument/didChange", event.document, undefined, event.contentChanges);
             }
         });
         const closeSub = vscode.workspace.onDidCloseTextDocument((doc) => {
@@ -1042,6 +1145,24 @@ function activate(context) {
         );
 
         context.subscriptions.push(
+            vscode.commands.registerCommand("velo.debugSingleTest", (fileArg, testName) => {
+                const file = fileArg || activeFilePath();
+                if (!file) return;
+                if (vscode.debug && typeof vscode.debug.startDebugging === "function") {
+                    const wf = (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0]) || undefined;
+                    vscode.debug.startDebugging(wf, {
+                        type: "velo",
+                        request: "launch",
+                        name: testName ? `Debug Test: ${testName}` : `Debug Tests: ${path.basename(file)}`,
+                        program: file,
+                        ...(testName ? { testName } : {}),
+                        stopOnEntry: false,
+                    });
+                }
+            })
+        );
+
+        context.subscriptions.push(
             vscode.commands.registerCommand("velo.format", () => {
                 if (vscode.commands.executeCommand) {
                     return vscode.commands.executeCommand("editor.action.formatDocument");
@@ -1147,9 +1268,15 @@ function activate(context) {
                     for (let i = 0; i < lines.length; i++) {
                         const tMatch = lines[i].match(/^\s*test\s+"([^"]+)"\s*\{/);
                         if (tMatch) {
-                            lenses.push(new vscode.CodeLens(mkRange(i), {
+                            const r = mkRange(i);
+                            lenses.push(new vscode.CodeLens(r, {
                                 title: "$(play) Run Test",
                                 command: "velo.runSingleTest",
+                                arguments: [doc.uri.fsPath, tMatch[1]],
+                            }));
+                            lenses.push(new vscode.CodeLens(r, {
+                                title: "$(debug-alt) Debug Test",
+                                command: "velo.debugSingleTest",
                                 arguments: [doc.uri.fsPath, tMatch[1]],
                             }));
                             continue;
@@ -1354,6 +1481,35 @@ function activate(context) {
             }
             run.end();
         }, true);
+
+        if (vscode.TestRunProfileKind.Debug) {
+            ctrl.createRunProfile("Debug Velo Tests", vscode.TestRunProfileKind.Debug, async (request) => {
+                const run = ctrl.createTestRun(request);
+                const queue = [];
+                const enqueue = (item) => {
+                    if (item.children && item.children.size > 0) item.children.forEach(enqueue);
+                    else queue.push(item);
+                };
+                if (request.include) request.include.forEach(enqueue);
+                else ctrl.items.forEach(enqueue);
+
+                for (const testItem of queue) {
+                    const file = testItem.uri ? testItem.uri.fsPath : "";
+                    if (file && vscode.debug && typeof vscode.debug.startDebugging === "function") {
+                        const wf = (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0]) || undefined;
+                        await vscode.debug.startDebugging(wf, {
+                            type: "velo",
+                            request: "launch",
+                            name: `Debug Test: ${testItem.label}`,
+                            program: file,
+                            testName: testItem.label,
+                            stopOnEntry: false,
+                        });
+                    }
+                }
+                run.end();
+            }, false);
+        }
     }
 
     relaunch();

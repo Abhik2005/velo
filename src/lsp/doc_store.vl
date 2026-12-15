@@ -127,7 +127,54 @@ act lsp_handle_did_open(state: @LspServerState, params: @JsonValue) {
     }
 }
 
-// Processes 'textDocument/didChange' notification (Full sync).
+// Computes byte offset for 0-based (line, character) in `text`.
+act lsp_pos_to_offset(text: string, tlen: usize, want_line: i32, want_char: i32) -> usize {
+    mut line: i32 = 0
+    mut i: usize = 0
+    loop i < tlen and line < want_line {
+        if text[i] == '\n' as u8 { line += 1 }
+        i += 1
+    }
+    mut col: i32 = 0
+    loop i < tlen and col < want_char and text[i] != '\n' as u8 and text[i] != '\r' as u8 {
+        i += 1
+        col += 1
+    }
+    return i
+}
+
+// Applies a single LSP contentChange (`range` optional) onto `old_text`, returning newly heap-allocated text.
+act lsp_apply_content_change(old_text: string, range_node: @JsonValue, new_slice: StrSlice) -> string {
+    if old_text == null or range_node == null or range_node.kind != JSON_OBJECT {
+        return lsp_slice_to_heap_str(new_slice)
+    }
+    let start_n = json_obj_get_str(range_node, "start")
+    let end_n = json_obj_get_str(range_node, "end")
+    if start_n == null or end_n == null {
+        return lsp_slice_to_heap_str(new_slice)
+    }
+    let sl = json_obj_get_int(start_n, "line", 0) as i32
+    let sc = json_obj_get_int(start_n, "character", 0) as i32
+    let el = json_obj_get_int(end_n, "line", 0) as i32
+    let ec = json_obj_get_int(end_n, "character", 0) as i32
+    let old_len = str.len(old_text)
+    let s_off = lsp_pos_to_offset(old_text, old_len, sl, sc)
+    mut e_off = lsp_pos_to_offset(old_text, old_len, el, ec)
+    if e_off < s_off { e_off = s_off }
+    let total = s_off + new_slice.len + (old_len - e_off)
+    let out: @u8 = mem.heap_alloc(@u8, total + 1)
+    mut wi: usize = 0
+    mut i: usize = 0
+    loop i < s_off { out[wi] = old_text[i]; wi += 1; i += 1 }
+    mut ni: usize = 0
+    loop ni < new_slice.len { out[wi] = new_slice.ptr[ni]; wi += 1; ni += 1 }
+    i = e_off
+    loop i < old_len { out[wi] = old_text[i]; wi += 1; i += 1 }
+    out[wi] = 0 as u8
+    return out as string
+}
+
+// Processes 'textDocument/didChange' notification (Incremental + Full sync).
 act lsp_handle_did_change(state: @LspServerState, params: @JsonValue) {
     let td = json_obj_get_str(params, "textDocument")
     let changes = json_obj_get_str(params, "contentChanges")
@@ -143,18 +190,28 @@ act lsp_handle_did_change(state: @LspServerState, params: @JsonValue) {
         ver = ver_val.int_val as i32
     }
 
-    let change_first = changes.first_child
-    if change_first != null and change_first.kind == JSON_OBJECT {
-        let txt_val = json_obj_get_str(change_first, "text")
-        if txt_val != null and txt_val.kind == JSON_STRING {
-            let uri = lsp_slice_to_heap_str(uri_val.str_val)
-            let text = lsp_slice_to_heap_str(txt_val.str_val)
-            lsp_store_doc(state, uri, text, ver)
-
-            let doc = lsp_find_doc(state, uri_val.str_val)
-            if doc != null {
-                lsp_analyze_document(doc.uri, doc.text, doc.version)
+    mut updated = false
+    mut ch = changes.first_child
+    loop ch != null {
+        if ch.kind == JSON_OBJECT {
+            let txt_val = json_obj_get_str(ch, "text")
+            if txt_val != null and txt_val.kind == JSON_STRING {
+                let rng = json_obj_get_str(ch, "range")
+                let existing = lsp_find_doc(state, uri_val.str_val)
+                mut cur_text: string = null
+                if existing != null { cur_text = existing.text }
+                let uri = lsp_slice_to_heap_str(uri_val.str_val)
+                let next_text = lsp_apply_content_change(cur_text, rng, txt_val.str_val)
+                lsp_store_doc(state, uri, next_text, ver)
+                updated = true
             }
+        }
+        ch = ch.next
+    }
+    if updated {
+        let doc = lsp_find_doc(state, uri_val.str_val)
+        if doc != null {
+            lsp_analyze_document(doc.uri, doc.text, doc.version)
         }
     }
 }

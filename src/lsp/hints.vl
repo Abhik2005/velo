@@ -15,6 +15,7 @@ use "../ast/stmt.vl"
 use "transport.vl"
 use "doc_store.vl"
 use "ws_index.vl"
+use "type_infer.vl"
 
 // Scans backwards on `line0` from `char0` for the enclosing call `(`, extracting callee & active param index.
 act lsp_find_enclosing_call(text: string, line0: i32, char0: i32, out_callee: @u8, out_param: @i32) -> bool {
@@ -54,7 +55,7 @@ act lsp_find_enclosing_call(text: string, line0: i32, char0: i32, out_callee: @u
     mut end_id = open_pos as usize
     loop end_id > line_start and is_whitespace(text[end_id - 1]) { end_id -= 1 }
     mut start_id = end_id
-    loop start_id > line_start and is_ident_part(text[start_id - 1]) { start_id -= 1 }
+    loop start_id > line_start and (is_ident_part(text[start_id - 1]) or text[start_id - 1] == '.' as u8) { start_id -= 1 }
     let clen = end_id - start_id
     if clen == 0 or clen >= 128 { return false }
     mut k: usize = 0
@@ -94,7 +95,20 @@ act lsp_handle_signature_help(state: @LspServerState, id_node: @JsonValue, param
         diag_collector_clear()
 
         if found == null {
-            lsp_send_null_hover_like(id_node)
+            let builtin_sig = lsp_builtin_signature_json(callee)
+            if str.len(builtin_sig) > 0 {
+                mut sb = create_sb(512)
+                sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+                lsp_append_id(@sb, id_node)
+                sb_append_str(@sb, ",\"result\":{\"signatures\":[")
+                sb_append_str(@sb, builtin_sig)
+                sb_append_str(@sb, "],\"activeSignature\":0,\"activeParameter\":")
+                sb_append_int(@sb, active_param)
+                sb_append_str(@sb, "}}")
+                lsp_send_payload(sb_to_string(@sb))
+            } else {
+                lsp_send_null_hover_like(id_node)
+            }
         } else {
             mut sb = create_sb(512)
             sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
@@ -146,37 +160,56 @@ act lsp_send_null_hover_like(id_node: @JsonValue) {
     lsp_send_payload(sb_to_string(@sb))
 }
 
-// Infers concise display type string for inlay hints from an AST expression.
-act lsp_hint_infer_expr(state: @LspServerState, prog: @ProgramNode, e: @ExprNode) -> string {
-    if e == null { return "" }
-    if e.kind == EXPR_INT {
-        if e.type_name != null and str.len(e.type_name) > 0 { return e.type_name }
-        return "i32"
-    }
-    if e.kind == EXPR_FLOAT {
-        if e.type_name != null and str.len(e.type_name) > 0 { return e.type_name }
-        return "f64"
-    }
-    if e.kind == EXPR_STRING { return "string" }
-    if e.kind == EXPR_BOOL { return "bool" }
-    if e.kind == EXPR_STRUCT_LIT and e.type_name != null { return e.type_name }
-    if e.kind == EXPR_CALL and e.callee != null and e.callee.kind == EXPR_IDENT and prog != null {
-        mut cur = prog.first_decl
-        loop cur != null {
-            if (cur.kind == DECL_FUNCTION or cur.kind == DECL_EXTERN) and cur.name != null and slice_eq_str(slice_from_str(e.callee.str_val), cur.name) {
-                if cur.return_type != null and str.len(cur.return_type) > 0 and cur.return_type != "auto" {
-                    return cur.return_type
+// Emits parameter name inlay hints (`kind: 2`) on call expressions inside `[min_l, max_l]`.
+act lsp_emit_param_hints_in_expr(sb: @StringBuilder, state: @LspServerState, prog: @ProgramNode, e: @ExprNode, min_l: i32, max_l: i32, is_first: @bool, depth: i32) {
+    if e == null or depth > 12 { return }
+    if e.kind == EXPR_CALL and e.callee != null {
+        if e.callee.kind == EXPR_IDENT and e.callee.str_val != null and e.line >= min_l and e.line <= max_l {
+            let fn_decl = lsp_ws_find_func_decl(state, null, e.callee.str_val)
+            mut fcur: @StmtNode = fn_decl
+            if fcur == null and prog != null {
+                mut d = prog.first_decl
+                loop d != null {
+                    if (d.kind == DECL_FUNCTION or d.kind == DECL_EXTERN) and d.name != null and slice_eq_str(slice_from_str(e.callee.str_val), d.name) {
+                        fcur = d; break
+                    }
+                    d = d.next
                 }
-                return ""
             }
-            cur = cur.next
+            if fcur != null and e.arg_count >= 1 {
+                mut arg = e.first_arg
+                mut p = fcur.first_param
+                loop arg != null and p != null {
+                    mut same_ident = false
+                    if arg.kind == EXPR_IDENT and arg.str_val != null and p.name != null {
+                        same_ident = slice_eq_str(slice_from_str(arg.str_val), p.name)
+                    }
+                    if !same_ident and p.name != null and arg.line >= min_l and arg.line <= max_l and arg.col > 0 {
+                        if !is_first.@ { sb_append_char(sb, ',') }
+                        is_first.@ = false
+                        sb_append_str(sb, "{\"position\":{\"line\":")
+                        sb_append_int(sb, arg.line - 1)
+                        sb_append_str(sb, ",\"character\":")
+                        sb_append_int(sb, arg.col - 1)
+                        sb_append_str(sb, "},\"label\":\"")
+                        lsp_json_escape(sb, p.name)
+                        sb_append_str(sb, ": \",\"kind\":2}")
+                    }
+                    arg = arg.next
+                    p = p.next
+                }
+            }
         }
-        let ws_decl = lsp_ws_find_func_decl(state, null, e.callee.str_val)
-        if ws_decl != null and ws_decl.return_type != null and str.len(ws_decl.return_type) > 0 and ws_decl.return_type != "auto" {
-            return ws_decl.return_type
+        mut sub_a = e.first_arg
+        loop sub_a != null {
+            lsp_emit_param_hints_in_expr(sb, state, prog, sub_a, min_l, max_l, is_first, depth + 1)
+            sub_a = sub_a.next
         }
+        return
     }
-    return ""
+    if e.left != null { lsp_emit_param_hints_in_expr(sb, state, prog, e.left, min_l, max_l, is_first, depth + 1) }
+    if e.right != null { lsp_emit_param_hints_in_expr(sb, state, prog, e.right, min_l, max_l, is_first, depth + 1) }
+    if e.operand != null { lsp_emit_param_hints_in_expr(sb, state, prog, e.operand, min_l, max_l, is_first, depth + 1) }
 }
 
 // Finds 0-based column immediately after `ident` on 1-based line `want_line`.
@@ -213,11 +246,11 @@ act lsp_find_ident_end_col(text: string, want_line: i32, ident: string) -> i32 {
 }
 
 // Recursively emits inlay hints for untyped variable declarations inside `[min_l, max_l]`.
-act lsp_emit_inlay_stmt(sb: @StringBuilder, state: @LspServerState, prog: @ProgramNode, text: string, s: @StmtNode, min_l: i32, max_l: i32, is_first: @bool) {
+act lsp_emit_inlay_stmt(sb: @StringBuilder, state: @LspServerState, prog: @ProgramNode, act_decl: @StmtNode, text: string, s: @StmtNode, min_l: i32, max_l: i32, is_first: @bool) {
     if s == null { return }
-    if s.kind == STMT_VAR_DECL and s.line >= min_l and s.line <= max_l {
-        if (s.type_name == null or str.len(s.type_name) == 0) and s.name != null and s.name != "_" {
-            let inf = lsp_hint_infer_expr(state, prog, s.val_expr)
+    if s.kind == STMT_VAR_DECL {
+        if s.line >= min_l and s.line <= max_l and (s.type_name == null or str.len(s.type_name) == 0) and s.name != null and s.name != "_" {
+            let inf = lsp_infer_expr_type(state, prog, act_decl, s.line, s.val_expr, 0)
             if str.len(inf) > 0 {
                 let end_col = lsp_find_ident_end_col(text, s.line, s.name)
                 if end_col > 0 {
@@ -233,16 +266,27 @@ act lsp_emit_inlay_stmt(sb: @StringBuilder, state: @LspServerState, prog: @Progr
                 }
             }
         }
+        if s.val_expr != null {
+            lsp_emit_param_hints_in_expr(sb, state, prog, s.val_expr, min_l, max_l, is_first, 0)
+        }
+        return
+    }
+    if s.kind == STMT_EXPR or s.kind == STMT_RETURN {
+        if s.expr != null { lsp_emit_param_hints_in_expr(sb, state, prog, s.expr, min_l, max_l, is_first, 0) }
+        return
+    }
+    if s.kind == STMT_ASSIGN {
+        if s.val_expr != null { lsp_emit_param_hints_in_expr(sb, state, prog, s.val_expr, min_l, max_l, is_first, 0) }
         return
     }
     if s.kind == STMT_BLOCK {
         mut cur = s.first_stmt
-        loop cur != null { lsp_emit_inlay_stmt(sb, state, prog, text, cur, min_l, max_l, is_first); cur = cur.next }
+        loop cur != null { lsp_emit_inlay_stmt(sb, state, prog, act_decl, text, cur, min_l, max_l, is_first); cur = cur.next }
     } else if s.kind == STMT_IF {
-        lsp_emit_inlay_stmt(sb, state, prog, text, s.body, min_l, max_l, is_first)
-        lsp_emit_inlay_stmt(sb, state, prog, text, s.else_branch, min_l, max_l, is_first)
+        lsp_emit_inlay_stmt(sb, state, prog, act_decl, text, s.body, min_l, max_l, is_first)
+        lsp_emit_inlay_stmt(sb, state, prog, act_decl, text, s.else_branch, min_l, max_l, is_first)
     } else if s.kind == STMT_LOOP or s.kind == STMT_ZONE or s.kind == STMT_UNSAFE {
-        lsp_emit_inlay_stmt(sb, state, prog, text, s.body, min_l, max_l, is_first)
+        lsp_emit_inlay_stmt(sb, state, prog, act_decl, text, s.body, min_l, max_l, is_first)
     }
 }
 
@@ -283,7 +327,7 @@ act lsp_handle_inlay_hint(state: @LspServerState, id_node: @JsonValue, params: @
                 mut cur = prog.first_decl
                 loop cur != null {
                     if (cur.kind == DECL_FUNCTION or cur.kind == DECL_TEST) and cur.body != null {
-                        lsp_emit_inlay_stmt(@sb, state, prog, text, cur.body, min_l, max_l, @is_first)
+                        lsp_emit_inlay_stmt(@sb, state, prog, cur, text, cur.body, min_l, max_l, @is_first)
                     }
                     cur = cur.next
                 }

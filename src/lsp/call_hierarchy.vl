@@ -1,0 +1,321 @@
+// Call Hierarchy providers for Velo LSP (`prepareCallHierarchy`, `incomingCalls`, `outgoingCalls`).
+
+use std.io
+use std.mem
+use std.str
+use std.fs
+use std.json
+use "../common/string_builder.vl"
+use "../common/utils.vl"
+use "../common/diagnostics.vl"
+use "../frontend/token.vl"
+use "../frontend/lexer.vl"
+use "../frontend/parser.vl"
+use "../ast/expr.vl"
+use "../ast/stmt.vl"
+use "transport.vl"
+use "doc_store.vl"
+use "ws_index.vl"
+
+act lsp_ch_append_item(sb: @StringBuilder, name: string, kind: i32, uri: string, line0: i32, col0: i32, len: i32) {
+    sb_append_str(sb, "{\"name\":\"")
+    lsp_json_escape(sb, name)
+    sb_append_str(sb, "\",\"kind\":")
+    sb_append_int(sb, kind)
+    sb_append_str(sb, ",\"uri\":\"")
+    lsp_json_escape(sb, uri)
+    sb_append_str(sb, "\",\"range\":{\"start\":{\"line\":")
+    sb_append_int(sb, line0)
+    sb_append_str(sb, ",\"character\":")
+    sb_append_int(sb, col0)
+    sb_append_str(sb, "},\"end\":{\"line\":")
+    sb_append_int(sb, line0)
+    sb_append_str(sb, ",\"character\":")
+    sb_append_int(sb, col0 + len)
+    sb_append_str(sb, "}},\"selectionRange\":{\"start\":{\"line\":")
+    sb_append_int(sb, line0)
+    sb_append_str(sb, ",\"character\":")
+    sb_append_int(sb, col0)
+    sb_append_str(sb, "},\"end\":{\"line\":")
+    sb_append_int(sb, line0)
+    sb_append_str(sb, ",\"character\":")
+    sb_append_int(sb, col0 + len)
+    sb_append_str(sb, "}}}")
+}
+
+act lsp_ch_scan_file_incoming(sb: @StringBuilder, doc_uri: string, text: string, target: string, is_first: @bool) {
+    if text == null or target == null { return }
+    let tlen = str.len(text)
+    let target_len = str.len(target)
+    if tlen == 0 or target_len == 0 { return }
+    mut lex = create_lexer(text, tlen, tlen + 2)
+    tokenize(@lex)
+    if lex.dropped_count != 0 { return }
+    mut p: Parser
+    init_parser(@p, "memory.vl", text, lex.tokens, lex.token_count)
+    let prog = parse_program(@p)
+    if prog == null { return }
+
+    mut cur = prog.first_decl
+    loop cur != null {
+        if (cur.kind == DECL_FUNCTION or cur.kind == DECL_TEST) and cur.name != null and !slice_eq_str(slice_from_str(target), cur.name) {
+            let min_l = cur.line - 1
+            mut max_l: i32 = 1000000
+            if cur.next != null { max_l = cur.next.line - 2 }
+            mut ranges_sb = create_sb(128)
+            mut rcount: i32 = 0
+            mut ti: usize = 0
+            loop ti + 1 < lex.token_count {
+                let tk = lex.tokens[ti]
+                let nx = lex.tokens[ti + 1]
+                if tk.kind == TOK_IDENTIFIER and nx.kind == TOK_LPAREN and tk.length == target_len and tk.line > 0 and tk.col > 0 {
+                    let l0 = tk.line - 1
+                    let c0 = tk.col - 1
+                    if l0 >= min_l and l0 <= max_l {
+                        mut hit = true
+                        mut k: usize = 0
+                        loop k < target_len { if text[tk.start + k] != target[k] { hit = false; break }; k += 1 }
+                        if hit {
+                            if rcount > 0 { sb_append_char(@ranges_sb, ',') }
+                            rcount += 1
+                            sb_append_str(@ranges_sb, "{\"start\":{\"line\":")
+                            sb_append_int(@ranges_sb, l0); sb_append_str(@ranges_sb, ",\"character\":")
+                            sb_append_int(@ranges_sb, c0); sb_append_str(@ranges_sb, "},\"end\":{\"line\":")
+                            sb_append_int(@ranges_sb, l0); sb_append_str(@ranges_sb, ",\"character\":")
+                            sb_append_int(@ranges_sb, c0 + (target_len as i32)); sb_append_str(@ranges_sb, "}}")
+                        }
+                    }
+                }
+                ti += 1
+            }
+            if rcount > 0 {
+                if !is_first.@ { sb_append_char(sb, ',') }
+                is_first.@ = false
+                sb_append_str(sb, "{\"from\":")
+                mut knd: i32 = 12
+                if cur.kind == DECL_TEST { knd = 12 }
+                lsp_ch_append_item(sb, cur.name, knd, doc_uri, cur.line - 1, 0, str.len(cur.name) as i32)
+                sb_append_str(sb, ",\"fromRanges\":[")
+                sb_append_str(sb, sb_to_string(@ranges_sb))
+                sb_append_str(sb, "]}")
+            }
+        }
+        cur = cur.next
+    }
+}
+
+act lsp_handle_prepare_call_hierarchy(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
+    if params == null or params.kind != JSON_OBJECT { lsp_send_null_definition(id_node); return }
+    let td = json_obj_get_str(params, "textDocument")
+    let pos = json_obj_get_str(params, "position")
+    if td == null or pos == null { lsp_send_null_definition(id_node); return }
+    let line0 = json_obj_get_int(pos, "line", -1) as i32
+    let char0 = json_obj_get_int(pos, "character", -1) as i32
+    mut uri_str: string = null
+    mut needs_free = false
+    let text = lsp_get_doc_text(state, json_obj_get_str(td, "uri"), @uri_str, @needs_free)
+    if text == null { lsp_send_null_definition(id_node); return }
+
+    mut word_buf: @u8 = mem.heap_alloc(@u8, 128)
+    defer mem.free(word_buf)
+    mut sc: i32 = 0
+    mut ec: i32 = 0
+    if !lsp_extract_word_at_pos(text, line0, char0, word_buf, @sc, @ec, false) {
+        lsp_send_null_definition(id_node)
+        if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
+        return
+    }
+    let name = word_buf as string
+    zone {
+        diag_collector_start()
+        let fn_decl = lsp_ws_find_func_decl(state, text, name)
+        diag_collector_stop()
+        diag_collector_clear()
+        if fn_decl == null {
+            lsp_send_null_definition(id_node)
+        } else {
+            mut sb = create_sb(256)
+            sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+            lsp_append_id(@sb, id_node)
+            sb_append_str(@sb, ",\"result\":[")
+            lsp_ch_append_item(@sb, fn_decl.name, 12, uri_str, fn_decl.line - 1, 0, str.len(fn_decl.name) as i32)
+            sb_append_str(@sb, "]}")
+            lsp_send_payload(sb_to_string(@sb))
+        }
+    }
+    if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
+}
+
+act lsp_handle_incoming_calls(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
+    if params == null or params.kind != JSON_OBJECT { lsp_send_null_definition(id_node); return }
+    let item = json_obj_get_str(params, "item")
+    if item == null or item.kind != JSON_OBJECT { lsp_send_null_definition(id_node); return }
+    let name_n = json_obj_get_str(item, "name")
+    if name_n == null or name_n.kind != JSON_STRING { lsp_send_null_definition(id_node); return }
+
+    zone {
+        diag_collector_start()
+        let target = lsp_slice_to_heap_str(name_n.str_val)
+        defer mem.free(target as @u8)
+        mut sb = create_sb(512)
+        sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+        lsp_append_id(@sb, id_node)
+        sb_append_str(@sb, ",\"result\":[")
+        mut is_first = true
+        mut doc = state.first_doc
+        loop doc != null {
+            if doc.uri != null and doc.text != null {
+                lsp_ch_scan_file_incoming(@sb, doc.uri, doc.text, target, @is_first)
+            }
+            doc = doc.next
+        }
+        mut wf = lsp_ws_list_files(state, 100)
+        loop wf != null {
+            if !lsp_ws_is_open_path(state, wf.file_path) {
+                let ftext = fs_read_to_str(wf.file_path)
+                if ftext != null {
+                    lsp_ch_scan_file_incoming(@sb, wf.uri, ftext, target, @is_first)
+                    heap_free_str(ftext)
+                }
+            }
+            wf = wf.next
+        }
+        diag_collector_stop()
+        diag_collector_clear()
+        sb_append_str(@sb, "]}")
+        lsp_send_payload(sb_to_string(@sb))
+    }
+}
+
+act lsp_handle_outgoing_calls(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
+    if params == null or params.kind != JSON_OBJECT { lsp_send_null_definition(id_node); return }
+    let item = json_obj_get_str(params, "item")
+    if item == null or item.kind != JSON_OBJECT { lsp_send_null_definition(id_node); return }
+    let name_n = json_obj_get_str(item, "name")
+    let uri_n = json_obj_get_str(item, "uri")
+    if name_n == null or uri_n == null { lsp_send_null_definition(id_node); return }
+
+    mut uri_str: string = null
+    mut needs_free = false
+    let text = lsp_get_doc_text(state, uri_n, @uri_str, @needs_free)
+    if text == null { lsp_send_null_definition(id_node); return }
+
+    zone {
+        diag_collector_start()
+        let fn_name = lsp_slice_to_heap_str(name_n.str_val)
+        defer mem.free(fn_name as @u8)
+        let tlen = str.len(text)
+        mut lex = create_lexer(text, tlen, tlen + 2)
+        tokenize(@lex)
+        mut sb = create_sb(512)
+        sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+        lsp_append_id(@sb, id_node)
+        sb_append_str(@sb, ",\"result\":[")
+        if lex.dropped_count == 0 {
+            mut p: Parser
+            init_parser(@p, "memory.vl", text, lex.tokens, lex.token_count)
+            let prog = parse_program(@p)
+            if prog != null {
+                mut cur = prog.first_decl
+                mut target_decl: @StmtNode = null
+                loop cur != null {
+                    if (cur.kind == DECL_FUNCTION or cur.kind == DECL_TEST) and cur.name != null and slice_eq_str(slice_from_str(fn_name), cur.name) {
+                        target_decl = cur; break
+                    }
+                    cur = cur.next
+                }
+                if target_decl != null {
+                    let min_l = target_decl.line
+                    mut max_l: i32 = 1000000
+                    if target_decl.next != null { max_l = target_decl.next.line - 2 }
+                    mut is_first = true
+                    mut ti: usize = 0
+                    loop ti + 1 < lex.token_count {
+                        let tk = lex.tokens[ti]
+                        let nx = lex.tokens[ti + 1]
+                        if tk.kind == TOK_IDENTIFIER and nx.kind == TOK_LPAREN and tk.line > 0 and tk.col > 0 {
+                            let l0 = tk.line - 1
+                            if l0 >= min_l and l0 <= max_l {
+                                let cname = copy_slice_to_string(text, tk.start, tk.length)
+                                let callee_decl = lsp_ws_find_func_decl(state, text, cname)
+                                if callee_decl != null {
+                                    if !is_first { sb_append_char(@sb, ',') }
+                                    is_first = false
+                                    sb_append_str(@sb, "{\"to\":")
+                                    lsp_ch_append_item(@sb, callee_decl.name, 12, uri_str, callee_decl.line - 1, 0, str.len(callee_decl.name) as i32)
+                                    sb_append_str(@sb, ",\"fromRanges\":[{\"start\":{\"line\":")
+                                    sb_append_int(@sb, l0); sb_append_str(@sb, ",\"character\":")
+                                    sb_append_int(@sb, tk.col - 1); sb_append_str(@sb, "},\"end\":{\"line\":")
+                                    sb_append_int(@sb, l0); sb_append_str(@sb, ",\"character\":")
+                                    sb_append_int(@sb, (tk.col - 1) + (tk.length as i32)); sb_append_str(@sb, "}}]}")
+                                }
+                            }
+                        }
+                        ti += 1
+                    }
+                }
+            }
+        }
+        diag_collector_stop()
+        diag_collector_clear()
+        sb_append_str(@sb, "]}")
+        lsp_send_payload(sb_to_string(@sb))
+    }
+    if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
+}
+
+// Dispatches 'textDocument/selectionRange': builds nested [word -> line -> document] chain.
+act lsp_handle_selection_range(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
+    if params == null or params.kind != JSON_OBJECT {
+        mut sb0 = create_sb(64); sb_append_str(@sb0, "{\"jsonrpc\":\"2.0\",\"id\":"); lsp_append_id(@sb0, id_node); sb_append_str(@sb0, ",\"result\":[]}"); lsp_send_payload(sb_to_string(@sb0)); return
+    }
+    let td = json_obj_get_str(params, "textDocument")
+    let positions = json_obj_get_str(params, "positions")
+    if td == null or positions == null or positions.kind != JSON_ARRAY {
+        mut sb0 = create_sb(64); sb_append_str(@sb0, "{\"jsonrpc\":\"2.0\",\"id\":"); lsp_append_id(@sb0, id_node); sb_append_str(@sb0, ",\"result\":[]}"); lsp_send_payload(sb_to_string(@sb0)); return
+    }
+    mut uri_str: string = null
+    mut needs_free = false
+    let text = lsp_get_doc_text(state, json_obj_get_str(td, "uri"), @uri_str, @needs_free)
+    if text == null {
+        mut sb0 = create_sb(64); sb_append_str(@sb0, "{\"jsonrpc\":\"2.0\",\"id\":"); lsp_append_id(@sb0, id_node); sb_append_str(@sb0, ",\"result\":[]}"); lsp_send_payload(sb_to_string(@sb0)); return
+    }
+
+    zone {
+        let tlen = str.len(text)
+        mut total_lines: i32 = 0
+        mut i: usize = 0
+        loop i < tlen { if text[i] == '\n' as u8 { total_lines += 1 }; i += 1 }
+        mut sb = create_sb(512)
+        sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+        lsp_append_id(@sb, id_node)
+        sb_append_str(@sb, ",\"result\":[")
+        mut is_first = true
+        mut pnode = positions.first_child
+        loop pnode != null {
+            if pnode.kind == JSON_OBJECT {
+                let l0 = json_obj_get_int(pnode, "line", 0) as i32
+                let c0 = json_obj_get_int(pnode, "character", 0) as i32
+                mut wb: @u8 = mem.alloc(@u8, 128)
+                mut ws: i32 = c0
+                mut we: i32 = c0
+                lsp_extract_word_at_pos(text, l0, c0, wb, @ws, @we, false)
+                if we <= ws { we = ws + 1 }
+                if !is_first { sb_append_char(@sb, ',') }
+                is_first = false
+                sb_append_str(@sb, "{\"range\":{\"start\":{\"line\":")
+                sb_append_int(@sb, l0); sb_append_str(@sb, ",\"character\":"); sb_append_int(@sb, ws)
+                sb_append_str(@sb, "},\"end\":{\"line\":"); sb_append_int(@sb, l0)
+                sb_append_str(@sb, ",\"character\":"); sb_append_int(@sb, we)
+                sb_append_str(@sb, "}},\"parent\":{\"range\":{\"start\":{\"line\":")
+                sb_append_int(@sb, l0); sb_append_str(@sb, ",\"character\":0},\"end\":{\"line\":")
+                sb_append_int(@sb, l0); sb_append_str(@sb, ",\"character\":120}},\"parent\":{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":")
+                sb_append_int(@sb, total_lines); sb_append_str(@sb, ",\"character\":0}}}}}")
+            }
+            pnode = pnode.next
+        }
+        sb_append_str(@sb, "]}")
+        lsp_send_payload(sb_to_string(@sb))
+    }
+    if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
+}

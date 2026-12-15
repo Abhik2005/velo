@@ -153,6 +153,7 @@ act handle_build_cmd_mode(argc: i32, argv: @string, unsafe_index: bool, no_line_
     mut unsafe_heap: bool = false
     mut verify_determinism: bool = false
     mut compile_only: bool = false
+    mut build_test: bool = false
     mut target_triple = ""
     mut linker_script = ""
     mut opt_level = ""
@@ -192,6 +193,8 @@ act handle_build_cmd_mode(argc: i32, argv: @string, unsafe_index: bool, no_line_
             unsafe_heap = true
         } else if arg == "--verify-determinism" {
             verify_determinism = true
+        } else if arg == "--test" {
+            build_test = true
         } else if arg == "-O" and i + 1 < argc {
             opt_level = argv[i + 1]
             i += 1
@@ -279,7 +282,7 @@ act handle_build_cmd_mode(argc: i32, argv: @string, unsafe_index: bool, no_line_
     }
     mut ok = false
     zone {
-        ok = build_executable_target_mode(source_file, output_exe, unsafe_index, opt_flags, linker_flags, cc, no_line_directives, strict_safety, is_freestanding, compile_only, target_triple, linker_script)
+        ok = build_executable_target_test_mode(source_file, output_exe, unsafe_index, opt_flags, linker_flags, cc, no_line_directives, strict_safety, is_freestanding, compile_only, target_triple, linker_script, build_test)
         if ok {
             if compile_only {
                 println_str("[Velo] Successfully compiled object file!")

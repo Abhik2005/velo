@@ -26,74 +26,52 @@ act lsp_send_empty_references(id_node: @JsonValue) {
     lsp_send_payload(sb_to_string(@sb))
 }
 
-// Appends all whole-identifier matches for `name` within `[min_line, max_line]` of `text`.
+// Appends all lexer-token identifier matches for `name` within `[min_line, max_line]` of `text` (ignores comments & strings).
 act lsp_scan_refs_in_text(sb: @StringBuilder, doc_uri: string, text: string, name: string, min_line: i32, max_line: i32, include_decl: bool, decl_uri: string, decl_line0: i32, decl_col0: i32, is_first: @bool) {
     if text == null or name == null { return }
     let tlen = str.len(text)
     let nlen = str.len(name)
     if nlen == 0 or tlen < nlen { return }
 
-    mut cur_l: i32 = 0
-    mut l_start: usize = 0
-    mut i: usize = 0
-    loop i <= tlen {
-        if i == tlen or text[i] == '\n' as u8 {
-            if cur_l >= min_line and cur_l <= max_line {
-                let l_len = i - l_start
-                mut c: usize = 0
-                mut in_str = false
-                mut in_char = false
-                loop c < l_len {
-                    let ch = text[l_start + c]
-                    if (in_str or in_char) and ch == '\\' as u8 and c + 1 < l_len {
-                        c += 2
-                        continue
+    mut lex = create_lexer(text, tlen, tlen + 2)
+    tokenize(@lex)
+    mut ti: usize = 0
+    loop ti < lex.token_count {
+        let tok = lex.tokens[ti]
+        if tok.kind == TOK_IDENTIFIER and tok.length == nlen and tok.line > 0 and tok.col > 0 {
+            let l0 = tok.line - 1
+            let c0 = tok.col - 1
+            if l0 >= min_line and l0 <= max_line {
+                mut hit = true
+                mut k: usize = 0
+                loop k < nlen {
+                    if text[tok.start + k] != name[k] { hit = false; break }
+                    k += 1
+                }
+                if hit {
+                    mut skip = false
+                    if !include_decl and l0 == decl_line0 and c0 == decl_col0 and decl_uri == doc_uri {
+                        skip = true
                     }
-                    if !in_char and ch == '"' as u8 { in_str = !in_str; c += 1; continue }
-                    if !in_str and ch == '\'' as u8 { in_char = !in_char; c += 1; continue }
-                    if !in_str and !in_char and ch == '/' as u8 and c + 1 < l_len and text[l_start + c + 1] == '/' as u8 {
-                        break
+                    if !skip {
+                        if !is_first.@ { sb_append_char(sb, ',') }
+                        is_first.@ = false
+                        sb_append_str(sb, "{\"uri\":\"")
+                        lsp_json_escape(sb, doc_uri)
+                        sb_append_str(sb, "\",\"range\":{\"start\":{\"line\":")
+                        sb_append_int(sb, l0)
+                        sb_append_str(sb, ",\"character\":")
+                        sb_append_int(sb, c0)
+                        sb_append_str(sb, "},\"end\":{\"line\":")
+                        sb_append_int(sb, l0)
+                        sb_append_str(sb, ",\"character\":")
+                        sb_append_int(sb, c0 + (nlen as i32))
+                        sb_append_str(sb, "}}}")
                     }
-                    if !in_str and !in_char and c + nlen <= l_len {
-                        mut hit = true
-                        mut k: usize = 0
-                        loop k < nlen {
-                            if text[l_start + c + k] != name[k] { hit = false; break }
-                            k += 1
-                        }
-                        if hit {
-                            let left_ok = (c == 0) or !is_ident_part(text[l_start + c - 1])
-                            let right_ok = (c + nlen == l_len) or !is_ident_part(text[l_start + c + nlen])
-                            if left_ok and right_ok {
-                                mut skip = false
-                                if !include_decl and cur_l == decl_line0 and (c as i32) == decl_col0 {
-                                    if decl_uri == doc_uri { skip = true }
-                                }
-                                if !skip {
-                                    if !is_first.@ { sb_append_char(sb, ',') }
-                                    is_first.@ = false
-                                    sb_append_str(sb, "{\"uri\":\"")
-                                    lsp_json_escape(sb, doc_uri)
-                                    sb_append_str(sb, "\",\"range\":{\"start\":{\"line\":")
-                                    sb_append_int(sb, cur_l)
-                                    sb_append_str(sb, ",\"character\":")
-                                    sb_append_int(sb, c as i32)
-                                    sb_append_str(sb, "},\"end\":{\"line\":")
-                                    sb_append_int(sb, cur_l)
-                                    sb_append_str(sb, ",\"character\":")
-                                    sb_append_int(sb, (c + nlen) as i32)
-                                    sb_append_str(sb, "}}}")
-                                }
-                            }
-                        }
-                    }
-                    c += 1
                 }
             }
-            cur_l += 1
-            l_start = i + 1
         }
-        i += 1
+        ti += 1
     }
 }
 

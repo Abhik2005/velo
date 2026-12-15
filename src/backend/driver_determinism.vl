@@ -22,9 +22,9 @@ act check_bootstrap_budget_content(path: string, content: string) {
         }
         i += 1
     }
-    // Budget: 3,500,000 bytes (3.5 MB) / 90,000 LOC
-    let max_lines: usize = 90000
-    let max_bytes: usize = 3500000
+    // Budget: 4,500,000 bytes (4.5 MB) / 105,000 LOC (reflects integrated self-hosted LSP server)
+    let max_lines: usize = 105000
+    let max_bytes: usize = 4500000
     if lines > max_lines or size > max_bytes {
         println_str("[Velo Warning] {path} budget exceeded: {size} bytes (budget {max_bytes}), {lines} lines (budget {max_lines})")
     } else {

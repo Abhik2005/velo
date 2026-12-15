@@ -20,6 +20,7 @@ use "code_action.vl"
 use "formatting.vl"
 use "references.vl"
 use "workspace_sym.vl"
+use "ide_ext.vl"
 use "hints.vl"
 use "semantic_tokens.vl"
 use "ws_index.vl"
@@ -71,7 +72,7 @@ act lsp_handle_hover(state: @LspServerState, id_node: @JsonValue, params: @JsonV
     mut needs_free: bool = false
     let text = lsp_get_doc_text(state, json_obj_get_str(td, "uri"), @uri_str, @needs_free)
     if text != null {
-        lsp_send_hover_result(id_node, uri_str, text, line_node.int_val as i32, char_node.int_val as i32)
+        lsp_send_hover_result(id_node, state, uri_str, text, line_node.int_val as i32, char_node.int_val as i32)
         if needs_free {
             heap_free_str(text)
             mem.free(uri_str as @u8)
@@ -286,6 +287,10 @@ act lsp_dispatch_message(state: @LspServerState, msg: string) -> bool {
         if id_node != null {
             lsp_handle_workspace_symbol(state, id_node, params_node)
         }
+        return false
+    }
+
+    if lsp_dispatch_ide_ext(state, m, id_node, params_node) {
         return false
     }
 

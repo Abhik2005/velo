@@ -82,7 +82,7 @@ def test_native_lsp_lifecycle():
     assert init_res.get("id") == 1
     assert "result" in init_res
     caps = init_res["result"].get("capabilities", {})
-    assert caps.get("textDocumentSync") == 1
+    assert caps.get("textDocumentSync") in (1, 2)
 
     # 2. Initialized notification
     send_lsp_msg(proc, {

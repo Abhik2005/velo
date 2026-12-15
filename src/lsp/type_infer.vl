@@ -1,0 +1,302 @@
+// Semantic type inference, workspace type lookup, and builtin signatures for Velo LSP.
+
+use std.io
+use std.mem
+use std.str
+use std.fs
+use "../common/string_builder.vl"
+use "../common/utils.vl"
+use "../frontend/token.vl"
+use "../frontend/lexer.vl"
+use "../frontend/parser.vl"
+use "../ast/expr.vl"
+use "../ast/stmt.vl"
+use "transport.vl"
+use "doc_store.vl"
+use "analysis.vl"
+use "ws_index.vl"
+
+// Strips leading `@` pointer markers from a type name (e.g. `@Point` -> `Point`).
+act lsp_strip_ptr_type(t: string) -> string {
+    if t == null { return "" }
+    mut i: usize = 0
+    let n = str.len(t)
+    loop i < n and (t[i] == '@' as u8 or t[i] == ' ' as u8) { i += 1 }
+    if i == 0 { return t }
+    return copy_slice_to_string(t, i, n - i)
+}
+
+// Strips ` or Error` suffix if present on an outcome return type.
+act lsp_unwrap_outcome_type(t: string) -> string {
+    if t == null { return "" }
+    let n = str.len(t)
+    mut i: usize = 0
+    loop i + 4 <= n {
+        if t[i] == ' ' as u8 and t[i + 1] == 'o' as u8 and t[i + 2] == 'r' as u8 and t[i + 3] == ' ' as u8 {
+            return copy_slice_to_string(t, 0, i)
+        }
+        i += 1
+    }
+    return t
+}
+
+// Finds a type declaration (`data`, `kind`, `pact`, or `aka`) in `prog` by name.
+act lsp_find_type_decl_in_prog(prog: @ProgramNode, name: string) -> @StmtNode {
+    if prog == null or name == null { return null }
+    let sl = slice_from_str(name)
+    mut cur = prog.first_decl
+    loop cur != null {
+        if (cur.kind == DECL_DATA or cur.kind == DECL_KIND or cur.kind == DECL_PACT or cur.kind == DECL_TYPE_ALIAS) and cur.name != null {
+            if slice_eq_str(sl, cur.name) { return cur }
+        }
+        cur = cur.next
+    }
+    return null
+}
+
+// Searches `cur_prog`, open docs, and closed workspace `.vl` files for a type declaration.
+act lsp_ws_find_type_decl(state: @LspServerState, cur_prog: @ProgramNode, name: string, out_uri: @string) -> @StmtNode {
+    let bare = lsp_strip_ptr_type(name)
+    if str.len(bare) == 0 { return null }
+    let local_hit = lsp_find_type_decl_in_prog(cur_prog, bare)
+    if local_hit != null { return local_hit }
+    if state == null { return null }
+    mut doc = state.first_doc
+    loop doc != null {
+        if doc.text != null {
+            let slen = str.len(doc.text)
+            mut lex = create_lexer(doc.text, slen, slen + 2)
+            tokenize(@lex)
+            if lex.dropped_count == 0 {
+                mut p: Parser
+                init_parser(@p, doc.uri, doc.text, lex.tokens, lex.token_count)
+                let prog = parse_program(@p)
+                let hit = lsp_find_type_decl_in_prog(prog, bare)
+                if hit != null {
+                    if out_uri != null { out_uri.@ = doc.uri }
+                    return hit
+                }
+            }
+        }
+        doc = doc.next
+    }
+    mut wf = lsp_ws_list_files(state, 100)
+    loop wf != null {
+        if !lsp_ws_is_open_path(state, wf.file_path) {
+            let ftext = fs_read_to_str(wf.file_path)
+            if ftext != null {
+                let flen = str.len(ftext)
+                mut prog: @ProgramNode = null
+                if flen > 0 {
+                    mut lex = create_lexer(ftext, flen, flen + 2)
+                    tokenize(@lex)
+                    if lex.dropped_count == 0 {
+                        mut p: Parser
+                        init_parser(@p, wf.file_path, ftext, lex.tokens, lex.token_count)
+                        prog = parse_program(@p)
+                    }
+                }
+                heap_free_str(ftext)
+                let hit = lsp_find_type_decl_in_prog(prog, bare)
+                if hit != null {
+                    if out_uri != null { out_uri.@ = wf.uri }
+                    return hit
+                }
+            }
+        }
+        wf = wf.next
+    }
+    return null
+}
+
+// Infers return type for stdlib / sys.* builtin functions.
+act lsp_infer_builtin_ret(callee_name: string) -> string {
+    if callee_name == "str.len" or callee_name == "mem.used" or callee_name == "mem.heap_used" { return "usize" }
+    if callee_name == "str.contains" or callee_name == "str.starts_with" or callee_name == "str.ends_with" or callee_name == "fs.exists" or callee_name == "fs_write_str" { return "bool" }
+    if callee_name == "str.concat" or callee_name == "str.trim" or callee_name == "str.to_lower" or callee_name == "str.to_upper" or callee_name == "fs_read_to_str" or callee_name == "path_join_str" or callee_name == "path_normalize_str" or callee_name == "os.get_env" { return "string" }
+    if callee_name == "time.now" or callee_name == "str.index_of" { return "i64" }
+    if callee_name == "math.sqrt" or callee_name == "math.abs" or callee_name == "math.sin" or callee_name == "math.cos" or callee_name == "math.pow" or callee_name == "math.min" or callee_name == "math.max" or callee_name == "math.floor" or callee_name == "math.ceil" { return "f64" }
+    if callee_name == "io.println" or callee_name == "io.print" or callee_name == "println_str" or callee_name == "print_str" { return "void" }
+    return ""
+}
+
+// Finds explicit or inferred type of identifier `name` inside `s` before `max_line`.
+act lsp_find_var_in_stmt(state: @LspServerState, prog: @ProgramNode, act_decl: @StmtNode, s: @StmtNode, name: string, max_line: i32, depth: i32) -> string {
+    if s == null or depth > 12 { return "" }
+    if s.kind == STMT_VAR_DECL and s.line <= max_line and s.name != null and slice_eq_str(slice_from_str(name), s.name) {
+        if s.type_name != null and str.len(s.type_name) > 0 { return s.type_name }
+        if s.val_expr != null {
+            return lsp_infer_expr_type(state, prog, act_decl, s.line, s.val_expr, depth + 1)
+        }
+        return ""
+    }
+    if s.kind == STMT_BLOCK {
+        mut cur = s.first_stmt
+        loop cur != null {
+            let r = lsp_find_var_in_stmt(state, prog, act_decl, cur, name, max_line, depth + 1)
+            if str.len(r) > 0 { return r }
+            cur = cur.next
+        }
+    } else if s.kind == STMT_IF {
+        let r1 = lsp_find_var_in_stmt(state, prog, act_decl, s.body, name, max_line, depth + 1)
+        if str.len(r1) > 0 { return r1 }
+        return lsp_find_var_in_stmt(state, prog, act_decl, s.else_branch, name, max_line, depth + 1)
+    } else if s.kind == STMT_LOOP or s.kind == STMT_ZONE or s.kind == STMT_UNSAFE {
+        if s.kind == STMT_LOOP and s.loop_var != null and slice_eq_str(slice_from_str(name), s.loop_var) {
+            return "i64"
+        }
+        return lsp_find_var_in_stmt(state, prog, act_decl, s.body, name, max_line, depth + 1)
+    }
+    return ""
+}
+
+// Resolves the inferred type string for an AST expression using local, file, and workspace decls.
+act lsp_infer_expr_type(state: @LspServerState, prog: @ProgramNode, act_decl: @StmtNode, line1: i32, e: @ExprNode, depth: i32) -> string {
+    if e == null or depth > 12 { return "" }
+    if e.kind == EXPR_INT {
+        if e.type_name != null and str.len(e.type_name) > 0 { return e.type_name }
+        return "i32"
+    }
+    if e.kind == EXPR_FLOAT {
+        if e.type_name != null and str.len(e.type_name) > 0 { return e.type_name }
+        return "f64"
+    }
+    if e.kind == EXPR_STRING { return "string" }
+    if e.kind == EXPR_BOOL { return "bool" }
+    if e.kind == EXPR_NULL { return "@void" }
+    if e.kind == EXPR_STRUCT_LIT and e.type_name != null { return e.type_name }
+    if e.kind == EXPR_CAST and e.type_name != null { return e.type_name }
+    if e.kind == EXPR_ADDRESS_OF and e.operand != null {
+        let it = lsp_infer_expr_type(state, prog, act_decl, line1, e.operand, depth + 1)
+        if str.len(it) > 0 {
+            mut sb = create_sb(str.len(it) + 2)
+            sb_append_char(@sb, '@'); sb_append_str(@sb, it)
+            return sb_to_string(@sb)
+        }
+    }
+    if e.kind == EXPR_DEREF and e.operand != null {
+        let pt = lsp_infer_expr_type(state, prog, act_decl, line1, e.operand, depth + 1)
+        return lsp_strip_ptr_type(pt)
+    }
+    if e.kind == EXPR_UNARY {
+        if e.op == TOK_NOT { return "bool" }
+        return lsp_infer_expr_type(state, prog, act_decl, line1, e.operand, depth + 1)
+    }
+    if e.kind == EXPR_BINARY {
+        if e.op == TOK_EQ or e.op == TOK_NEQ or e.op == TOK_LT or e.op == TOK_LTE or e.op == TOK_GT or e.op == TOK_GTE or e.op == TOK_AND or e.op == TOK_OR {
+            return "bool"
+        }
+        let lt = lsp_infer_expr_type(state, prog, act_decl, line1, e.left, depth + 1)
+        if str.len(lt) > 0 { return lt }
+        return lsp_infer_expr_type(state, prog, act_decl, line1, e.right, depth + 1)
+    }
+    if e.kind == EXPR_OR_RETURN or e.kind == EXPR_OR_CATCH or e.kind == EXPR_UNWRAP {
+        let base_t = lsp_infer_expr_type(state, prog, act_decl, line1, e.left, depth + 1)
+        return lsp_unwrap_outcome_type(base_t)
+    }
+    if e.kind == EXPR_IDENT and e.str_val != null {
+        if act_decl != null {
+            mut p = act_decl.first_param
+            loop p != null {
+                if p.name != null and slice_eq_str(slice_from_str(e.str_val), p.name) {
+                    if p.type_name != null { return p.type_name }
+                }
+                p = p.next
+            }
+            if act_decl.body != null {
+                let vt = lsp_find_var_in_stmt(state, prog, act_decl, act_decl.body, e.str_val, line1, depth + 1)
+                if str.len(vt) > 0 { return vt }
+            }
+        }
+        mut first_top: @StmtNode = null
+        if prog != null { first_top = prog.first_decl }
+        let top_t = lsp_find_var_in_stmt(state, prog, null, first_top, e.str_val, 1000000, depth + 1)
+        if str.len(top_t) > 0 { return top_t }
+    }
+    if e.kind == EXPR_MEMBER and e.target != null and e.member_name != null {
+        let base_t = lsp_infer_expr_type(state, prog, act_decl, line1, e.target, depth + 1)
+        let decl = lsp_ws_find_type_decl(state, prog, base_t, null)
+        if decl != null and decl.kind == DECL_DATA {
+            mut f = decl.first_field
+            loop f != null {
+                if f.name != null and slice_eq_str(slice_from_str(e.member_name), f.name) and f.type_name != null {
+                    return f.type_name
+                }
+                f = f.next
+            }
+        }
+    }
+    if e.kind == EXPR_CALL and e.callee != null {
+        if e.callee.kind == EXPR_IDENT and e.callee.str_val != null {
+            if prog != null {
+                mut cur = prog.first_decl
+                loop cur != null {
+                    if (cur.kind == DECL_FUNCTION or cur.kind == DECL_EXTERN) and cur.name != null and slice_eq_str(slice_from_str(e.callee.str_val), cur.name) {
+                        if cur.return_type != null and cur.return_type != "auto" { return cur.return_type }
+                    }
+                    cur = cur.next
+                }
+            }
+            let ws_decl = lsp_ws_find_func_decl(state, null, e.callee.str_val)
+            if ws_decl != null and ws_decl.return_type != null and ws_decl.return_type != "auto" {
+                return ws_decl.return_type
+            }
+            return lsp_infer_builtin_ret(e.callee.str_val)
+        }
+        if e.callee.kind == EXPR_MEMBER and e.callee.target != null and e.callee.target.kind == EXPR_IDENT and e.callee.member_name != null {
+            mut qsb = create_sb(64)
+            sb_append_str(@qsb, e.callee.target.str_val)
+            sb_append_char(@qsb, '.')
+            sb_append_str(@qsb, e.callee.member_name)
+            return lsp_infer_builtin_ret(sb_to_string(@qsb))
+        }
+    }
+    return ""
+}
+
+// Provides signature metadata JSON fragment for common stdlib/sys builtins.
+act lsp_builtin_signature_json(callee: string) -> string {
+    if callee == "io.println" or callee == "println_str" or callee == "io.print" or callee == "print_str" {
+        mut sb = create_sb(160)
+        sb_append_str(@sb, "{\"label\":\"act "); sb_append_str(@sb, callee)
+        sb_append_str(@sb, "(msg: string) -> void\",\"parameters\":[{\"label\":\"msg: string\"}]}")
+        return sb_to_string(@sb)
+    }
+    if callee == "str.len" { return "{\"label\":\"act str.len(s: string) -> usize\",\"parameters\":[{\"label\":\"s: string\"}]}" }
+    if callee == "str.contains" or callee == "str.starts_with" or callee == "str.ends_with" {
+        mut sb = create_sb(192)
+        sb_append_str(@sb, "{\"label\":\"act "); sb_append_str(@sb, callee)
+        sb_append_str(@sb, "(s: string, sub: string) -> bool\",\"parameters\":[{\"label\":\"s: string\"},{\"label\":\"sub: string\"}]}")
+        return sb_to_string(@sb)
+    }
+    if callee == "str.concat" { return "{\"label\":\"act str.concat(a: string, b: string) -> string\",\"parameters\":[{\"label\":\"a: string\"},{\"label\":\"b: string\"}]}" }
+    if callee == "fs_read_to_str" { return "{\"label\":\"act fs_read_to_str(path: string) -> string\",\"parameters\":[{\"label\":\"path: string\"}]}" }
+    if callee == "fs_write_str" { return "{\"label\":\"act fs_write_str(path: string, content: string) -> bool\",\"parameters\":[{\"label\":\"path: string\"},{\"label\":\"content: string\"}]}" }
+    if callee == "fs.exists" or callee == "fs.remove_file" {
+        mut sb = create_sb(160)
+        sb_append_str(@sb, "{\"label\":\"act "); sb_append_str(@sb, callee)
+        sb_append_str(@sb, "(path: string) -> bool\",\"parameters\":[{\"label\":\"path: string\"}]}")
+        return sb_to_string(@sb)
+    }
+    if callee == "path_join_str" { return "{\"label\":\"act path_join_str(a: string, b: string) -> string\",\"parameters\":[{\"label\":\"a: string\"},{\"label\":\"b: string\"}]}" }
+    if callee == "mem.alloc" or callee == "mem.heap_alloc" {
+        mut sb = create_sb(192)
+        sb_append_str(@sb, "{\"label\":\"act "); sb_append_str(@sb, callee)
+        sb_append_str(@sb, "(T: Type, count: usize) -> @T\",\"parameters\":[{\"label\":\"T: Type\"},{\"label\":\"count: usize\"}]}")
+        return sb_to_string(@sb)
+    }
+    if callee == "mem.free" { return "{\"label\":\"act mem.free(ptr: @u8) -> void\",\"parameters\":[{\"label\":\"ptr: @u8\"}]}" }
+    if callee == "math.sqrt" or callee == "math.abs" or callee == "math.sin" or callee == "math.cos" {
+        mut sb = create_sb(160)
+        sb_append_str(@sb, "{\"label\":\"act "); sb_append_str(@sb, callee)
+        sb_append_str(@sb, "(x: f64) -> f64\",\"parameters\":[{\"label\":\"x: f64\"}]}")
+        return sb_to_string(@sb)
+    }
+    if callee == "math.min" or callee == "math.max" or callee == "math.pow" {
+        mut sb = create_sb(192)
+        sb_append_str(@sb, "{\"label\":\"act "); sb_append_str(@sb, callee)
+        sb_append_str(@sb, "(a: f64, b: f64) -> f64\",\"parameters\":[{\"label\":\"a: f64\"},{\"label\":\"b: f64\"}]}")
+        return sb_to_string(@sb)
+    }
+    return ""
+}

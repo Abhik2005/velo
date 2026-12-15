@@ -22,6 +22,8 @@ use "../ast/stmt.vl"
 use "transport.vl"
 use "analysis.vl"
 use "doc_store.vl"
+use "ws_index.vl"
+use "type_infer.vl"
 use "../backend/doc_comments.vl"
 
 // Appends a StrSlice into a StringBuilder.
@@ -44,26 +46,15 @@ act lsp_send_null_hover(id_node: @JsonValue) {
 }
 
 // Recursively searches a statement tree for a local variable declaration matching target.
-act lsp_find_local_in_stmt(stmt: @StmtNode, target: string, max_line: i32, out_type: @string) -> bool {
+act lsp_find_local_in_stmt(state: @LspServerState, prog: @ProgramNode, act_decl: @StmtNode, stmt: @StmtNode, target: string, max_line: i32, out_type: @string) -> bool {
     if stmt == null { return false }
     if stmt.kind == STMT_VAR_DECL {
         if stmt.line <= max_line and slice_eq_str(slice_from_str(target), stmt.name) {
             if stmt.type_name != null and str.len(stmt.type_name) > 0 {
                 out_type.@ = stmt.type_name
             } else if stmt.val_expr != null {
-                if stmt.val_expr.kind == EXPR_STRUCT_LIT and stmt.val_expr.type_name != null {
-                    out_type.@ = stmt.val_expr.type_name
-                } else if stmt.val_expr.kind == EXPR_INT {
-                    out_type.@ = "i32"
-                } else if stmt.val_expr.kind == EXPR_FLOAT {
-                    out_type.@ = "f64"
-                } else if stmt.val_expr.kind == EXPR_STRING {
-                    out_type.@ = "string"
-                } else if stmt.val_expr.kind == EXPR_BOOL {
-                    out_type.@ = "bool"
-                } else {
-                    out_type.@ = "inferred"
-                }
+                let inf = lsp_infer_expr_type(state, prog, act_decl, stmt.line, stmt.val_expr, 0)
+                if str.len(inf) > 0 { out_type.@ = inf } else { out_type.@ = "inferred" }
             } else {
                 out_type.@ = "inferred"
             }
@@ -73,16 +64,16 @@ act lsp_find_local_in_stmt(stmt: @StmtNode, target: string, max_line: i32, out_t
     if stmt.kind == STMT_BLOCK {
         mut cur = stmt.first_stmt
         loop cur != null {
-            if lsp_find_local_in_stmt(cur, target, max_line, out_type) {
+            if lsp_find_local_in_stmt(state, prog, act_decl, cur, target, max_line, out_type) {
                 return true
             }
             cur = cur.next
         }
     } else if stmt.kind == STMT_IF {
-        if lsp_find_local_in_stmt(stmt.body, target, max_line, out_type) { return true }
-        if lsp_find_local_in_stmt(stmt.else_branch, target, max_line, out_type) { return true }
+        if lsp_find_local_in_stmt(state, prog, act_decl, stmt.body, target, max_line, out_type) { return true }
+        if lsp_find_local_in_stmt(state, prog, act_decl, stmt.else_branch, target, max_line, out_type) { return true }
     } else if stmt.kind == STMT_LOOP or stmt.kind == STMT_ZONE or stmt.kind == STMT_UNSAFE {
-        if lsp_find_local_in_stmt(stmt.body, target, max_line, out_type) { return true }
+        if lsp_find_local_in_stmt(state, prog, act_decl, stmt.body, target, max_line, out_type) { return true }
     }
     return false
 }
@@ -178,7 +169,7 @@ act lsp_format_decl_markdown(sb: @StringBuilder, decl: @StmtNode, filename: StrS
 }
 
 // Processes textDocument/hover request and transmits Markdown hover response.
-act lsp_send_hover_result(id_node: @JsonValue, uri: string, text: string, line0: i32, char0: i32) {
+act lsp_send_hover_result(id_node: @JsonValue, state: @LspServerState, uri: string, text: string, line0: i32, char0: i32) {
     if text == null or str.len(text) == 0 {
         lsp_send_null_hover(id_node)
         return
@@ -241,7 +232,7 @@ act lsp_send_hover_result(id_node: @JsonValue, uri: string, text: string, line0:
                     // Check locals
                     if !found and enclosing_act.body != null {
                         mut ltype: string = null
-                        if lsp_find_local_in_stmt(enclosing_act.body, target_name, line0 + 1, @ltype) {
+                        if lsp_find_local_in_stmt(state, prog, enclosing_act, enclosing_act.body, target_name, line0 + 1, @ltype) {
                             sb_append_str(@md_sb, "`local **")
                             sb_append_str(@md_sb, target_name)
                             sb_append_str(@md_sb, "**: ")
@@ -264,6 +255,24 @@ act lsp_send_hover_result(id_node: @JsonValue, uri: string, text: string, line0:
                             break
                         }
                         dcur = dcur.next
+                    }
+                }
+
+                // 2b. Check workspace open/closed files for act/data/kind/pact decls
+                if !found and state != null {
+                    let ws_fn = lsp_ws_find_func_decl(state, null, target_name)
+                    if ws_fn != null {
+                        lsp_format_decl_markdown(@md_sb, ws_fn, slice_from_str("workspace"), "")
+                        found = true
+                    } else {
+                        mut ws_turi: string = null
+                        let ws_ty = lsp_ws_find_type_decl(state, null, target_name, @ws_turi)
+                        if ws_ty != null {
+                            mut ws_bn = slice_from_str("workspace")
+                            if ws_turi != null { ws_bn = path_basename_str(lsp_uri_to_path(ws_turi)) }
+                            lsp_format_decl_markdown(@md_sb, ws_ty, ws_bn, "")
+                            found = true
+                        }
                     }
                 }
             }

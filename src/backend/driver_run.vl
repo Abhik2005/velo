@@ -13,7 +13,7 @@ use "driver_cache.vl"
 // Builds a native executable from a Velo source file by compiling to C and invoking the C compiler backend.
 // Content-hashes the build cache: keys .velo_cache artifacts by SHA-256 of the fully resolved source closure,
 // compiler version, and flags (Task 79.3 / Security Invariant I79.2).
-act build_executable_target_mode(source_path: string, output_exe: string, unsafe_index: bool, opt_flags: string, linker_flags: string, cc: string, no_line_directives: bool, strict_safety: bool, is_freestanding: bool, compile_only: bool, target_triple: string, linker_script: string) -> bool {
+act build_executable_target_test_mode(source_path: string, output_exe: string, unsafe_index: bool, opt_flags: string, linker_flags: string, cc: string, no_line_directives: bool, strict_safety: bool, is_freestanding: bool, compile_only: bool, target_triple: string, linker_script: string, is_test: bool) -> bool {
     let stem = path_stem_to_str(source_path)
     mut cache_sb = create_sb(str.len(opt_flags) + 128)
     sb_append_str(@cache_sb, opt_flags)
@@ -24,20 +24,20 @@ act build_executable_target_mode(source_path: string, output_exe: string, unsafe
         sb_append_str(@cache_sb, " -T "); sb_append_str(@cache_sb, linker_script)
         if fs_exists(linker_script) {
             let ld_txt = fs_read_to_str(linker_script)
-            if ld_txt != null { sb_append_char(@cache_sb, ':'); sb_append_str(@cache_sb, ld_txt) }
+            if ld_txt != null { sb_append_char(@cache_sb, ':'); sb_append_str(@cache_sb, ld_txt); heap_free_str(ld_txt) }
         }
     }
     let cache_opt = sb_to_string(@cache_sb)
-    let hash = compute_source_closure_hash(source_path, cache_opt, linker_flags, cc, unsafe_index, no_line_directives, strict_safety, false)
+    let hash = compute_source_closure_hash(source_path, cache_opt, linker_flags, cc, unsafe_index, no_line_directives, strict_safety, is_test)
     if str.len(hash) == 0 {
         return false
     }
 
-    mut cached_exe = make_cached_exe_path(stem, hash, false)
+    mut cached_exe = make_cached_exe_path(stem, hash, is_test)
     if compile_only {
         cached_exe = make_cached_obj_path(stem, hash)
     }
-    let cached_c = make_cached_c_path(stem, hash, false)
+    let cached_c = make_cached_c_path(stem, hash, is_test)
 
     mut out_path = output_exe
     if out_path == null or str.len(out_path) == 0 {
@@ -67,7 +67,7 @@ act build_executable_target_mode(source_path: string, output_exe: string, unsafe
 
     // Cache miss: compile to C and invoke backend C compiler
     record_cache_action("recompile", stem, hash)
-    let c_code = compile_source_to_c_mode(source_path, unsafe_index, no_line_directives, strict_safety, is_freestanding)
+    let c_code = compile_source_to_c_all_opts(source_path, unsafe_index, is_test, no_line_directives, strict_safety, is_freestanding)
     if c_code == null {
         return false
     }
@@ -94,6 +94,10 @@ act build_executable_target_mode(source_path: string, output_exe: string, unsafe
     }
 
     return fs_exists(out_path)
+}
+
+act build_executable_target_mode(source_path: string, output_exe: string, unsafe_index: bool, opt_flags: string, linker_flags: string, cc: string, no_line_directives: bool, strict_safety: bool, is_freestanding: bool, compile_only: bool, target_triple: string, linker_script: string) -> bool {
+    return build_executable_target_test_mode(source_path, output_exe, unsafe_index, opt_flags, linker_flags, cc, no_line_directives, strict_safety, is_freestanding, compile_only, target_triple, linker_script, false)
 }
 
 act build_executable_mode(source_path: string, output_exe: string, unsafe_index: bool, opt_flags: string, linker_flags: string, cc: string, no_line_directives: bool, strict_safety: bool, is_freestanding: bool) -> bool {

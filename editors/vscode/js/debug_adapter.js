@@ -273,9 +273,13 @@ class GdbMiDebugSession extends EventEmitter {
         const compilerArgs = Array.isArray(args.compilerArgs) ? args.compilerArgs : [];
         const gdbPath = args.gdbPath || (fs.existsSync("C:\\msys64\\ucrt64\\bin\\gdb.exe") ? "C:\\msys64\\ucrt64\\bin\\gdb.exe" : "gdb");
 
+        const progArgs = Array.isArray(args.args)
+            ? args.args.slice()
+            : (args.testName ? ["--filter", String(args.testName), "--exact"] : []);
+
         if (program.endsWith(".vl")) {
             const outBin = path.join(os.tmpdir(), `velo-dbg-${process.pid}-${Date.now()}${process.platform === "win32" ? ".exe" : ""}`);
-            const buildArgs = [...compilerArgs, "build", program, "--debug", ...(args.strictSafety ? ["--strict-safety"] : []), "-o", outBin];
+            const buildArgs = [...compilerArgs, "build", ...(args.testName ? ["--test"] : []), program, "--debug", ...(args.strictSafety ? ["--strict-safety"] : []), "-o", outBin];
             await new Promise((resolve, reject) => {
                 child_process.execFile(veloPath, buildArgs, { cwd, timeout: 30000 }, (err, stdout, stderr) => {
                     if (stdout) this.sendEvent("output", { category: "stdout", output: stdout });
@@ -299,7 +303,7 @@ class GdbMiDebugSession extends EventEmitter {
                 this._lldbProc.stdin.write(`Content-Length: ${b.length}\r\n\r\n`);
                 this._lldbProc.stdin.write(b);
             };
-            const launchArgs = Object.assign({}, args, { program: this._exePath });
+            const launchArgs = Object.assign({}, args, { program: this._exePath, args: progArgs });
             const initSeq = this._lldbInternalSeq--;
             this._lldbSwallowSeqs.add(initSeq);
             const launchReq = Object.assign({}, req, { arguments: launchArgs });
@@ -354,8 +358,8 @@ class GdbMiDebugSession extends EventEmitter {
             this.sendEvent("terminated");
         });
         await this.miCommand("-gdb-set mi-async off").catch(() => {});
-        if (Array.isArray(args.args) && args.args.length > 0) {
-            const quotedArgs = args.args.map((a) => `"${String(a).replace(/"/g, '\\"')}"`).join(" ");
+        if (progArgs.length > 0) {
+            const quotedArgs = progArgs.map((a) => `"${String(a).replace(/"/g, '\\"')}"`).join(" ");
             await this.miCommand(`-exec-arguments ${quotedArgs}`).catch(() => {});
         }
         if (args.env && typeof args.env === "object") {

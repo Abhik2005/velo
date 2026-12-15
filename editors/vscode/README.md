@@ -9,7 +9,7 @@ This extension is **100% dependency-free** (no npm or pip packages required): it
 ## Features
 
 ### 1. Native Language Server (`velo.mode: "lsp"`, default)
-By default (`velo.lspServer: "auto"`), the extension launches Velo's self-hosted native LSP (`bin/velo.exe lsp`) and automatically falls back to the bundled Python server (`_server/velo_lsp.py`) if needed:
+By default (`velo.lspServer: "auto"`), the extension launches Velo's self-hosted native LSP (`bin/velo.exe lsp`) with incremental text sync (`textDocumentSync: 2`) and automatically falls back to the bundled Python server (`_server/velo_lsp.py`) if needed:
 
 * **Live Diagnostics (`VELO-E0001`–`E0045`):** Recomputed as you type with `diag.code` error badges (`VELO-E####`), full token/identifier underline ranges, clickable `relatedInformation` definition notes, and multi-file diagnostics.
 * **Quick Fixes (`Ctrl+.`):**
@@ -19,13 +19,14 @@ By default (`velo.lspServer: "auto"`), the extension launches Velo's self-hosted
   * `VELO-E0020` / `VELO-E0042` `--strict-safety` fixes (`Wrap statement in 'unsafe { ... }'`).
   * **`Explain Error VELO-E####`** action opening compiler explanations in the `Velo` output channel.
 * **Format Document (`Shift+Alt+F` / Format on Save):** In-memory formatting via Velo's canonical formatter (`textDocument/formatting`, with CLI `velo fmt` fallback in `check` mode).
-* **Navigation & Refactoring:**
-  * **Go to Definition (`F12`)**, **Find All References (`Shift+F12`)**, & **Workspace Symbols (`Ctrl+T`)** across both open tabs and closed `.vl` workspace files.
-  * **Rename Symbol (`F2`)** with `prepareRename` validation and **Document Outline (`Ctrl+Shift+O`)** (`act`, `data`, `kind`, `aka`, `pact`, `test`, `extern`).
+* **Navigation, Hierarchy, & Refactoring:**
+  * **Go to Definition (`F12`)**, **Go to Type Definition**, **Go to Implementation**, **Call Hierarchy** (`incomingCalls` / `outgoingCalls`), **Find All References (`Shift+F12`)**, **Document Highlights**, & **Workspace Symbols (`Ctrl+T`)** across open tabs and closed `.vl` workspace files (lexer-token aware, ignoring strings/comments).
+  * **Cross-File Rename (`F2`)** with `prepareRename` validation, local-scope containment vs workspace-wide renames, and **Document Outline (`Ctrl+Shift+O`)** (`act`, `data`, `kind`, `aka`, `pact`, `test`, `extern`).
+  * **Folding Ranges** & **Smart Selection Range** (`Expand Selection`).
 * **Editing Intelligence:**
-  * **Hover (`Ctrl+K Ctrl+I`)** with signatures, struct fields, variants, `aka` targets, and doc comments.
-  * **Signature Help** triggered on `(` and `,` with active parameter highlighting.
-  * **Inlay Hints** showing inferred `: Type` annotations on untyped `let` / `mut` bindings.
+  * **Hover (`Ctrl+K Ctrl+I`)** with inferred expression types, signatures, struct fields, variants, `aka` targets, workspace decls, and doc comments.
+  * **Signature Help** triggered on `(` and `,` for both user `act`/`extern` decls and `std.*`/`sys.*` builtins (`io.println`, `str.len`, `fs_read_to_str`, `math.*`, `mem.*`).
+  * **Inlay Hints** showing inferred `: Type` annotations on untyped `let`/`mut` bindings (expressions, calls, field access, casts) and parameter-name hints on call arguments.
   * **Auto-Completion** for keywords, primitives, declarations, and `io.`/`mem.`/`fs.`/`str.`/`math.`/`time.`/`os.`/`thread.` + struct/pointer member fields.
   * **Semantic Tokens** (`textDocument/semanticTokens/full`) refining function, struct, enum, variable, property, enum member, keyword, string, and number scopes.
 
@@ -35,8 +36,8 @@ Launch and debug `.vl` files directly (`F5` / **Run and Debug** / **`Debug Curre
 * Supports source breakpoints, `stopOnEntry`, stepping (`Continue`, `Step Over`, `Step Into`, `Step Out`), call stack frames, local variables, and Debug Console/Hover watch evaluation.
 
 ### 3. Native Testing Sidebar, CodeLens, Commands, & Status Bar
-* **Testing Sidebar (`TestController`):** Automatically discovers `test "..."` blocks across workspace `.vl` files in VS Code's Testing panel with pass/fail status and inline failure output.
-* **CodeLens:** Clickable **`Run`** / **`Debug`** lenses above `act main(...)` and **`Run Test`** above `test "..."` blocks (`velo test "<file>" --filter "<name>"`).
+* **Testing Sidebar (`TestController`):** Automatically discovers `test "..."` blocks across workspace `.vl` files (with live updates, deleted-file pruning, exact `--filter --exact` matching, batched file execution, and **Debug Test** profile via `velo build --test --debug`).
+* **CodeLens:** Clickable **`Run`** / **`Debug`** lenses above `act main(...)` and **`Run Test`** / **`Debug Test`** above `test "..."` blocks.
 * **Status Bar:** Live mode + `--strict-safety` indicator (`Velo (lsp) [strict]`) — click to toggle strict safety.
 * **Commands (`Ctrl+Shift+P`):**
   * `Velo: Run Current File` (`Ctrl+F5`)
@@ -81,7 +82,13 @@ Runs `velo check <file> [--strict-safety] --json` on open/save with multi-file d
 Run from `editors/vscode`:
 
 ```powershell
+# Windows
 .\install.ps1
+```
+
+```bash
+# Linux / macOS
+./install.sh
 ```
 
 This builds `velo-lang-1.0.0.vsix` via `python .\pack_vsix.py` (when needed) and installs it via `code --install-extension` (or copies directly into `$HOME\.vscode\extensions` / `$HOME\.antigravity-ide\extensions`). Reload the window via **`Ctrl+Shift+P`** → **`Developer: Reload Window`**.

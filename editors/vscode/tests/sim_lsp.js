@@ -174,6 +174,21 @@ const ok = (name) => { passed++; console.log(`PASS ${name}`); };
     if (!labels2.includes("spawn")) throw new Error(`decl completions missing spawn: ${labels2.slice(0, 10)}...`);
     ok("completion word-completes declarations from the parse tree");
 
+    // 8b. Python LSP parity handlers (references, rename, foldingRange, documentHighlight, selectionRange, workspace/symbol)
+    const refsPy = await request("textDocument/references", { textDocument: { uri: URI }, position: { line: 15, character: 22 }, context: { includeDeclaration: true } });
+    if (!Array.isArray(refsPy.result) || refsPy.result.length < 1) throw new Error("references missing");
+    const foldsPy = await request("textDocument/foldingRange", { textDocument: { uri: URI } });
+    if (!Array.isArray(foldsPy.result) || foldsPy.result.length < 1) throw new Error("foldingRange missing");
+    const wsPy = await request("workspace/symbol", { query: "spawn" });
+    if (!Array.isArray(wsPy.result) || !wsPy.result.some(s => s.name === "spawn")) throw new Error("workspace/symbol missing");
+    const hlPy = await request("textDocument/documentHighlight", { textDocument: { uri: URI }, position: { line: 15, character: 22 } });
+    if (!Array.isArray(hlPy.result) || hlPy.result.length < 1) throw new Error("documentHighlight missing");
+    const srPy = await request("textDocument/selectionRange", { textDocument: { uri: URI }, positions: [{ line: 15, character: 22 }] });
+    if (!Array.isArray(srPy.result) || !srPy.result[0] || !srPy.result[0].parent) throw new Error("selectionRange missing");
+    const rnPy = await request("textDocument/rename", { textDocument: { uri: URI }, position: { line: 15, character: 22 }, newName: "spawn_two" });
+    if (!rnPy.result || !rnPy.result.changes || !rnPy.result.changes[URI]) throw new Error("rename missing");
+    ok("Python fallback LSP parity handlers (references/folding/ws-symbol/highlight/selection/rename) verified");
+
     // 9. lifecycle close
     notify("textDocument/didClose", { textDocument: { uri: URI } });
     await delay(300);

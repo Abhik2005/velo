@@ -682,3 +682,147 @@ def test_velo_test_strict_safety_and_exact_filter(tmp_path):
     assert "add_overflow" not in proc.stdout, proc.stdout
 
 
+def test_velo_build_test_debug_flag(tmp_path):
+    """`velo build --test --debug -o <exe>` compiles debuggable test binary supporting `--filter --exact`."""
+    import os
+    test_file = tmp_path / "dbg_suite.vl"
+    test_file.write_text(
+        'test "alpha" {\n    assert(3 * 3 == 9)\n}\n'
+        'test "alpha_two" {\n    assert(4 * 4 == 16)\n}\n',
+        encoding="utf-8",
+    )
+    out_exe = tmp_path / ("dbg_suite.exe" if os.name == "nt" else "dbg_suite")
+    if not VELO_BIN.exists():
+        pytest.skip(f"Compiler binary not found at {VELO_BIN}")
+    bld = subprocess.run(
+        [str(VELO_BIN), "build", "--test", "--debug", str(test_file), "-o", str(out_exe)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+        env={**os.environ, "VELO_STD": str(REPO_ROOT / "std")},
+    )
+    assert bld.returncode == 0 and out_exe.exists(), f"build --test --debug failed: {bld.stdout}\n{bld.stderr}"
+    run = subprocess.run(
+        [str(out_exe), "--filter", "alpha", "--exact"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
+    )
+    assert run.returncode == 0
+    assert 'test "alpha" ... ok' in run.stdout and "alpha_two" not in run.stdout
+
+
+def test_native_lsp_gap_2_and_3_ide_suite(tmp_path):
+    """Verifies Gap 2 & 3 parity: incremental sync, semantic hover/inlay/builtins, cross-file token rename, typeDefinition, implementation, highlight, folding, selectionRange, callHierarchy."""
+    helper = tmp_path / "vec_mod.vl"
+    helper.write_text(
+        "data Vec2 { x: f64, y: f64 }\n"
+        "act make_vec(x: f64, y: f64) -> Vec2 {\n"
+        "    return Vec2 { x: x, y: y }\n"
+        "}\n"
+        "act norm_vec(v: @Vec2) -> f64 {\n"
+        "    return v.x + v.y\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    main_file = tmp_path / "app_main.vl"
+    code = (
+        'use "vec_mod.vl"\n'
+        "// make_vec in comment must not rename\n"
+        "act run_calc() -> f64 {\n"
+        "    let pt = make_vec(3.0, 4.0)\n"
+        "    let total = pt.x + pt.y\n"
+        "    io.println(\"make_vec string\")\n"
+        "    return norm_vec(@pt)\n"
+        "}\n"
+    )
+    main_file.write_text(code, encoding="utf-8")
+
+    proc = spawn_native_lsp()
+    try:
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"rootUri": tmp_path.as_uri(), "capabilities": {}}})
+        init_res = recv_lsp_msg(proc)
+        caps = init_res["result"]["capabilities"]
+        assert caps["textDocumentSync"] == 2
+        for cap_k in [
+            "typeDefinitionProvider", "implementationProvider", "documentHighlightProvider",
+            "foldingRangeProvider", "selectionRangeProvider", "callHierarchyProvider",
+        ]:
+            assert caps.get(cap_k) is True, f"missing {cap_k}"
+
+        uri = main_file.as_uri()
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "text": code, "version": 1}}})
+        recv_lsp_msg(proc)
+
+        # Incremental didChange test: add trailing newline comment cleanly
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "method": "textDocument/didChange",
+            "params": {
+                "textDocument": {"uri": uri, "version": 2},
+                "contentChanges": [{"range": {"start": {"line": 8, "character": 0}, "end": {"line": 8, "character": 0}}, "text": "// end\n"}],
+            },
+        })
+        recv_lsp_msg(proc)
+
+        # Inlay hints: inferred local `let pt` -> `: Vec2`, `let total` -> `: f64`, plus parameter hints `x: `, `y: `
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 10, "method": "textDocument/inlayHint", "params": {"textDocument": {"uri": uri}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 8, "character": 0}}}})
+        hints = recv_lsp_msg(proc)["result"]
+        labels = [h["label"] for h in hints]
+        assert any("Vec2" in lb for lb in labels), f"missing Vec2 hint in {labels}"
+        assert any("f64" in lb for lb in labels), f"missing f64 hint in {labels}"
+        assert any("x: " == lb for lb in labels), f"missing param hint in {labels}"
+
+        # Builtin signatureHelp on `io.println(`
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 11, "method": "textDocument/signatureHelp", "params": {"textDocument": {"uri": uri}, "position": {"line": 5, "character": 16}}})
+        sh = recv_lsp_msg(proc)["result"]
+        assert sh is not None and "io.println" in sh["signatures"][0]["label"]
+
+        # Token-aware cross-file rename of `make_vec` -> `build_vec` skips comment & string literal
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 12, "method": "textDocument/rename", "params": {"textDocument": {"uri": uri}, "position": {"line": 3, "character": 15}, "newName": "build_vec"}})
+        ren = recv_lsp_msg(proc)["result"]
+        changes = ren["changes"]
+        assert len(changes) == 2, f"expected edits across both app_main.vl and vec_mod.vl, got {changes}"
+        assert len(changes[uri]) == 1 and changes[uri][0]["range"]["start"]["line"] == 3, f"must skip comment/string: {changes[uri]}"
+
+        # typeDefinition on `pt` (line 4, char 17) -> `data Vec2` in `vec_mod.vl`
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 13, "method": "textDocument/typeDefinition", "params": {"textDocument": {"uri": uri}, "position": {"line": 4, "character": 17}}})
+        td_res = recv_lsp_msg(proc)["result"]
+        assert td_res is not None and td_res["uri"].endswith("vec_mod.vl") and td_res["range"]["start"]["line"] == 0
+
+        # implementation on `Vec2` in `vec_mod.vl` -> finds `make_vec` & `norm_vec`
+        h_uri = helper.as_uri()
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 14, "method": "textDocument/implementation", "params": {"textDocument": {"uri": h_uri}, "position": {"line": 0, "character": 6}}})
+        impl_res = recv_lsp_msg(proc)["result"]
+        assert len(impl_res) >= 2
+
+        # documentHighlight on `pt` -> Write (3) at line 3, Read (2) at lines 4, 6
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 15, "method": "textDocument/documentHighlight", "params": {"textDocument": {"uri": uri}, "position": {"line": 3, "character": 9}}})
+        hl_res = recv_lsp_msg(proc)["result"]
+        assert any(h["kind"] == 3 and h["range"]["start"]["line"] == 3 for h in hl_res) and any(h["kind"] == 2 for h in hl_res)
+
+        # foldingRange & selectionRange
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 16, "method": "textDocument/foldingRange", "params": {"textDocument": {"uri": uri}}})
+        fold_res = recv_lsp_msg(proc)["result"]
+        assert any(f["startLine"] == 2 and f["endLine"] == 7 for f in fold_res), f"got folds {fold_res}"
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 17, "method": "textDocument/selectionRange", "params": {"textDocument": {"uri": uri}, "positions": [{"line": 3, "character": 15}]}})
+        sel_res = recv_lsp_msg(proc)["result"]
+        assert len(sel_res) == 1 and "parent" in sel_res[0]
+
+        # callHierarchy: prepare on `make_vec`, incomingCalls -> `run_calc`; prepare on `run_calc`, outgoingCalls -> `make_vec`, `norm_vec`
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 18, "method": "textDocument/prepareCallHierarchy", "params": {"textDocument": {"uri": h_uri}, "position": {"line": 1, "character": 5}}})
+        ch_items = recv_lsp_msg(proc)["result"]
+        assert len(ch_items) == 1 and ch_items[0]["name"] == "make_vec"
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 19, "method": "callHierarchy/incomingCalls", "params": {"item": ch_items[0]}})
+        inc = recv_lsp_msg(proc)["result"]
+        assert any(c["from"]["name"] == "run_calc" for c in inc), f"incoming: {inc}"
+
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 20, "method": "textDocument/prepareCallHierarchy", "params": {"textDocument": {"uri": uri}, "position": {"line": 2, "character": 5}}})
+        run_ch = recv_lsp_msg(proc)["result"]
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 21, "method": "callHierarchy/outgoingCalls", "params": {"item": run_ch[0]}})
+        out = recv_lsp_msg(proc)["result"]
+        out_names = {c["to"]["name"] for c in out}
+        assert "make_vec" in out_names and "norm_vec" in out_names, f"outgoing: {out_names}"
+    finally:
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 99, "method": "shutdown"})
+        recv_lsp_msg(proc)
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "method": "exit"})
+        proc.wait(timeout=2)
+
+
+

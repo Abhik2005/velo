@@ -255,9 +255,9 @@ function setMode(mode) {
     assert(state.diagnostics.size === 0, "fresh activation starts clean");
     ok("restart-safe: fresh session re-derives diagnostics");
 
-    // Test 8: All 11 Velo commands registered
+    // Test 8: All 12 Velo commands registered
     const requiredCommands = [
-        "velo.run", "velo.build", "velo.test", "velo.runSingleTest",
+        "velo.run", "velo.build", "velo.test", "velo.runSingleTest", "velo.debugSingleTest",
         "velo.debug", "velo.format", "velo.toggleStrictSafety",
         "velo.explain", "velo.pkg.run", "velo.pkg.build", "velo.pkg.check",
     ];
@@ -273,6 +273,7 @@ function setMode(mode) {
     const lenses = state.codeLensProviders[0].provider.provideCodeLenses(clDoc);
     assert(lenses.some(l => l.command.command === "velo.run") && lenses.some(l => l.command.command === "velo.debug"));
     assert(lenses.some(l => l.command.command === "velo.runSingleTest" && l.command.arguments[1] === "addition works"));
+    assert(lenses.some(l => l.command.command === "velo.debugSingleTest" && l.command.arguments[1] === "addition works"));
     ok("all 11 Velo commands, StatusBar, and main/test CodeLens verified");
 
     // Test 9: Error code extraction, token span width, multi-file URIs, strictSafety, and Quick Fixes
