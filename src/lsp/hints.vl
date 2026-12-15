@@ -82,7 +82,7 @@ act lsp_handle_signature_help(state: @LspServerState, id_node: @JsonValue, param
     mut active_param: i32 = 0
     if !lsp_find_enclosing_call(text, line0, char0, callee_buf, @active_param) {
         lsp_send_null_hover_like(id_node)
-        if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+        if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
         return
     }
     let callee = callee_buf as string
@@ -134,7 +134,7 @@ act lsp_handle_signature_help(state: @LspServerState, id_node: @JsonValue, param
         }
     }
 
-    if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+    if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
 }
 
 // Emits `{"jsonrpc":"2.0","id":...,"result":null}`.
@@ -294,7 +294,7 @@ act lsp_handle_inlay_hint(state: @LspServerState, id_node: @JsonValue, params: @
         sb_append_str(@sb, "]}")
         lsp_send_payload(sb_to_string(@sb))
     }
-    if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+    if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
 }
 
 act lsp_send_empty_arr(id_node: @JsonValue) {

@@ -150,30 +150,39 @@ act run_source_file(source_path: string, unsafe_index: bool, opt_flags: string, 
     return run_source_file_opts(source_path, unsafe_index, opt_flags, linker_flags, cc, false)
 }
 
-// Compiles and runs tests in a single Velo source file.
-act test_source_file_opts(source_path: string, unsafe_index: bool, opt_flags: string, linker_flags: string, filter_arg: string, cc: string, no_line_directives: bool) -> i32 {
+// Builds CLI runner flags string for filtered test execution.
+act build_test_filter_flags(filter_arg: string, exact_filter: bool) -> string {
+    mut extra_sb = create_sb(64)
+    if filter_arg != null and str.len(filter_arg) > 0 {
+        sb_append_str(@extra_sb, "--filter ")
+        sb_append_str(@extra_sb, quote_path(filter_arg))
+        if exact_filter {
+            sb_append_str(@extra_sb, " --exact")
+        }
+    }
+    return sb_to_string(@extra_sb)
+}
+
+// Compiles and runs tests in a single Velo source file with all compiler options.
+act test_source_file_all_opts(source_path: string, unsafe_index: bool, opt_flags: string, linker_flags: string, filter_arg: string, cc: string, no_line_directives: bool, strict_safety: bool, exact_filter: bool) -> i32 {
     let stem = path_stem_to_str(source_path)
-    let hash = compute_source_closure_hash(source_path, opt_flags, linker_flags, cc, unsafe_index, no_line_directives, false, true)
+    let hash = compute_source_closure_hash(source_path, opt_flags, linker_flags, cc, unsafe_index, no_line_directives, strict_safety, true)
     if str.len(hash) == 0 {
         return 1
     }
 
     let cached_exe = make_cached_exe_path(stem, hash, true)
     let cached_c = make_cached_c_path(stem, hash, true)
+    let extra_flags = build_test_filter_flags(filter_arg, exact_filter)
 
     if fs_exists(cached_exe) {
         record_cache_action("cache_hit", stem, hash)
-        mut extra_sb = create_sb(64)
-        if filter_arg != null and str.len(filter_arg) > 0 {
-            sb_append_str(@extra_sb, "--filter ")
-            sb_append_str(@extra_sb, filter_arg)
-        }
-        let run_cmd = assemble_runner_cmd(cc, cached_exe, sb_to_string(@extra_sb))
+        let run_cmd = assemble_runner_cmd(cc, cached_exe, extra_flags)
         return os_system(run_cmd)
     }
 
     record_cache_action("recompile", stem, hash)
-    let c_code = compile_source_to_c_test_opts(source_path, unsafe_index, true, no_line_directives)
+    let c_code = compile_source_to_c_all_opts(source_path, unsafe_index, true, no_line_directives, strict_safety, false)
     if c_code == null { return 1 }
 
     fs_write_str(cached_c, c_code)
@@ -185,23 +194,22 @@ act test_source_file_opts(source_path: string, unsafe_index: bool, opt_flags: st
         return 1
     }
 
-    mut extra_sb = create_sb(64)
-    if filter_arg != null and str.len(filter_arg) > 0 {
-        sb_append_str(@extra_sb, "--filter ")
-        sb_append_str(@extra_sb, filter_arg)
-    }
-    let run_cmd = assemble_runner_cmd(cc, cached_exe, sb_to_string(@extra_sb))
+    let run_cmd = assemble_runner_cmd(cc, cached_exe, extra_flags)
     return os_system(run_cmd)
+}
+
+act test_source_file_opts(source_path: string, unsafe_index: bool, opt_flags: string, linker_flags: string, filter_arg: string, cc: string, no_line_directives: bool) -> i32 {
+    return test_source_file_all_opts(source_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives, false, false)
 }
 
 act test_source_file(source_path: string, unsafe_index: bool, opt_flags: string, linker_flags: string, filter_arg: string, cc: string) -> i32 {
     return test_source_file_opts(source_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, false)
 }
 
-// Runs tests on a file or all .vl test files within a directory.
-act test_target_opts(target_path: string, unsafe_index: bool, opt_flags: string, linker_flags: string, filter_arg: string, cc: string, no_line_directives: bool) -> i32 {
+// Runs tests on a file or all .vl test files within a directory with all options.
+act test_target_all_opts(target_path: string, unsafe_index: bool, opt_flags: string, linker_flags: string, filter_arg: string, cc: string, no_line_directives: bool, strict_safety: bool, exact_filter: bool) -> i32 {
     if fs_is_file(target_path) {
-        return test_source_file_opts(target_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives)
+        return test_source_file_all_opts(target_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives, strict_safety, exact_filter)
     }
     if fs_is_dir(target_path) {
         mut iter = fs_dir_open(target_path)
@@ -223,7 +231,7 @@ act test_target_opts(target_path: string, unsafe_index: bool, opt_flags: string,
                         if content != null {
                             if str.contains(content, "test \"") or str.contains(content, "test '") {
                                 found = true
-                                let rc = test_source_file_opts(full_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives)
+                                let rc = test_source_file_all_opts(full_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives, strict_safety, exact_filter)
                                 if rc != 0 { overall = rc }
                             }
                             heap_free_str(content)
@@ -239,6 +247,10 @@ act test_target_opts(target_path: string, unsafe_index: bool, opt_flags: string,
     }
     println_str("[Velo Error] Target path not found: {target_path}")
     return 1
+}
+
+act test_target_opts(target_path: string, unsafe_index: bool, opt_flags: string, linker_flags: string, filter_arg: string, cc: string, no_line_directives: bool) -> i32 {
+    return test_target_all_opts(target_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives, false, false)
 }
 
 act test_target(target_path: string, unsafe_index: bool, opt_flags: string, linker_flags: string, filter_arg: string, cc: string) -> i32 {

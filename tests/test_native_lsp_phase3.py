@@ -632,9 +632,53 @@ def test_native_lsp_related_info_and_workspace_index(tmp_path):
         ref_res = recv_lsp_msg(proc)
         ref_uris = {r["uri"] for r in ref_res["result"]}
         assert any(u.endswith("app.vl") for u in ref_uris) and any(u.endswith("math_helper.vl") for u in ref_uris), f"got {ref_uris}"
+
+        # Regression: querying LSP handlers on an unopened disk URI must free via heap_free_str without crashing
+        helper_uri = helper.as_uri()
+        for req_id, method, extra in [
+            (73, "textDocument/documentSymbol", {}),
+            (74, "textDocument/hover", {"position": {"line": 0, "character": 10}}),
+            (75, "textDocument/inlayHint", {"range": {"start": {"line": 0, "character": 0}, "end": {"line": 3, "character": 0}}}),
+            (76, "textDocument/semanticTokens/full", {}),
+            (77, "textDocument/formatting", {"options": {"tabSize": 4, "insertSpaces": True}}),
+            (78, "textDocument/prepareRename", {"position": {"line": 0, "character": 10}}),
+        ]:
+            send_lsp_msg(proc, {
+                "jsonrpc": "2.0", "id": req_id, "method": method,
+                "params": {"textDocument": {"uri": helper_uri}, **extra}
+            })
+            closed_res = recv_lsp_msg(proc)
+            assert closed_res["id"] == req_id
     finally:
         send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 99, "method": "shutdown"})
         recv_lsp_msg(proc)
         send_lsp_msg(proc, {"jsonrpc": "2.0", "method": "exit"})
         proc.wait(timeout=2)
+
+
+def test_velo_test_strict_safety_and_exact_filter(tmp_path):
+    """Regression: `velo test --strict-safety --filter add --exact` parses target and runs only exact test."""
+    import os
+    test_file = tmp_path / "exact_suite.vl"
+    test_file.write_text(
+        'test "add" {\n'
+        '    assert(1 + 1 == 2)\n'
+        '}\n'
+        'test "add_overflow" {\n'
+        '    assert(2 + 2 == 4)\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    if not VELO_BIN.exists():
+        pytest.skip(f"Compiler binary not found at {VELO_BIN}")
+    proc = subprocess.run(
+        [str(VELO_BIN), "test", "--strict-safety", "--filter", "add", "--exact", str(test_file)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+        env={**os.environ, "VELO_STD": str(REPO_ROOT / "std")},
+    )
+    assert proc.returncode == 0, f"velo test failed: {proc.stdout}\n{proc.stderr}"
+    assert "running 1 test" in proc.stdout, proc.stdout
+    assert 'test "add" ... ok' in proc.stdout, proc.stdout
+    assert "add_overflow" not in proc.stdout, proc.stdout
+
 

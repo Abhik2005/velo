@@ -8,8 +8,13 @@ if ($code) {
 }
 
 # folder-module installs and leftovers are cleaned regardless
-$dirs = Get-ChildItem "$env:USERPROFILE\.vscode\extensions" -Directory -Filter "velo.velo-lang-*" -ErrorAction SilentlyContinue
-if (-not $dirs) {
+$dirs = @()
+foreach ($extRoot in @("$env:USERPROFILE\.vscode\extensions", "$env:USERPROFILE\.antigravity-ide\extensions")) {
+    if (Test-Path $extRoot) {
+        $dirs += Get-ChildItem $extRoot -Directory -Filter "velo.velo-lang-*" -ErrorAction SilentlyContinue
+    }
+}
+if (-not $dirs -or $dirs.Count -eq 0) {
     Write-Host "Velo extension folder install not found (all clean)." -ForegroundColor Yellow
 } else {
     $dirs | Remove-Item -Recurse -Force

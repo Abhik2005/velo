@@ -45,7 +45,7 @@ class LspClient {
                 });
                 resolve(client);
             };
-            client._initializeFor(options.cwd);
+            client._initializeFor(options.cwd, options.rootUri);
         });
     }
 
@@ -68,12 +68,22 @@ class LspClient {
         });
     }
 
-    _initializeFor(cwd) {
-        this.request("initialize", {
+    _initializeFor(cwd, explicitRootUri) {
+        let rootUri = explicitRootUri || null;
+        if (!rootUri && cwd) {
+            try {
+                rootUri = require("url").pathToFileURL(String(cwd)).href;
+            } catch (_) {
+                const norm = String(cwd).replace(/\\/g, "/");
+                rootUri = norm.startsWith("/") ? ("file://" + norm) : ("file:///" + norm);
+            }
+        }
+        const initParams = {
             processId: process.pid,
             capabilities: {},
-            rootUri: "file:///" + String(cwd).replace(/\\/g, "/"),
-        }).then(result => {
+        };
+        if (rootUri) initParams.rootUri = rootUri;
+        this.request("initialize", initParams).then(result => {
             this.notify("initialized", {});
             if (this._readyWith) this._readyWith(result);
         }).catch(err => {

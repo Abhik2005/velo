@@ -41,7 +41,7 @@ act lsp_handle_document_symbol(state: @LspServerState, id_node: @JsonValue, para
     if text != null {
         lsp_send_document_symbols(id_node, text)
         if needs_free {
-            mem.free(text as @u8)
+            heap_free_str(text)
             mem.free(uri_str as @u8)
         }
     } else {
@@ -73,7 +73,7 @@ act lsp_handle_hover(state: @LspServerState, id_node: @JsonValue, params: @JsonV
     if text != null {
         lsp_send_hover_result(id_node, uri_str, text, line_node.int_val as i32, char_node.int_val as i32)
         if needs_free {
-            mem.free(text as @u8)
+            heap_free_str(text)
             mem.free(uri_str as @u8)
         }
     } else {
@@ -105,7 +105,7 @@ act lsp_handle_definition(state: @LspServerState, id_node: @JsonValue, params: @
     if text != null {
         lsp_send_definition_result(id_node, state, uri_str, text, line_node.int_val as i32, char_node.int_val as i32)
         if needs_free {
-            mem.free(text as @u8)
+            heap_free_str(text)
             mem.free(uri_str as @u8)
         }
     } else {

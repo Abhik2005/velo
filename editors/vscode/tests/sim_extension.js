@@ -352,6 +352,23 @@ function setMode(mode) {
     state.config.compilerArgs = [writeFakeCompiler("fake_test_ok.js", "process.exit(0)")];
     await ctrl.profiles[0].handler({ include: undefined }, { isCancellationRequested: false });
     assert(ctrl.runs.length === 1 && ctrl.runs[0].ended && ctrl.runs[0].events.some(e => e[0] === "passed" && e[1] === "math works"), "TestController run passed test item");
+    assert(state.execCalls.some(c => c.args.includes("--exact")), "single-test TestController run passes --exact");
+
+    // Batch file run: multiple tests in one file compile/run once with per-test output parsing
+    const multiDoc = {
+        languageId: "velo",
+        uri: { scheme: "file", fsPath: path.join(SIM_DIR, "multi_test.vl"), toString: () => "file:///" + path.join(SIM_DIR, "multi_test.vl").replace(/\\/g, "/") },
+        getText: () => 'test "first" {\n    assert(true)\n}\ntest "second" {\n    assert(false)\n}\n',
+    };
+    for (const fn of state.listeners.open) fn(multiDoc);
+    const multiNode = ctrl.items.get(multiDoc.uri.toString());
+    assert(multiNode && multiNode.children.size === 2, "TestController discovered 2 tests in multi_test.vl");
+    state.execCalls = [];
+    state.config.compilerArgs = [writeFakeCompiler("fake_multi_test.js", 'console.log("test \\"first\\" ... ok\\ntest \\"second\\" ... FAILED"); process.exit(1)')];
+    await ctrl.profiles[0].handler({ include: [multiNode] }, { isCancellationRequested: false });
+    const lastRun = ctrl.runs[ctrl.runs.length - 1];
+    assert(state.execCalls.length === 1, "multi-test file executes compiler once instead of N times");
+    assert(lastRun.events.some(e => e[0] === "passed" && e[1] === "first") && lastRun.events.some(e => e[0] === "failed" && e[1] === "second"), "per-test pass/fail attributed cleanly");
     ok("TestController discovery and test execution verified");
 
     console.log(`\nALL ${passed} SIMULATIONS PASSED`);

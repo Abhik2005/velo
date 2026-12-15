@@ -69,6 +69,17 @@ function ok(name) { passed++; console.log(`PASS ${name}`); }
     assert(sent.some((m) => m.event === "exited") && sent.some((m) => m.event === "terminated"));
     ok("DAP translates exited-normally into exited + terminated events");
 
+    // 4. Scopes & frame-aware variables inspect non-zero frames
+    await sess.handleRequest({ seq: 6, type: "request", command: "scopes", arguments: { frameId: 2 } });
+    const scopeResp = sent.find((m) => m.command === "scopes");
+    assert(scopeResp && scopeResp.body.scopes[0].variablesReference === 3);
+    const varFramePromise = sess.handleRequest({ seq: 7, type: "request", command: "variables", arguments: { variablesReference: 3 } });
+    assert(writes[3].includes("--frame 2"));
+    const vfTok = parseInt(writes[3], 10);
+    sess._handleMiOutput(Buffer.from(`${vfTok}^done,variables=[{name="caller_x",value="99"}]\n`));
+    await varFramePromise;
+    ok("DAP scopes & frame-aware GDB variables work cleanly");
+
     console.log(`\nALL ${passed} DEBUG ADAPTER TESTS PASSED`);
     process.exit(0);
 })().catch((e) => {

@@ -82,10 +82,12 @@ act emit_test_harness_main(sb: @StringBuilder, prog: @ProgramNode) {
         return
     }
 
-    sb_append_str(sb, "    const char* filter = NULL;\n")
+    sb_append_str(sb, "    const char* filter = NULL;\n    int exact = 0;\n")
     sb_append_str(sb, "    for (int i = 1; i < argc; i++) {\n")
     sb_append_str(sb, "        if ((strcmp(argv[i], \"--filter\") == 0 || strcmp(argv[i], \"-k\") == 0) && i + 1 < argc) {\n")
     sb_append_str(sb, "            filter = argv[i + 1]; i++;\n")
+    sb_append_str(sb, "        } else if (strcmp(argv[i], \"--exact\") == 0) {\n")
+    sb_append_str(sb, "            exact = 1;\n")
     sb_append_str(sb, "        }\n    }\n\n")
 
     sb_append_str(sb, "    struct { const char* name; void (*fn)(void); } tests[] = {\n")
@@ -107,7 +109,7 @@ act emit_test_harness_main(sb: @StringBuilder, prog: @ProgramNode) {
     sb_append_str(sb, "    int ran_tests = 0;\n    int passed = 0;\n    int failed = 0;\n    int filtered_out = 0;\n\n")
 
     sb_append_str(sb, "    for (int i = 0; i < total_tests; i++) {\n")
-    sb_append_str(sb, "        if (filter && strstr(tests[i].name, filter) == NULL) { filtered_out++; continue; }\n")
+    sb_append_str(sb, "        if (filter && (exact ? strcmp(tests[i].name, filter) != 0 : strstr(tests[i].name, filter) == NULL)) { filtered_out++; continue; }\n")
     sb_append_str(sb, "        ran_tests++;\n    }\n\n")
 
     sb_append_str(sb, "    if (filtered_out > 0) {\n")
@@ -116,7 +118,7 @@ act emit_test_harness_main(sb: @StringBuilder, prog: @ProgramNode) {
     sb_append_str(sb, "        printf(\"\\nrunning %d test%s\\n\", ran_tests, ran_tests == 1 ? \"\" : \"s\");\n    }\n\n")
 
     sb_append_str(sb, "    for (int i = 0; i < total_tests; i++) {\n")
-    sb_append_str(sb, "        if (filter && strstr(tests[i].name, filter) == NULL) continue;\n")
+    sb_append_str(sb, "        if (filter && (exact ? strcmp(tests[i].name, filter) != 0 : strstr(tests[i].name, filter) == NULL)) continue;\n")
     sb_append_str(sb, "        VeloTestContext tc;\n        memset(&tc, 0, sizeof(tc));\n")
     sb_append_str(sb, "        g_velo_current_test = &tc;\n")
     sb_append_str(sb, "        if (setjmp(tc.jmp) == 0) {\n")

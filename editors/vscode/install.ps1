@@ -21,14 +21,21 @@ if ($code -and (-not (Test-Path $vsix)) -and (Get-Command python -ErrorAction Si
 if ($code -and (Test-Path $vsix)) {
     & code --install-extension $vsix --force
     if ($LASTEXITCODE -eq 0) {
-        Write-Host "Installed via 'code --install-extension'. Run 'Developer: Reload Window' to activate." -ForegroundColor Green
-        return
+        Write-Host "Installed via 'code --install-extension'." -ForegroundColor Green
+        if (-not (Test-Path "$env:USERPROFILE\.antigravity-ide\extensions")) {
+            Write-Host "Run 'Developer: Reload Window' to activate." -ForegroundColor Green
+            return
+        }
+    } else {
+        Write-Host "VS Code CLI install failed; falling back to folder copy." -ForegroundColor Yellow
     }
-    Write-Host "VS Code CLI install failed; falling back to folder copy." -ForegroundColor Yellow
 }
 
-# Path B: copy this source tree into versioned extensions folders (.vscode and .antigravity-ide if present)
-$extRoots = @("$env:USERPROFILE\.vscode\extensions")
+# Path B: copy this source tree into versioned extensions folders (.vscode fallback and .antigravity-ide if present)
+$extRoots = @()
+if (-not ($code -and (Test-Path $vsix) -and $LASTEXITCODE -eq 0)) {
+    $extRoots += "$env:USERPROFILE\.vscode\extensions"
+}
 if (Test-Path "$env:USERPROFILE\.antigravity-ide\extensions") {
     $extRoots += "$env:USERPROFILE\.antigravity-ide\extensions"
 }

@@ -2882,8 +2882,11 @@ int32_t run_source_file_mode(const char* source_path, bool unsafe_index, const c
 int32_t run_source_file_all_opts(const char* source_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* cc, bool no_line_directives, bool strict_safety);
 int32_t run_source_file_opts(const char* source_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* cc, bool no_line_directives);
 int32_t run_source_file(const char* source_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* cc);
+const char* build_test_filter_flags(const char* filter_arg, bool exact_filter);
+int32_t test_source_file_all_opts(const char* source_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc, bool no_line_directives, bool strict_safety, bool exact_filter);
 int32_t test_source_file_opts(const char* source_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc, bool no_line_directives);
 int32_t test_source_file(const char* source_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc);
+int32_t test_target_all_opts(const char* target_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc, bool no_line_directives, bool strict_safety, bool exact_filter);
 int32_t test_target_opts(const char* target_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc, bool no_line_directives);
 int32_t test_target(const char* target_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc);
 bool is_supported_platform(const char* key);
@@ -56240,7 +56243,7 @@ void emit_test_harness_main(StringBuilder* sb, ProgramNode* prog) {
         return;
     }
 #line 85 "src/backend/test_gen.vl"
-    sb_append_str(sb, "    const char* filter = NULL;\n");
+    sb_append_str(sb, "    const char* filter = NULL;\n    int exact = 0;\n");
 #line 86 "src/backend/test_gen.vl"
     sb_append_str(sb, "    for (int i = 1; i < argc; i++) {\n");
 #line 87 "src/backend/test_gen.vl"
@@ -56248,96 +56251,100 @@ void emit_test_harness_main(StringBuilder* sb, ProgramNode* prog) {
 #line 88 "src/backend/test_gen.vl"
     sb_append_str(sb, "            filter = argv[i + 1]; i++;\n");
 #line 89 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        }\n    }\n\n");
+    sb_append_str(sb, "        } else if (strcmp(argv[i], \"--exact\") == 0) {\n");
+#line 90 "src/backend/test_gen.vl"
+    sb_append_str(sb, "            exact = 1;\n");
 #line 91 "src/backend/test_gen.vl"
-    sb_append_str(sb, "    struct { const char* name; void (*fn)(void); } tests[] = {\n");
-#line 92 "src/backend/test_gen.vl"
-    size_t idx = 0;
+    sb_append_str(sb, "        }\n    }\n\n");
 #line 93 "src/backend/test_gen.vl"
-    StmtNode* cur = prog->first_decl;
+    sb_append_str(sb, "    struct { const char* name; void (*fn)(void); } tests[] = {\n");
 #line 94 "src/backend/test_gen.vl"
-    for (int32_t it = 0; ((cur != NULL)); it++) {
+    size_t idx = 0;
 #line 95 "src/backend/test_gen.vl"
-        if ((cur->kind == DECL_TEST)) {
+    StmtNode* cur = prog->first_decl;
 #line 96 "src/backend/test_gen.vl"
-            sb_append_str(sb, "        { \"");
+    for (int32_t it = 0; ((cur != NULL)); it++) {
 #line 97 "src/backend/test_gen.vl"
-            sb_append_str(sb, cur->name);
+        if ((cur->kind == DECL_TEST)) {
 #line 98 "src/backend/test_gen.vl"
-            sb_append_str(sb, "\", _velo_test_");
+            sb_append_str(sb, "        { \"");
 #line 99 "src/backend/test_gen.vl"
-            sb_append_int(sb, ((int32_t)(idx)));
+            sb_append_str(sb, cur->name);
 #line 100 "src/backend/test_gen.vl"
-            sb_append_str(sb, " },\n");
+            sb_append_str(sb, "\", _velo_test_");
 #line 101 "src/backend/test_gen.vl"
+            sb_append_int(sb, ((int32_t)(idx)));
+#line 102 "src/backend/test_gen.vl"
+            sb_append_str(sb, " },\n");
+#line 103 "src/backend/test_gen.vl"
             idx += 1;
         }
-#line 103 "src/backend/test_gen.vl"
+#line 105 "src/backend/test_gen.vl"
         cur = cur->next;
         __loop_cont_556: __attribute__((unused));
     }
     __loop_break_556: __attribute__((unused));
-#line 105 "src/backend/test_gen.vl"
-    sb_append_str(sb, "    };\n");
-#line 106 "src/backend/test_gen.vl"
-    sb_append_str(sb, "    int total_tests = (int)(sizeof(tests) / sizeof(tests[0]));\n");
 #line 107 "src/backend/test_gen.vl"
-    sb_append_str(sb, "    int ran_tests = 0;\n    int passed = 0;\n    int failed = 0;\n    int filtered_out = 0;\n\n");
+    sb_append_str(sb, "    };\n");
+#line 108 "src/backend/test_gen.vl"
+    sb_append_str(sb, "    int total_tests = (int)(sizeof(tests) / sizeof(tests[0]));\n");
 #line 109 "src/backend/test_gen.vl"
-    sb_append_str(sb, "    for (int i = 0; i < total_tests; i++) {\n");
-#line 110 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        if (filter && strstr(tests[i].name, filter) == NULL) { filtered_out++; continue; }\n");
+    sb_append_str(sb, "    int ran_tests = 0;\n    int passed = 0;\n    int failed = 0;\n    int filtered_out = 0;\n\n");
 #line 111 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        ran_tests++;\n    }\n\n");
-#line 113 "src/backend/test_gen.vl"
-    sb_append_str(sb, "    if (filtered_out > 0) {\n");
-#line 114 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        printf(\"\\nrunning %d test%s (%d filtered out)\\n\", ran_tests, ran_tests == 1 ? \"\" : \"s\", filtered_out);\n");
-#line 115 "src/backend/test_gen.vl"
-    sb_append_str(sb, "    } else {\n");
-#line 116 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        printf(\"\\nrunning %d test%s\\n\", ran_tests, ran_tests == 1 ? \"\" : \"s\");\n    }\n\n");
-#line 118 "src/backend/test_gen.vl"
     sb_append_str(sb, "    for (int i = 0; i < total_tests; i++) {\n");
-#line 119 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        if (filter && strstr(tests[i].name, filter) == NULL) continue;\n");
+#line 112 "src/backend/test_gen.vl"
+    sb_append_str(sb, "        if (filter && (exact ? strcmp(tests[i].name, filter) != 0 : strstr(tests[i].name, filter) == NULL)) { filtered_out++; continue; }\n");
+#line 113 "src/backend/test_gen.vl"
+    sb_append_str(sb, "        ran_tests++;\n    }\n\n");
+#line 115 "src/backend/test_gen.vl"
+    sb_append_str(sb, "    if (filtered_out > 0) {\n");
+#line 116 "src/backend/test_gen.vl"
+    sb_append_str(sb, "        printf(\"\\nrunning %d test%s (%d filtered out)\\n\", ran_tests, ran_tests == 1 ? \"\" : \"s\", filtered_out);\n");
+#line 117 "src/backend/test_gen.vl"
+    sb_append_str(sb, "    } else {\n");
+#line 118 "src/backend/test_gen.vl"
+    sb_append_str(sb, "        printf(\"\\nrunning %d test%s\\n\", ran_tests, ran_tests == 1 ? \"\" : \"s\");\n    }\n\n");
 #line 120 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        VeloTestContext tc;\n        memset(&tc, 0, sizeof(tc));\n");
+    sb_append_str(sb, "    for (int i = 0; i < total_tests; i++) {\n");
 #line 121 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        g_velo_current_test = &tc;\n");
+    sb_append_str(sb, "        if (filter && (exact ? strcmp(tests[i].name, filter) != 0 : strstr(tests[i].name, filter) == NULL)) continue;\n");
 #line 122 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        if (setjmp(tc.jmp) == 0) {\n");
+    sb_append_str(sb, "        VeloTestContext tc;\n        memset(&tc, 0, sizeof(tc));\n");
 #line 123 "src/backend/test_gen.vl"
-    sb_append_str(sb, "            tests[i].fn();\n");
+    sb_append_str(sb, "        g_velo_current_test = &tc;\n");
 #line 124 "src/backend/test_gen.vl"
-    sb_append_str(sb, "            printf(\"test \\\"%s\\\" ... ok\\n\", tests[i].name);\n");
+    sb_append_str(sb, "        if (setjmp(tc.jmp) == 0) {\n");
 #line 125 "src/backend/test_gen.vl"
-    sb_append_str(sb, "            passed++;\n");
+    sb_append_str(sb, "            tests[i].fn();\n");
 #line 126 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        } else {\n");
+    sb_append_str(sb, "            printf(\"test \\\"%s\\\" ... ok\\n\", tests[i].name);\n");
 #line 127 "src/backend/test_gen.vl"
-    sb_append_str(sb, "            printf(\"test \\\"%s\\\" ... FAILED\\n\", tests[i].name);\n");
+    sb_append_str(sb, "            passed++;\n");
 #line 128 "src/backend/test_gen.vl"
-    sb_append_str(sb, "            if (tc.failure_msg && tc.failure_msg[0]) {\n");
+    sb_append_str(sb, "        } else {\n");
 #line 129 "src/backend/test_gen.vl"
-    sb_append_str(sb, "                printf(\"  assertion failed at %s:%d: assert(%s): %s\\n\", tc.failure_file ? tc.failure_file : \"\", tc.failure_line, tc.failure_expr ? tc.failure_expr : \"\", tc.failure_msg);\n");
+    sb_append_str(sb, "            printf(\"test \\\"%s\\\" ... FAILED\\n\", tests[i].name);\n");
 #line 130 "src/backend/test_gen.vl"
-    sb_append_str(sb, "            } else {\n");
+    sb_append_str(sb, "            if (tc.failure_msg && tc.failure_msg[0]) {\n");
 #line 131 "src/backend/test_gen.vl"
-    sb_append_str(sb, "                printf(\"  assertion failed at %s:%d: assert(%s)\\n\", tc.failure_file ? tc.failure_file : \"\", tc.failure_line, tc.failure_expr ? tc.failure_expr : \"\");\n");
+    sb_append_str(sb, "                printf(\"  assertion failed at %s:%d: assert(%s): %s\\n\", tc.failure_file ? tc.failure_file : \"\", tc.failure_line, tc.failure_expr ? tc.failure_expr : \"\", tc.failure_msg);\n");
 #line 132 "src/backend/test_gen.vl"
-    sb_append_str(sb, "            }\n");
+    sb_append_str(sb, "            } else {\n");
 #line 133 "src/backend/test_gen.vl"
-    sb_append_str(sb, "            failed++;\n");
+    sb_append_str(sb, "                printf(\"  assertion failed at %s:%d: assert(%s)\\n\", tc.failure_file ? tc.failure_file : \"\", tc.failure_line, tc.failure_expr ? tc.failure_expr : \"\");\n");
 #line 134 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        }\n");
+    sb_append_str(sb, "            }\n");
 #line 135 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        g_velo_current_test = NULL;\n");
+    sb_append_str(sb, "            failed++;\n");
 #line 136 "src/backend/test_gen.vl"
-    sb_append_str(sb, "        velo_mem_reset();\n    }\n\n");
+    sb_append_str(sb, "        }\n");
+#line 137 "src/backend/test_gen.vl"
+    sb_append_str(sb, "        g_velo_current_test = NULL;\n");
 #line 138 "src/backend/test_gen.vl"
+    sb_append_str(sb, "        velo_mem_reset();\n    }\n\n");
+#line 140 "src/backend/test_gen.vl"
     sb_append_str(sb, "    printf(\"\\ntest result: %s. %d passed; %d failed\\n\\n\", (failed == 0 ? \"ok\" : \"FAILED\"), passed, failed);\n");
-#line 139 "src/backend/test_gen.vl"
+#line 141 "src/backend/test_gen.vl"
     sb_append_str(sb, "    return (failed == 0 ? 0 : 1);\n}\n");
 }
 
@@ -64101,172 +64108,188 @@ int32_t run_source_file(const char* source_path, bool unsafe_index, const char* 
 }
 
 #line 154 "src/backend/driver_run.vl"
-int32_t test_source_file_opts(const char* source_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc, bool no_line_directives) {
+const char* build_test_filter_flags(const char* filter_arg, bool exact_filter) {
 #line 155 "src/backend/driver_run.vl"
-    const char* stem = path_stem_to_str(source_path);
+    StringBuilder extra_sb = create_sb(64);
 #line 156 "src/backend/driver_run.vl"
-    const char* hash = compute_source_closure_hash(source_path, opt_flags, linker_flags, cc, unsafe_index, no_line_directives, false, true);
+    if (((filter_arg != NULL) && velo_cmp_gt_u_s(((usize)strlen(filter_arg)), 0))) {
 #line 157 "src/backend/driver_run.vl"
-    if (velo_cmp_eq_u_s(((usize)strlen(hash)), 0)) {
+        sb_append_str((&(extra_sb)), "--filter ");
 #line 158 "src/backend/driver_run.vl"
+        sb_append_str((&(extra_sb)), quote_path(filter_arg));
+#line 159 "src/backend/driver_run.vl"
+        if (exact_filter) {
+#line 160 "src/backend/driver_run.vl"
+            sb_append_str((&(extra_sb)), " --exact");
+        }
+    }
+#line 163 "src/backend/driver_run.vl"
+    return sb_to_string((&(extra_sb)));
+}
+
+#line 167 "src/backend/driver_run.vl"
+int32_t test_source_file_all_opts(const char* source_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc, bool no_line_directives, bool strict_safety, bool exact_filter) {
+#line 168 "src/backend/driver_run.vl"
+    const char* stem = path_stem_to_str(source_path);
+#line 169 "src/backend/driver_run.vl"
+    const char* hash = compute_source_closure_hash(source_path, opt_flags, linker_flags, cc, unsafe_index, no_line_directives, strict_safety, true);
+#line 170 "src/backend/driver_run.vl"
+    if (velo_cmp_eq_u_s(((usize)strlen(hash)), 0)) {
+#line 171 "src/backend/driver_run.vl"
         return 1;
     }
-#line 161 "src/backend/driver_run.vl"
+#line 174 "src/backend/driver_run.vl"
     const char* cached_exe = make_cached_exe_path(stem, hash, true);
-#line 162 "src/backend/driver_run.vl"
+#line 175 "src/backend/driver_run.vl"
     const char* cached_c = make_cached_c_path(stem, hash, true);
-#line 164 "src/backend/driver_run.vl"
+#line 176 "src/backend/driver_run.vl"
+    const char* extra_flags = build_test_filter_flags(filter_arg, exact_filter);
+#line 178 "src/backend/driver_run.vl"
     if (fs_exists(cached_exe)) {
-#line 165 "src/backend/driver_run.vl"
+#line 179 "src/backend/driver_run.vl"
         record_cache_action("cache_hit", stem, hash);
-#line 166 "src/backend/driver_run.vl"
-        StringBuilder extra_sb = create_sb(64);
-#line 167 "src/backend/driver_run.vl"
-        if (((filter_arg != NULL) && velo_cmp_gt_u_s(((usize)strlen(filter_arg)), 0))) {
-#line 168 "src/backend/driver_run.vl"
-            sb_append_str((&(extra_sb)), "--filter ");
-#line 169 "src/backend/driver_run.vl"
-            sb_append_str((&(extra_sb)), filter_arg);
-        }
-#line 171 "src/backend/driver_run.vl"
-        const char* run_cmd = assemble_runner_cmd(cc, cached_exe, sb_to_string((&(extra_sb))));
-#line 172 "src/backend/driver_run.vl"
+#line 180 "src/backend/driver_run.vl"
+        const char* run_cmd = assemble_runner_cmd(cc, cached_exe, extra_flags);
+#line 181 "src/backend/driver_run.vl"
         return os_system(run_cmd);
     }
-#line 175 "src/backend/driver_run.vl"
-    record_cache_action("recompile", stem, hash);
-#line 176 "src/backend/driver_run.vl"
-    const char* c_code = compile_source_to_c_test_opts(source_path, unsafe_index, true, no_line_directives);
-#line 177 "src/backend/driver_run.vl"
-    if ((c_code == NULL)) {
-#line 177 "src/backend/driver_run.vl"
-        return 1;
-    }
-#line 179 "src/backend/driver_run.vl"
-    fs_write_str(cached_c, c_code);
-#line 181 "src/backend/driver_run.vl"
-    const char* cmd = assemble_compiler_cmd(cc, cached_c, cached_exe, opt_flags, linker_flags);
-#line 182 "src/backend/driver_run.vl"
-    int32_t res = os_system(cmd);
-#line 183 "src/backend/driver_run.vl"
-    if ((res != 0)) {
 #line 184 "src/backend/driver_run.vl"
-        println_str(velo_str_format("[Velo Error] %s compilation failed with exit code %lld", (const char*)(cc), (long long)(res)));
+    record_cache_action("recompile", stem, hash);
 #line 185 "src/backend/driver_run.vl"
+    const char* c_code = compile_source_to_c_all_opts(source_path, unsafe_index, true, no_line_directives, strict_safety, false);
+#line 186 "src/backend/driver_run.vl"
+    if ((c_code == NULL)) {
+#line 186 "src/backend/driver_run.vl"
         return 1;
     }
 #line 188 "src/backend/driver_run.vl"
-    StringBuilder extra_sb = create_sb(64);
-#line 189 "src/backend/driver_run.vl"
-    if (((filter_arg != NULL) && velo_cmp_gt_u_s(((usize)strlen(filter_arg)), 0))) {
+    fs_write_str(cached_c, c_code);
 #line 190 "src/backend/driver_run.vl"
-        sb_append_str((&(extra_sb)), "--filter ");
+    const char* cmd = assemble_compiler_cmd(cc, cached_c, cached_exe, opt_flags, linker_flags);
 #line 191 "src/backend/driver_run.vl"
-        sb_append_str((&(extra_sb)), filter_arg);
-    }
+    int32_t res = os_system(cmd);
+#line 192 "src/backend/driver_run.vl"
+    if ((res != 0)) {
 #line 193 "src/backend/driver_run.vl"
-    const char* run_cmd = assemble_runner_cmd(cc, cached_exe, sb_to_string((&(extra_sb))));
+        println_str(velo_str_format("[Velo Error] %s compilation failed with exit code %lld", (const char*)(cc), (long long)(res)));
 #line 194 "src/backend/driver_run.vl"
+        return 1;
+    }
+#line 197 "src/backend/driver_run.vl"
+    const char* run_cmd = assemble_runner_cmd(cc, cached_exe, extra_flags);
+#line 198 "src/backend/driver_run.vl"
     return os_system(run_cmd);
 }
 
-#line 197 "src/backend/driver_run.vl"
+#line 201 "src/backend/driver_run.vl"
+int32_t test_source_file_opts(const char* source_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc, bool no_line_directives) {
+#line 202 "src/backend/driver_run.vl"
+    return test_source_file_all_opts(source_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives, false, false);
+}
+
+#line 205 "src/backend/driver_run.vl"
 int32_t test_source_file(const char* source_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc) {
-#line 198 "src/backend/driver_run.vl"
+#line 206 "src/backend/driver_run.vl"
     return test_source_file_opts(source_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, false);
 }
 
-#line 202 "src/backend/driver_run.vl"
-int32_t test_target_opts(const char* target_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc, bool no_line_directives) {
-#line 203 "src/backend/driver_run.vl"
-    if (fs_is_file(target_path)) {
-#line 204 "src/backend/driver_run.vl"
-        return test_source_file_opts(target_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives);
-    }
-#line 206 "src/backend/driver_run.vl"
-    if (fs_is_dir(target_path)) {
-#line 207 "src/backend/driver_run.vl"
-        DirIterator iter = fs_dir_open(target_path);
-#line 208 "src/backend/driver_run.vl"
-        int32_t overall = 0;
-#line 209 "src/backend/driver_run.vl"
-        bool found = false;
 #line 210 "src/backend/driver_run.vl"
-        if (iter.has_current) {
+int32_t test_target_all_opts(const char* target_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc, bool no_line_directives, bool strict_safety, bool exact_filter) {
 #line 211 "src/backend/driver_run.vl"
-            bool has_more = true;
+    if (fs_is_file(target_path)) {
 #line 212 "src/backend/driver_run.vl"
-            for (int32_t it = 0; (has_more); it++) {
-#line 213 "src/backend/driver_run.vl"
-                DirEntry* e = fs_dir_entry((&(iter)));
+        return test_source_file_all_opts(target_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives, strict_safety, exact_filter);
+    }
 #line 214 "src/backend/driver_run.vl"
-                if (entry_is_file(e)) {
+    if (fs_is_dir(target_path)) {
 #line 215 "src/backend/driver_run.vl"
-                    uint8_t* entry_ptr = entry_name_cstr(e);
+        DirIterator iter = fs_dir_open(target_path);
 #line 216 "src/backend/driver_run.vl"
-                    const char* entry = ((const char*)(entry_ptr));
+        int32_t overall = 0;
 #line 217 "src/backend/driver_run.vl"
-                    size_t elen = ((usize)strlen(entry));
+        bool found = false;
 #line 218 "src/backend/driver_run.vl"
-                    if ((((velo_cmp_gt_u_s(elen, 3) && velo_cmp_eq_u_s(entry[(elen - 3)], '.')) && velo_cmp_eq_u_s(entry[(elen - 2)], 'v')) && velo_cmp_eq_u_s(entry[(elen - 1)], 'l'))) {
+        if (iter.has_current) {
 #line 219 "src/backend/driver_run.vl"
-                        StringBuilder path_sb = create_sb(256);
+            bool has_more = true;
 #line 220 "src/backend/driver_run.vl"
-                        sb_append_str((&(path_sb)), target_path);
-#line 220 "src/backend/driver_run.vl"
-                        sb_append_char((&(path_sb)), '/');
-#line 220 "src/backend/driver_run.vl"
-                        sb_append_str((&(path_sb)), entry);
+            for (int32_t it = 0; (has_more); it++) {
 #line 221 "src/backend/driver_run.vl"
-                        const char* full_path = sb_to_string((&(path_sb)));
+                DirEntry* e = fs_dir_entry((&(iter)));
 #line 222 "src/backend/driver_run.vl"
-                        const char* content = fs_read_to_str(full_path);
+                if (entry_is_file(e)) {
 #line 223 "src/backend/driver_run.vl"
-                        if ((content != NULL)) {
+                    uint8_t* entry_ptr = entry_name_cstr(e);
 #line 224 "src/backend/driver_run.vl"
-                            if ((velo_str_contains(content, "test \"") || velo_str_contains(content, "test '"))) {
+                    const char* entry = ((const char*)(entry_ptr));
 #line 225 "src/backend/driver_run.vl"
-                                found = true;
+                    size_t elen = ((usize)strlen(entry));
 #line 226 "src/backend/driver_run.vl"
-                                int32_t rc = test_source_file_opts(full_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives);
+                    if ((((velo_cmp_gt_u_s(elen, 3) && velo_cmp_eq_u_s(entry[(elen - 3)], '.')) && velo_cmp_eq_u_s(entry[(elen - 2)], 'v')) && velo_cmp_eq_u_s(entry[(elen - 1)], 'l'))) {
 #line 227 "src/backend/driver_run.vl"
+                        StringBuilder path_sb = create_sb(256);
+#line 228 "src/backend/driver_run.vl"
+                        sb_append_str((&(path_sb)), target_path);
+#line 228 "src/backend/driver_run.vl"
+                        sb_append_char((&(path_sb)), '/');
+#line 228 "src/backend/driver_run.vl"
+                        sb_append_str((&(path_sb)), entry);
+#line 229 "src/backend/driver_run.vl"
+                        const char* full_path = sb_to_string((&(path_sb)));
+#line 230 "src/backend/driver_run.vl"
+                        const char* content = fs_read_to_str(full_path);
+#line 231 "src/backend/driver_run.vl"
+                        if ((content != NULL)) {
+#line 232 "src/backend/driver_run.vl"
+                            if ((velo_str_contains(content, "test \"") || velo_str_contains(content, "test '"))) {
+#line 233 "src/backend/driver_run.vl"
+                                found = true;
+#line 234 "src/backend/driver_run.vl"
+                                int32_t rc = test_source_file_all_opts(full_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives, strict_safety, exact_filter);
+#line 235 "src/backend/driver_run.vl"
                                 if ((rc != 0)) {
-#line 227 "src/backend/driver_run.vl"
+#line 235 "src/backend/driver_run.vl"
                                     overall = rc;
                                 }
                             }
-#line 229 "src/backend/driver_run.vl"
+#line 237 "src/backend/driver_run.vl"
                             heap_free_str(content);
                         }
                     }
                 }
-#line 233 "src/backend/driver_run.vl"
+#line 241 "src/backend/driver_run.vl"
                 has_more = fs_dir_next((&(iter)));
                 __loop_cont_707: __attribute__((unused));
             }
             __loop_break_707: __attribute__((unused));
         }
-#line 236 "src/backend/driver_run.vl"
+#line 244 "src/backend/driver_run.vl"
         fs_dir_close((&(iter)));
-#line 237 "src/backend/driver_run.vl"
+#line 245 "src/backend/driver_run.vl"
         if ((!found)) {
-#line 237 "src/backend/driver_run.vl"
+#line 245 "src/backend/driver_run.vl"
             println_str("No test files found in directory.");
-#line 237 "src/backend/driver_run.vl"
+#line 245 "src/backend/driver_run.vl"
             return 0;
         }
-#line 238 "src/backend/driver_run.vl"
+#line 246 "src/backend/driver_run.vl"
         return overall;
     }
-#line 240 "src/backend/driver_run.vl"
+#line 248 "src/backend/driver_run.vl"
     println_str(velo_str_format("[Velo Error] Target path not found: %s", (const char*)(target_path)));
-#line 241 "src/backend/driver_run.vl"
+#line 249 "src/backend/driver_run.vl"
     return 1;
 }
 
-#line 244 "src/backend/driver_run.vl"
+#line 252 "src/backend/driver_run.vl"
+int32_t test_target_opts(const char* target_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc, bool no_line_directives) {
+#line 253 "src/backend/driver_run.vl"
+    return test_target_all_opts(target_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives, false, false);
+}
+
+#line 256 "src/backend/driver_run.vl"
 int32_t test_target(const char* target_path, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* filter_arg, const char* cc) {
-#line 245 "src/backend/driver_run.vl"
+#line 257 "src/backend/driver_run.vl"
     return test_target_opts(target_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, false);
 }
 
@@ -80682,7 +80705,7 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 324 "src/lsp/completion.vl"
     if (needs_free) {
 #line 325 "src/lsp/completion.vl"
-        velo_heap_free((void*)(((uint8_t*)(text))));
+        heap_free_str(text);
 #line 326 "src/lsp/completion.vl"
         velo_heap_free((void*)(((uint8_t*)(uri_str))));
     }
@@ -80825,7 +80848,7 @@ void lsp_handle_prepare_rename(LspServerState* state, JsonValue* id_node, JsonVa
 #line 71 "src/lsp/rename.vl"
         if (needs_free) {
 #line 71 "src/lsp/rename.vl"
-            velo_heap_free((void*)(((uint8_t*)(text))));
+            heap_free_str(text);
 #line 71 "src/lsp/rename.vl"
             velo_heap_free((void*)(((uint8_t*)(uri_str))));
         }
@@ -80843,7 +80866,7 @@ void lsp_handle_prepare_rename(LspServerState* state, JsonValue* id_node, JsonVa
 #line 78 "src/lsp/rename.vl"
         if (needs_free) {
 #line 78 "src/lsp/rename.vl"
-            velo_heap_free((void*)(((uint8_t*)(text))));
+            heap_free_str(text);
 #line 78 "src/lsp/rename.vl"
             velo_heap_free((void*)(((uint8_t*)(uri_str))));
         }
@@ -80883,7 +80906,7 @@ void lsp_handle_prepare_rename(LspServerState* state, JsonValue* id_node, JsonVa
 #line 97 "src/lsp/rename.vl"
     if (needs_free) {
 #line 98 "src/lsp/rename.vl"
-        velo_heap_free((void*)(((uint8_t*)(text))));
+        heap_free_str(text);
 #line 99 "src/lsp/rename.vl"
         velo_heap_free((void*)(((uint8_t*)(uri_str))));
     }
@@ -81010,7 +81033,7 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
 #line 159 "src/lsp/rename.vl"
         if (needs_free) {
 #line 159 "src/lsp/rename.vl"
-            velo_heap_free((void*)(((uint8_t*)(text))));
+            heap_free_str(text);
 #line 159 "src/lsp/rename.vl"
             velo_heap_free((void*)(((uint8_t*)(uri_str))));
         }
@@ -81028,7 +81051,7 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
 #line 166 "src/lsp/rename.vl"
         if (needs_free) {
 #line 166 "src/lsp/rename.vl"
-            velo_heap_free((void*)(((uint8_t*)(text))));
+            heap_free_str(text);
 #line 166 "src/lsp/rename.vl"
             velo_heap_free((void*)(((uint8_t*)(uri_str))));
         }
@@ -81257,7 +81280,7 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
 #line 285 "src/lsp/rename.vl"
     if (needs_free) {
 #line 286 "src/lsp/rename.vl"
-        velo_heap_free((void*)(((uint8_t*)(text))));
+        heap_free_str(text);
 #line 287 "src/lsp/rename.vl"
         velo_heap_free((void*)(((uint8_t*)(uri_str))));
     }
@@ -81876,7 +81899,7 @@ void lsp_handle_code_action(LspServerState* state, JsonValue* id_node, JsonValue
 #line 322 "src/lsp/code_action.vl"
     if (needs_free) {
 #line 323 "src/lsp/code_action.vl"
-        velo_heap_free((void*)(((uint8_t*)(text))));
+        heap_free_str(text);
 #line 324 "src/lsp/code_action.vl"
         velo_heap_free((void*)(((uint8_t*)(uri_str))));
     }
@@ -83382,7 +83405,7 @@ void lsp_handle_formatting(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 71 "src/lsp/formatting.vl"
     if (needs_free) {
 #line 72 "src/lsp/formatting.vl"
-        velo_heap_free((void*)(((uint8_t*)(text))));
+        heap_free_str(text);
 #line 73 "src/lsp/formatting.vl"
         velo_heap_free((void*)(((uint8_t*)(uri_str))));
     }
@@ -83947,7 +83970,7 @@ void lsp_handle_references(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 137 "src/lsp/references.vl"
         if (needs_free) {
 #line 137 "src/lsp/references.vl"
-            velo_heap_free((void*)(((uint8_t*)(text))));
+            heap_free_str(text);
 #line 137 "src/lsp/references.vl"
             velo_heap_free((void*)(((uint8_t*)(uri_str))));
         }
@@ -83965,7 +83988,7 @@ void lsp_handle_references(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 143 "src/lsp/references.vl"
         if (needs_free) {
 #line 143 "src/lsp/references.vl"
-            velo_heap_free((void*)(((uint8_t*)(text))));
+            heap_free_str(text);
 #line 143 "src/lsp/references.vl"
             velo_heap_free((void*)(((uint8_t*)(uri_str))));
         }
@@ -84130,7 +84153,7 @@ void lsp_handle_references(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 230 "src/lsp/references.vl"
     if (needs_free) {
 #line 231 "src/lsp/references.vl"
-        velo_heap_free((void*)(((uint8_t*)(text))));
+        heap_free_str(text);
 #line 232 "src/lsp/references.vl"
         velo_heap_free((void*)(((uint8_t*)(uri_str))));
     }
@@ -84617,7 +84640,7 @@ void lsp_handle_signature_help(LspServerState* state, JsonValue* id_node, JsonVa
 #line 85 "src/lsp/hints.vl"
         if (needs_free) {
 #line 85 "src/lsp/hints.vl"
-            velo_heap_free((void*)(((uint8_t*)(text))));
+            heap_free_str(text);
 #line 85 "src/lsp/hints.vl"
             velo_heap_free((void*)(((uint8_t*)(uri_str))));
         }
@@ -84740,7 +84763,7 @@ void lsp_handle_signature_help(LspServerState* state, JsonValue* id_node, JsonVa
 #line 137 "src/lsp/hints.vl"
     if (needs_free) {
 #line 137 "src/lsp/hints.vl"
-        velo_heap_free((void*)(((uint8_t*)(text))));
+        heap_free_str(text);
 #line 137 "src/lsp/hints.vl"
         velo_heap_free((void*)(((uint8_t*)(uri_str))));
     }
@@ -85111,7 +85134,7 @@ void lsp_handle_inlay_hint(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 297 "src/lsp/hints.vl"
     if (needs_free) {
 #line 297 "src/lsp/hints.vl"
-        velo_heap_free((void*)(((uint8_t*)(text))));
+        heap_free_str(text);
 #line 297 "src/lsp/hints.vl"
         velo_heap_free((void*)(((uint8_t*)(uri_str))));
     }
@@ -85393,7 +85416,7 @@ void lsp_handle_semantic_tokens(LspServerState* state, JsonValue* id_node, JsonV
 #line 112 "src/lsp/semantic_tokens.vl"
     if (needs_free) {
 #line 112 "src/lsp/semantic_tokens.vl"
-        velo_heap_free((void*)(((uint8_t*)(text))));
+        heap_free_str(text);
 #line 112 "src/lsp/semantic_tokens.vl"
         velo_heap_free((void*)(((uint8_t*)(uri_str))));
     }
@@ -85430,7 +85453,7 @@ void lsp_handle_document_symbol(LspServerState* state, JsonValue* id_node, JsonV
 #line 43 "src/lsp/server.vl"
         if (needs_free) {
 #line 44 "src/lsp/server.vl"
-            velo_heap_free((void*)(((uint8_t*)(text))));
+            heap_free_str(text);
 #line 45 "src/lsp/server.vl"
             velo_heap_free((void*)(((uint8_t*)(uri_str))));
         }
@@ -85484,7 +85507,7 @@ void lsp_handle_hover(LspServerState* state, JsonValue* id_node, JsonValue* para
 #line 75 "src/lsp/server.vl"
         if (needs_free) {
 #line 76 "src/lsp/server.vl"
-            velo_heap_free((void*)(((uint8_t*)(text))));
+            heap_free_str(text);
 #line 77 "src/lsp/server.vl"
             velo_heap_free((void*)(((uint8_t*)(uri_str))));
         }
@@ -85538,7 +85561,7 @@ void lsp_handle_definition(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 107 "src/lsp/server.vl"
         if (needs_free) {
 #line 108 "src/lsp/server.vl"
-            velo_heap_free((void*)(((uint8_t*)(text))));
+            heap_free_str(text);
 #line 109 "src/lsp/server.vl"
             velo_heap_free((void*)(((uint8_t*)(uri_str))));
         }
@@ -87005,209 +87028,216 @@ g_velo_os_argv = argv;
 #line 234 "src/main.vl"
         const char* filter_arg = "";
 #line 235 "src/main.vl"
-        const char* cc = "gcc";
+        bool exact_filter = false;
 #line 236 "src/main.vl"
-        bool debug_mode = false;
+        const char* cc = "gcc";
 #line 237 "src/main.vl"
-        bool release_mode = false;
+        bool debug_mode = false;
 #line 238 "src/main.vl"
-        bool profile_mode = false;
+        bool release_mode = false;
 #line 239 "src/main.vl"
-        const char* opt_level = "";
+        bool profile_mode = false;
 #line 240 "src/main.vl"
-        StringBuilder linker_sb = create_sb(256);
+        const char* opt_level = "";
 #line 241 "src/main.vl"
-        int32_t i = 2;
+        StringBuilder linker_sb = create_sb(256);
 #line 242 "src/main.vl"
-        for (int32_t it = 0; ((i < argc)); it++) {
+        int32_t i = 2;
 #line 243 "src/main.vl"
+        for (int32_t it = 0; ((i < argc)); it++) {
+#line 244 "src/main.vl"
             const char* arg = argv[i];
-#line 244 "src/main.vl"
+#line 245 "src/main.vl"
             if ((((arg != NULL && "--cc" != NULL) ? (strcmp(arg, "--cc") == 0) : (arg == "--cc")) && ((i + 1) < argc))) {
-#line 244 "src/main.vl"
+#line 245 "src/main.vl"
                 cc = argv[(i + 1)];
-#line 244 "src/main.vl"
+#line 245 "src/main.vl"
                 i += 1;
             } else
-#line 245 "src/main.vl"
+#line 246 "src/main.vl"
             if ((((((velo_cmp_gt_u_s(((usize)strlen(arg)), 5) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], '-')) && velo_cmp_eq_u_s(arg[2], 'c')) && velo_cmp_eq_u_s(arg[3], 'c')) && velo_cmp_eq_u_s(arg[4], '='))) {
-#line 245 "src/main.vl"
+#line 246 "src/main.vl"
                 cc = copy_slice_to_string(arg, 5, (((usize)strlen(arg)) - 5));
             } else
-#line 246 "src/main.vl"
+#line 247 "src/main.vl"
             if (((arg != NULL && "--debug" != NULL) ? (strcmp(arg, "--debug") == 0) : (arg == "--debug"))) {
-#line 246 "src/main.vl"
+#line 247 "src/main.vl"
                 debug_mode = true;
             } else
-#line 247 "src/main.vl"
+#line 248 "src/main.vl"
             if (((arg != NULL && "--release" != NULL) ? (strcmp(arg, "--release") == 0) : (arg == "--release"))) {
-#line 247 "src/main.vl"
+#line 248 "src/main.vl"
                 release_mode = true;
             } else
-#line 248 "src/main.vl"
+#line 249 "src/main.vl"
             if (((arg != NULL && "--profile" != NULL) ? (strcmp(arg, "--profile") == 0) : (arg == "--profile"))) {
-#line 248 "src/main.vl"
+#line 249 "src/main.vl"
                 profile_mode = true;
             } else
-#line 249 "src/main.vl"
+#line 250 "src/main.vl"
+            if (((arg != NULL && "--exact" != NULL) ? (strcmp(arg, "--exact") == 0) : (arg == "--exact"))) {
+#line 250 "src/main.vl"
+                exact_filter = true;
+            } else
+#line 251 "src/main.vl"
             if (((((arg != NULL && "--filter" != NULL) ? (strcmp(arg, "--filter") == 0) : (arg == "--filter")) || ((arg != NULL && "-k" != NULL) ? (strcmp(arg, "-k") == 0) : (arg == "-k"))) && ((i + 1) < argc))) {
-#line 249 "src/main.vl"
+#line 251 "src/main.vl"
                 filter_arg = argv[(i + 1)];
-#line 249 "src/main.vl"
+#line 251 "src/main.vl"
                 i += 1;
             } else
-#line 250 "src/main.vl"
+#line 252 "src/main.vl"
             if ((((arg != NULL && "-O" != NULL) ? (strcmp(arg, "-O") == 0) : (arg == "-O")) && ((i + 1) < argc))) {
-#line 250 "src/main.vl"
+#line 252 "src/main.vl"
                 opt_level = argv[(i + 1)];
-#line 250 "src/main.vl"
+#line 252 "src/main.vl"
                 i += 1;
             } else
-#line 251 "src/main.vl"
+#line 253 "src/main.vl"
             if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'O'))) {
-#line 251 "src/main.vl"
+#line 253 "src/main.vl"
                 opt_level = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
             } else
-#line 252 "src/main.vl"
+#line 254 "src/main.vl"
             if ((((arg != NULL && "-l" != NULL) ? (strcmp(arg, "-l") == 0) : (arg == "-l")) && ((i + 1) < argc))) {
-#line 252 "src/main.vl"
+#line 254 "src/main.vl"
                 if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 252 "src/main.vl"
+#line 254 "src/main.vl"
                     sb_append_char((&(linker_sb)), ' ');
                 }
-#line 252 "src/main.vl"
+#line 254 "src/main.vl"
                 sb_append_str((&(linker_sb)), "-l");
-#line 252 "src/main.vl"
+#line 254 "src/main.vl"
                 sb_append_str((&(linker_sb)), argv[(i + 1)]);
-#line 252 "src/main.vl"
+#line 254 "src/main.vl"
                 i += 1;
             } else
-#line 253 "src/main.vl"
+#line 255 "src/main.vl"
             if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'l'))) {
-#line 253 "src/main.vl"
+#line 255 "src/main.vl"
                 if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 253 "src/main.vl"
+#line 255 "src/main.vl"
                     sb_append_char((&(linker_sb)), ' ');
                 }
-#line 253 "src/main.vl"
+#line 255 "src/main.vl"
                 sb_append_str((&(linker_sb)), arg);
             } else
-#line 254 "src/main.vl"
+#line 256 "src/main.vl"
             if ((((arg != NULL && "-L" != NULL) ? (strcmp(arg, "-L") == 0) : (arg == "-L")) && ((i + 1) < argc))) {
-#line 254 "src/main.vl"
+#line 256 "src/main.vl"
                 if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 254 "src/main.vl"
+#line 256 "src/main.vl"
                     sb_append_char((&(linker_sb)), ' ');
                 }
-#line 254 "src/main.vl"
+#line 256 "src/main.vl"
                 sb_append_str((&(linker_sb)), "-L");
-#line 254 "src/main.vl"
+#line 256 "src/main.vl"
                 sb_append_str((&(linker_sb)), quote_path(path_to_native_str(argv[(i + 1)])));
-#line 254 "src/main.vl"
+#line 256 "src/main.vl"
                 i += 1;
             } else
-#line 255 "src/main.vl"
+#line 257 "src/main.vl"
             if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'L'))) {
-#line 255 "src/main.vl"
+#line 257 "src/main.vl"
                 if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 255 "src/main.vl"
+#line 257 "src/main.vl"
                     sb_append_char((&(linker_sb)), ' ');
                 }
-#line 255 "src/main.vl"
+#line 257 "src/main.vl"
                 sb_append_str((&(linker_sb)), "-L");
-#line 255 "src/main.vl"
+#line 257 "src/main.vl"
                 const char* raw_path = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
-#line 255 "src/main.vl"
+#line 257 "src/main.vl"
                 sb_append_str((&(linker_sb)), quote_path(path_to_native_str(raw_path)));
             } else
-#line 256 "src/main.vl"
+#line 258 "src/main.vl"
             if (((((arg != NULL && "--color=always" != NULL) ? (strcmp(arg, "--color=always") == 0) : (arg == "--color=always")) || ((arg != NULL && "--color=never" != NULL) ? (strcmp(arg, "--color=never") == 0) : (arg == "--color=never"))) || ((arg != NULL && "--color=auto" != NULL) ? (strcmp(arg, "--color=auto") == 0) : (arg == "--color=auto")))) {
             } else
-#line 257 "src/main.vl"
+#line 259 "src/main.vl"
             if ((((arg != NULL && "--color" != NULL) ? (strcmp(arg, "--color") == 0) : (arg == "--color")) && ((i + 1) < argc))) {
-#line 257 "src/main.vl"
+#line 259 "src/main.vl"
                 i += 1;
             } else
-#line 258 "src/main.vl"
-            if ((((((arg != NULL && "--unsafe-shelf-index" != NULL) ? (strcmp(arg, "--unsafe-shelf-index") != 0) : (arg != "--unsafe-shelf-index")) && ((arg != NULL && "--unsafe-heap" != NULL) ? (strcmp(arg, "--unsafe-heap") != 0) : (arg != "--unsafe-heap"))) && ((arg != NULL && "--no-line-directives" != NULL) ? (strcmp(arg, "--no-line-directives") != 0) : (arg != "--no-line-directives"))) && velo_cmp_eq_u_s(((usize)strlen(target_path)), 0))) {
-#line 258 "src/main.vl"
+#line 260 "src/main.vl"
+            if ((((((((((arg != NULL && "--unsafe-shelf-index" != NULL) ? (strcmp(arg, "--unsafe-shelf-index") != 0) : (arg != "--unsafe-shelf-index")) && ((arg != NULL && "--unsafe-array-index" != NULL) ? (strcmp(arg, "--unsafe-array-index") != 0) : (arg != "--unsafe-array-index"))) && ((arg != NULL && "--unsafe-index" != NULL) ? (strcmp(arg, "--unsafe-index") != 0) : (arg != "--unsafe-index"))) && ((arg != NULL && "--unsafe-heap" != NULL) ? (strcmp(arg, "--unsafe-heap") != 0) : (arg != "--unsafe-heap"))) && ((arg != NULL && "--no-line-directives" != NULL) ? (strcmp(arg, "--no-line-directives") != 0) : (arg != "--no-line-directives"))) && ((arg != NULL && "--strict-safety" != NULL) ? (strcmp(arg, "--strict-safety") != 0) : (arg != "--strict-safety"))) && ((arg != NULL && "--freestanding" != NULL) ? (strcmp(arg, "--freestanding") != 0) : (arg != "--freestanding"))) && velo_cmp_eq_u_s(((usize)strlen(target_path)), 0))) {
+#line 260 "src/main.vl"
                 target_path = arg;
             }
-#line 259 "src/main.vl"
+#line 261 "src/main.vl"
             i += 1;
             __loop_cont_1021: __attribute__((unused));
         }
         __loop_break_1021: __attribute__((unused));
-#line 261 "src/main.vl"
+#line 263 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(target_path)), 0)) {
-#line 261 "src/main.vl"
+#line 263 "src/main.vl"
             target_path = ".";
         }
-#line 262 "src/main.vl"
-        if (((((cc != NULL && "gcc" != NULL) ? (strcmp(cc, "gcc") != 0) : (cc != "gcc")) && ((cc != NULL && "cl" != NULL) ? (strcmp(cc, "cl") != 0) : (cc != "cl"))) && ((cc != NULL && "clang" != NULL) ? (strcmp(cc, "clang") != 0) : (cc != "clang")))) {
-#line 263 "src/main.vl"
-            println_str(velo_str_format("[Velo Error] Unknown C compiler backend '%s'. Expected 'gcc', 'clang', or 'cl'.", (const char*)(cc)));
 #line 264 "src/main.vl"
-            return 1;
-        }
+        if (((((cc != NULL && "gcc" != NULL) ? (strcmp(cc, "gcc") != 0) : (cc != "gcc")) && ((cc != NULL && "cl" != NULL) ? (strcmp(cc, "cl") != 0) : (cc != "cl"))) && ((cc != NULL && "clang" != NULL) ? (strcmp(cc, "clang") != 0) : (cc != "clang")))) {
+#line 265 "src/main.vl"
+            println_str(velo_str_format("[Velo Error] Unknown C compiler backend '%s'. Expected 'gcc', 'clang', or 'cl'.", (const char*)(cc)));
 #line 266 "src/main.vl"
-        if ((((debug_mode && release_mode) || (debug_mode && profile_mode)) || (release_mode && profile_mode))) {
-#line 267 "src/main.vl"
-            println_str("[Velo Error] Cannot combine conflicting build modes (--debug, --release, --profile)");
-#line 268 "src/main.vl"
             return 1;
         }
+#line 268 "src/main.vl"
+        if ((((debug_mode && release_mode) || (debug_mode && profile_mode)) || (release_mode && profile_mode))) {
+#line 269 "src/main.vl"
+            println_str("[Velo Error] Cannot combine conflicting build modes (--debug, --release, --profile)");
 #line 270 "src/main.vl"
-        const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
-#line 271 "src/main.vl"
-        if (profile_mode) {
+            return 1;
+        }
 #line 272 "src/main.vl"
+        const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
+#line 273 "src/main.vl"
+        if (profile_mode) {
+#line 274 "src/main.vl"
             StringBuilder p_sb = create_sb((((usize)strlen(opt_flags)) + 16));
-#line 273 "src/main.vl"
+#line 275 "src/main.vl"
             sb_append_str((&(p_sb)), opt_flags);
-#line 273 "src/main.vl"
+#line 275 "src/main.vl"
             sb_append_str((&(p_sb)), " -pg");
-#line 273 "src/main.vl"
+#line 275 "src/main.vl"
             opt_flags = sb_to_string((&(p_sb)));
         }
-#line 275 "src/main.vl"
+#line 277 "src/main.vl"
         if (unsafe_heap) {
-#line 276 "src/main.vl"
+#line 278 "src/main.vl"
             StringBuilder u_sb = create_sb((((usize)strlen(opt_flags)) + 32));
-#line 277 "src/main.vl"
+#line 279 "src/main.vl"
             sb_append_str((&(u_sb)), opt_flags);
-#line 277 "src/main.vl"
+#line 279 "src/main.vl"
             sb_append_str((&(u_sb)), " -DVELO_UNSAFE_HEAP");
-#line 277 "src/main.vl"
+#line 279 "src/main.vl"
             opt_flags = sb_to_string((&(u_sb)));
         }
-#line 279 "src/main.vl"
-        const char* linker_flags = sb_to_string((&(linker_sb)));
-#line 280 "src/main.vl"
-        int32_t rc = 0;
 #line 281 "src/main.vl"
+        const char* linker_flags = sb_to_string((&(linker_sb)));
+#line 282 "src/main.vl"
+        int32_t rc = 0;
+#line 283 "src/main.vl"
         {
             size_t __zone_wm_5 = velo_zone_push();
-#line 282 "src/main.vl"
-            rc = test_target_opts(target_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives);
+#line 284 "src/main.vl"
+            rc = test_target_all_opts(target_path, unsafe_index, opt_flags, linker_flags, filter_arg, cc, no_line_directives, strict_safety, exact_filter);
             velo_zone_pop(__zone_wm_5);
         }
-#line 284 "src/main.vl"
+#line 286 "src/main.vl"
         return rc;
     }
-#line 287 "src/main.vl"
+#line 289 "src/main.vl"
     if (((cmd != NULL && "pkg" != NULL) ? (strcmp(cmd, "pkg") == 0) : (cmd == "pkg"))) {
-#line 288 "src/main.vl"
+#line 290 "src/main.vl"
         return handle_pkg_command(argc, ((const char**)(argv)), unsafe_index);
     }
-#line 291 "src/main.vl"
+#line 293 "src/main.vl"
     if (((cmd != NULL && "fmt" != NULL) ? (strcmp(cmd, "fmt") == 0) : (cmd == "fmt"))) {
-#line 292 "src/main.vl"
+#line 294 "src/main.vl"
         return handle_fmt_cmd(argc, ((const char**)(argv)));
     }
-#line 295 "src/main.vl"
+#line 297 "src/main.vl"
     println_str(velo_str_format("[Velo Error] Unknown command: '%s'. Run 'velo help' for usage.", (const char*)(cmd)));
-#line 296 "src/main.vl"
+#line 298 "src/main.vl"
     return 1;
     return 0;
 }

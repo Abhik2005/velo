@@ -109,6 +109,9 @@ class GdbMiDebugSession extends EventEmitter {
         this._initArgs = null;
         this._lldbProc = null;
         this._lldbBuf = Buffer.alloc(0);
+        this._lldbInternalSeq = -1;
+        this._lldbSwallowSeqs = new Set();
+        this._lldbLaunchSent = false;
     }
 
     _findLldbDap(gdbPath) {
@@ -215,11 +218,13 @@ class GdbMiDebugSession extends EventEmitter {
                 case "stackTrace":
                     await this._onStackTrace(req);
                     break;
-                case "scopes":
+                case "scopes": {
+                    const frameId = (req.arguments && typeof req.arguments.frameId === "number") ? req.arguments.frameId : 0;
                     this.sendResponse(req, {
-                        scopes: [{ name: "Locals", variablesReference: 1, expensive: false }],
+                        scopes: [{ name: "Locals", variablesReference: frameId + 1, expensive: false }],
                     });
                     break;
+                }
                 case "variables":
                     await this._onVariables(req);
                     break;
@@ -265,11 +270,12 @@ class GdbMiDebugSession extends EventEmitter {
         if (!program) throw new Error("Missing 'program' in launch configuration");
         const cwd = args.cwd || path.dirname(program);
         const veloPath = args.compilerPath || "velo";
+        const compilerArgs = Array.isArray(args.compilerArgs) ? args.compilerArgs : [];
         const gdbPath = args.gdbPath || (fs.existsSync("C:\\msys64\\ucrt64\\bin\\gdb.exe") ? "C:\\msys64\\ucrt64\\bin\\gdb.exe" : "gdb");
 
         if (program.endsWith(".vl")) {
             const outBin = path.join(os.tmpdir(), `velo-dbg-${process.pid}-${Date.now()}${process.platform === "win32" ? ".exe" : ""}`);
-            const buildArgs = ["build", program, "--debug", ...(args.strictSafety ? ["--strict-safety"] : []), "-o", outBin];
+            const buildArgs = [...compilerArgs, "build", program, "--debug", ...(args.strictSafety ? ["--strict-safety"] : []), "-o", outBin];
             await new Promise((resolve, reject) => {
                 child_process.execFile(veloPath, buildArgs, { cwd, timeout: 30000 }, (err, stdout, stderr) => {
                     if (stdout) this.sendEvent("output", { category: "stdout", output: stdout });
@@ -287,6 +293,16 @@ class GdbMiDebugSession extends EventEmitter {
         const lldbBin = this._findLldbDap(args.gdbPath);
         if (lldbBin) {
             this._lldbProc = child_process.spawn(lldbBin, [], { cwd, stdio: ["pipe", "pipe", "pipe"] });
+            const forwardDap = (m) => {
+                if (!this._lldbProc || !this._lldbProc.stdin.writable) return;
+                const b = Buffer.from(JSON.stringify(m), "utf8");
+                this._lldbProc.stdin.write(`Content-Length: ${b.length}\r\n\r\n`);
+                this._lldbProc.stdin.write(b);
+            };
+            const launchArgs = Object.assign({}, args, { program: this._exePath });
+            const initSeq = this._lldbInternalSeq--;
+            this._lldbSwallowSeqs.add(initSeq);
+            const launchReq = Object.assign({}, req, { arguments: launchArgs });
             this._lldbProc.stdout.on("data", (d) => {
                 this._lldbBuf = Buffer.concat([this._lldbBuf, d]);
                 while (true) {
@@ -298,17 +314,34 @@ class GdbMiDebugSession extends EventEmitter {
                     if (this._lldbBuf.length < sep + 4 + len) break;
                     const body = this._lldbBuf.slice(sep + 4, sep + 4 + len).toString("utf8");
                     this._lldbBuf = this._lldbBuf.slice(sep + 4 + len);
-                    try { this._send(JSON.parse(body)); } catch (_) {}
+                    try {
+                        const msg = JSON.parse(body);
+                        if (msg.type === "response" && this._lldbSwallowSeqs.has(msg.request_seq)) {
+                            this._lldbSwallowSeqs.delete(msg.request_seq);
+                            if (msg.request_seq === initSeq && !this._lldbLaunchSent) {
+                                this._lldbLaunchSent = true;
+                                for (const [filePath, bps] of this._breakpoints.entries()) {
+                                    const bpSeq = this._lldbInternalSeq--;
+                                    this._lldbSwallowSeqs.add(bpSeq);
+                                    forwardDap({
+                                        seq: bpSeq, type: "request", command: "setBreakpoints",
+                                        arguments: { source: { path: filePath }, breakpoints: bps.map((b) => ({ line: b.line })) },
+                                    });
+                                }
+                                forwardDap(launchReq);
+                            }
+                            continue;
+                        }
+                        if (msg.type === "event" && msg.event === "initialized") {
+                            continue;
+                        }
+                        msg.seq = this._seq++;
+                        this._send(msg);
+                    } catch (_) {}
                 }
             });
             this._lldbProc.on("exit", () => this.sendEvent("terminated"));
-            const forwardDap = (m) => {
-                const b = Buffer.from(JSON.stringify(m), "utf8");
-                this._lldbProc.stdin.write(`Content-Length: ${b.length}\r\n\r\n`);
-                this._lldbProc.stdin.write(b);
-            };
-            forwardDap({ seq: 0, type: "request", command: "initialize", arguments: this._initArgs || {} });
-            forwardDap(Object.assign({}, req, { arguments: Object.assign({}, args, { program: this._exePath }) }));
+            forwardDap({ seq: initSeq, type: "request", command: "initialize", arguments: this._initArgs || {} });
             return;
         }
 
@@ -321,12 +354,25 @@ class GdbMiDebugSession extends EventEmitter {
             this.sendEvent("terminated");
         });
         await this.miCommand("-gdb-set mi-async off").catch(() => {});
+        if (Array.isArray(args.args) && args.args.length > 0) {
+            const quotedArgs = args.args.map((a) => `"${String(a).replace(/"/g, '\\"')}"`).join(" ");
+            await this.miCommand(`-exec-arguments ${quotedArgs}`).catch(() => {});
+        }
+        if (args.env && typeof args.env === "object") {
+            for (const [k, v] of Object.entries(args.env)) {
+                await this.miCommand(`-gdb-set environment ${k}=${String(v)}`).catch(() => {});
+            }
+        }
         if (args.stopOnEntry) {
             await this.miCommand("-break-insert -t main").catch(() => {});
         }
         for (const [file, bps] of this._breakpoints.entries()) {
             for (const bp of bps) {
-                await this.miCommand(`-break-insert "${file.replace(/\\/g, "/")}:${bp.line}"`).catch(() => {});
+                const bres = await this.miCommand(`-break-insert "${file.replace(/\\/g, "/")}:${bp.line}"`).catch(() => null);
+                bp.verified = !!bres;
+                if (bres && bres.body && bres.body.bkpt && bres.body.bkpt.line) {
+                    bp.line = parseInt(bres.body.bkpt.line, 10) || bp.line;
+                }
             }
         }
         this.sendResponse(req);
@@ -345,6 +391,9 @@ class GdbMiDebugSession extends EventEmitter {
                 for (const bp of bps) {
                     const res = await this.miCommand(`-break-insert "${f}:${bp.line}"`).catch(() => null);
                     bp.verified = !!res;
+                    if (res && res.body && res.body.bkpt && res.body.bkpt.line) {
+                        bp.line = parseInt(res.body.bkpt.line, 10) || bp.line;
+                    }
                 }
             }
         }
@@ -367,7 +416,11 @@ class GdbMiDebugSession extends EventEmitter {
     }
 
     async _onVariables(req) {
-        const res = await this.miCommand("-stack-list-variables --all-values").catch(() => ({ body: { variables: [] } }));
+        const ref = (req.arguments && typeof req.arguments.variablesReference === "number") ? req.arguments.variablesReference : 1;
+        const miCmd = ref > 1
+            ? `-stack-list-variables --thread 1 --frame ${ref - 1} --all-values`
+            : "-stack-list-variables --all-values";
+        const res = await this.miCommand(miCmd).catch(() => ({ body: { variables: [] } }));
         const vars = (res.body.variables || []).map((v) => ({
             name: String(v.name || ""),
             value: String(v.value || ""),
@@ -377,7 +430,11 @@ class GdbMiDebugSession extends EventEmitter {
     }
 
     async _onEvaluate(req) {
-        const expr = (req.arguments && req.arguments.expression) || "";
+        const args = req.arguments || {};
+        if (typeof args.frameId === "number" && args.frameId > 0) {
+            await this.miCommand(`-stack-select-frame ${args.frameId}`).catch(() => {});
+        }
+        const expr = args.expression || "";
         const res = await this.miCommand(`-data-evaluate-expression "${expr.replace(/"/g, '\\"')}"`);
         this.sendResponse(req, { result: String(res.body.value || ""), variablesReference: 0 });
     }

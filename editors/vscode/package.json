@@ -7,7 +7,7 @@
   "icon": "icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/velo-lang/velo"
+    "url": "https://github.com/velo-compiler/velo"
   },
   "engines": {
     "vscode": "^1.60.0"
@@ -96,9 +96,9 @@
             "lsp"
           ],
           "enumDescriptions": [
-            "Highlighting and snippets only (v0.2 behavior, default).",
+            "Highlighting and snippets only (v0.2 behavior).",
             "Run `velo check --json` on save/open and report compiler diagnostics in Problems.",
-            "Embedded Python LSP server: live diagnostics, outline, hover, go-to-definition, completions (uses the Python compiler)."
+            "Language Server mode (default): live diagnostics, outline, hover, definition, references, rename, formatting, inlay hints, signature help, semantic tokens, and code actions."
           ],
           "default": "lsp",
           "description": "Editor integration mode."
@@ -121,12 +121,12 @@
         "velo.pythonPath": {
           "type": "string",
           "default": "python",
-          "description": "Interpreter used to launch the embedded LSP server (velo.mode \"lsp\"). Examples: \"python\", or an absolute path like \"C:/Python311/python.exe\"."
+          "description": "Python interpreter used when velo.lspServer is set to 'python' (legacy fallback server)."
         },
         "velo.repoPath": {
           "type": "string",
           "default": "",
-          "description": "Checkout root containing velo/ (the Python compiler package) for velo.mode \"lsp\"; e.g. \"C:/projects/easylang\". LSP diagnostics come from the Python compiler."
+          "description": "Repository checkout root (used to locate bin/velo or the legacy Python fallback velo/ package)."
         },
         "velo.compilerPath": {
           "type": "string",
@@ -171,7 +171,7 @@
     "debuggers": [
       {
         "type": "velo",
-        "label": "Velo Debug (GDB/MI)",
+        "label": "Velo Debug (GDB / LLDB)",
         "languages": [
           "velo"
         ],
@@ -185,6 +185,18 @@
                 "type": "string",
                 "description": "Path to .vl source file or compiled executable",
                 "default": "${file}"
+              },
+              "args": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Command-line arguments passed to the debugged program",
+                "default": []
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": { "type": "string" },
+                "description": "Environment variables for the debugged program",
+                "default": {}
               },
               "cwd": {
                 "type": "string",

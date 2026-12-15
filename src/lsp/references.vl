@@ -134,13 +134,13 @@ act lsp_handle_references(state: @LspServerState, id_node: @JsonValue, params: @
     mut end_col: i32 = 0
     if !lsp_extract_word_at_pos(text, line0, char0, word_buf, @start_col, @end_col, false) {
         lsp_send_empty_references(id_node)
-        if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+        if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
         return
     }
     let name = word_buf as string
     if lsp_is_reserved_keyword(name) {
         lsp_send_empty_references(id_node)
-        if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+        if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
         return
     }
 
@@ -228,7 +228,7 @@ act lsp_handle_references(state: @LspServerState, id_node: @JsonValue, params: @
     }
 
     if needs_free {
-        mem.free(text as @u8)
+        heap_free_str(text)
         mem.free(uri_str as @u8)
     }
 }

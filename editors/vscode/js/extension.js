@@ -329,7 +329,10 @@ function activate(context) {
     function findNativeCompiler(compilerSetting, repoPath) {
         const fs = require("fs");
         if (compilerSetting && compilerSetting !== "velo") {
-            return compilerSetting;
+            const hasSep = compilerSetting.includes("/") || compilerSetting.includes("\\");
+            if (!hasSep || fs.existsSync(compilerSetting)) {
+                return compilerSetting;
+            }
         }
         if (repoPath) {
             const p = path.join(repoPath, "bin", process.platform === "win32" ? "velo.exe" : "velo");
@@ -370,13 +373,32 @@ function activate(context) {
 
         let client = null;
         let closed = false;
+        let restartTimer = null;
+        const restartTimes = [];
         const pendingSends = [];
 
-        const uriToFsPath = (uri) => uri.fsPath;
-
         function startClient() {
-            const cwd = (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0])
-                ? vscode.workspace.workspaceFolders[0].uri.fsPath : undefined;
+            const wf = (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0]) || null;
+            const cwd = wf ? wf.uri.fsPath : undefined;
+            const rootUri = (wf && wf.uri && typeof wf.uri.toString === "function") ? wf.uri.toString() : undefined;
+            const handleUnexpectedExit = (code) => {
+                if (activeLspClient === client) activeLspClient = null;
+                client = null;
+                collection.clear();
+                if (closed) return;
+                const now = Date.now();
+                while (restartTimes.length > 0 && now - restartTimes[0] > 60000) restartTimes.shift();
+                if (restartTimes.length >= 3) {
+                    channel.appendLine(`LSP server exited (code ${code}); restart limit reached.`);
+                    return;
+                }
+                restartTimes.push(now);
+                channel.appendLine(`LSP server exited unexpectedly (code ${code}); restarting in 1s...`);
+                restartTimer = setTimeout(() => {
+                    restartTimer = null;
+                    if (!closed) startClient();
+                }, 1000);
+            };
             let startOpts;
             if (useNative) {
                 channel.appendLine(`Starting Native Velo LSP server: ${nativeBin} lsp`);
@@ -385,8 +407,9 @@ function activate(context) {
                     args: ["lsp"],
                     repoPath: repoPath || cwd || "",
                     cwd: cwd || repoPath || undefined,
+                    rootUri,
                     log: (line) => channel.appendLine(line),
-                    onExit: () => collection.clear(),
+                    onExit: handleUnexpectedExit,
                 };
             } else {
                 channel.appendLine(`Starting Python LSP server: ${setting("pythonPath", "python")} ${SERVER_SCRIPT}`);
@@ -395,8 +418,9 @@ function activate(context) {
                     serverPath: SERVER_SCRIPT,
                     repoPath,
                     cwd: cwd || repoPath,
+                    rootUri,
                     log: (line) => channel.appendLine(line),
-                    onExit: () => collection.clear(),
+                    onExit: handleUnexpectedExit,
                 };
             }
             LspClient.start(startOpts).then((ready) => {
@@ -681,6 +705,7 @@ function activate(context) {
         return {
             dispose() {
                 closed = true;
+                if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
                 for (const d of subscriptions) { try { d.dispose(); } catch (_) { /* noop */ } }
                 for (const t of timers.values()) clearTimeout(t);
                 timers.clear();
@@ -698,7 +723,12 @@ function activate(context) {
 
     context.subscriptions.push(
         vscode.workspace.onDidChangeConfiguration((event) => {
-            if (event.affectsConfiguration("velo")) {
+            const needsRelaunch = [
+                "velo.mode", "velo.lspServer", "velo.compilerPath",
+                "velo.compilerArgs", "velo.pythonPath", "velo.repoPath",
+            ].some((k) => event.affectsConfiguration(k))
+                || (setting("mode", "off") === "check" && event.affectsConfiguration("velo.strictSafety"));
+            if (needsRelaunch) {
                 relaunch();
             }
         })
@@ -860,8 +890,16 @@ function activate(context) {
     // Command Palette integration
     // -------------------------------------------------------------------
     if (vscode.commands && typeof vscode.commands.registerCommand === "function") {
+        const quoteArg = (s) => {
+            const str = String(s || "");
+            if (/[\s"&|<>^()]/.test(str)) {
+                return `"${str.replace(/"/g, '\\"')}"`;
+            }
+            return str;
+        };
+
         const getCompiler = () => {
-            const compilerPath = setting("compilerPath", "velo");
+            const compilerPath = findNativeCompiler(setting("compilerPath", "velo"), setting("repoPath", ""));
             const compilerArgs = setting("compilerArgs", []) || [];
             const strictSafety = !!setting("strictSafety", false);
             return { compilerPath, compilerArgs, strictSafety };
@@ -905,7 +943,7 @@ function activate(context) {
                     return;
                 }
                 const { compilerPath, compilerArgs, strictSafety } = getCompiler();
-                const cmdParts = [compilerPath, ...compilerArgs, "run", ...(strictSafety ? ["--strict-safety"] : []), `"${file}"`];
+                const cmdParts = [quoteArg(compilerPath), ...compilerArgs.map(quoteArg), "run", ...(strictSafety ? ["--strict-safety"] : []), quoteArg(file)];
                 runTerminal(cmdParts.join(" "), getCwd());
             })
         );
@@ -918,7 +956,7 @@ function activate(context) {
                     return;
                 }
                 const { compilerPath, compilerArgs, strictSafety } = getCompiler();
-                const cmdParts = [compilerPath, ...compilerArgs, "build", ...(strictSafety ? ["--strict-safety"] : []), `"${file}"`];
+                const cmdParts = [quoteArg(compilerPath), ...compilerArgs.map(quoteArg), "build", ...(strictSafety ? ["--strict-safety"] : []), quoteArg(file)];
                 runTerminal(cmdParts.join(" "), getCwd());
             })
         );
@@ -931,7 +969,7 @@ function activate(context) {
                     return;
                 }
                 const { compilerPath, compilerArgs, strictSafety } = getCompiler();
-                const cmdParts = [compilerPath, ...compilerArgs, "test", ...(strictSafety ? ["--strict-safety"] : []), `"${file}"`];
+                const cmdParts = [quoteArg(compilerPath), ...compilerArgs.map(quoteArg), "test", ...(strictSafety ? ["--strict-safety"] : []), quoteArg(file)];
                 runTerminal(cmdParts.join(" "), getCwd());
             })
         );
@@ -971,7 +1009,7 @@ function activate(context) {
         context.subscriptions.push(
             vscode.commands.registerCommand("velo.pkg.run", () => {
                 const { compilerPath, compilerArgs } = getCompiler();
-                const cmdParts = [compilerPath, ...compilerArgs, "pkg", "run"];
+                const cmdParts = [quoteArg(compilerPath), ...compilerArgs.map(quoteArg), "pkg", "run"];
                 runTerminal(cmdParts.join(" "), getCwd());
             })
         );
@@ -979,7 +1017,7 @@ function activate(context) {
         context.subscriptions.push(
             vscode.commands.registerCommand("velo.pkg.build", () => {
                 const { compilerPath, compilerArgs } = getCompiler();
-                const cmdParts = [compilerPath, ...compilerArgs, "pkg", "build"];
+                const cmdParts = [quoteArg(compilerPath), ...compilerArgs.map(quoteArg), "pkg", "build"];
                 runTerminal(cmdParts.join(" "), getCwd());
             })
         );
@@ -987,7 +1025,7 @@ function activate(context) {
         context.subscriptions.push(
             vscode.commands.registerCommand("velo.pkg.check", () => {
                 const { compilerPath, compilerArgs } = getCompiler();
-                const cmdParts = [compilerPath, ...compilerArgs, "pkg", "check"];
+                const cmdParts = [quoteArg(compilerPath), ...compilerArgs.map(quoteArg), "pkg", "check"];
                 runTerminal(cmdParts.join(" "), getCwd());
             })
         );
@@ -997,8 +1035,8 @@ function activate(context) {
                 const file = fileArg || activeFilePath();
                 if (!file) return;
                 const { compilerPath, compilerArgs, strictSafety } = getCompiler();
-                const filterFlags = testName ? ["--filter", `"${testName}"`] : [];
-                const cmdParts = [compilerPath, ...compilerArgs, "test", ...(strictSafety ? ["--strict-safety"] : []), ...filterFlags, `"${file}"`];
+                const filterFlags = testName ? ["--filter", quoteArg(testName), "--exact"] : [];
+                const cmdParts = [quoteArg(compilerPath), ...compilerArgs.map(quoteArg), "test", ...(strictSafety ? ["--strict-safety"] : []), ...filterFlags, quoteArg(file)];
                 runTerminal(cmdParts.join(" "), getCwd());
             })
         );
@@ -1048,11 +1086,15 @@ function activate(context) {
     if (vscode.languages && typeof vscode.languages.registerDocumentFormattingEditProvider === "function") {
         context.subscriptions.push(
             vscode.languages.registerDocumentFormattingEditProvider("velo", {
-                provideDocumentFormattingEdits(doc) {
+                provideDocumentFormattingEdits(doc, options) {
+                    const fmtOpts = {
+                        tabSize: (options && typeof options.tabSize === "number") ? options.tabSize : 4,
+                        insertSpaces: !(options && options.insertSpaces === false),
+                    };
                     if (activeLspClient && isEligible(doc)) {
                         return activeLspClient.request("textDocument/formatting", {
                             textDocument: { uri: doc.uri.toString() },
-                            options: { tabSize: 4, insertSpaces: true },
+                            options: fmtOpts,
                         }).then((edits) => (edits || []).map((e) => {
                             const r = (vscode.Position && vscode.Range.length < 4)
                                 ? new vscode.Range(
@@ -1071,8 +1113,9 @@ function activate(context) {
                     try { fs.writeFileSync(tmp, orig, "utf8"); } catch (_) { return []; }
                     const compilerPath = findNativeCompiler(setting("compilerPath", "velo"), setting("repoPath", ""));
                     const compilerArgs = setting("compilerArgs", []) || [];
+                    const strictSafety = !!setting("strictSafety", false);
                     return new Promise((resolve) => {
-                        child_process.execFile(compilerPath, [...compilerArgs, "fmt", tmp], { timeout: CHECK_TIMEOUT_MS }, () => {
+                        child_process.execFile(compilerPath, [...compilerArgs, ...(strictSafety ? ["--strict-safety"] : []), "fmt", tmp], { timeout: CHECK_TIMEOUT_MS }, () => {
                             let formatted = orig;
                             try { formatted = fs.readFileSync(tmp, "utf8"); } catch (_) {}
                             try { fs.unlinkSync(tmp); } catch (_) {}
@@ -1136,6 +1179,9 @@ function activate(context) {
                     }
                     if (!out.compilerPath) {
                         out.compilerPath = findNativeCompiler(setting("compilerPath", "velo"), setting("repoPath", ""));
+                    }
+                    if (!Array.isArray(out.compilerArgs)) {
+                        out.compilerArgs = setting("compilerArgs", []) || [];
                     }
                     if (!out.gdbPath) {
                         const gp = setting("gdbPath", "");
@@ -1211,9 +1257,14 @@ function activate(context) {
             if (typeof vscode.workspace.findFiles !== "function") return;
             const fs = require("fs");
             const uris = await vscode.workspace.findFiles("**/*.vl", "{**/node_modules/**,**/.git/**,**/bin/**,**/website/**}");
+            const seenIds = new Set();
             for (const u of uris) {
+                seenIds.add(u.toString());
                 try { parseTestsInDoc(u, fs.readFileSync(u.fsPath, "utf8")); } catch (_) {}
             }
+            const staleIds = [];
+            ctrl.items.forEach((it) => { if (!seenIds.has(it.id)) staleIds.push(it.id); });
+            for (const id of staleIds) ctrl.items.delete(id);
         };
 
         ctrl.resolveHandler = async (item) => {
@@ -1230,6 +1281,20 @@ function activate(context) {
         context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((doc) => {
             if (isEligible(doc) && typeof doc.getText === "function") parseTestsInDoc(doc.uri, doc.getText());
         }));
+        if (typeof vscode.workspace.onDidChangeTextDocument === "function") {
+            context.subscriptions.push(vscode.workspace.onDidChangeTextDocument((ev) => {
+                if (ev.document && isEligible(ev.document) && typeof ev.document.getText === "function") {
+                    parseTestsInDoc(ev.document.uri, ev.document.getText());
+                }
+            }));
+        }
+        if (typeof vscode.workspace.onDidDeleteFiles === "function") {
+            context.subscriptions.push(vscode.workspace.onDidDeleteFiles((ev) => {
+                for (const u of ev.files || []) {
+                    if (u) ctrl.items.delete(u.toString());
+                }
+            }));
+        }
 
         ctrl.createRunProfile("Run Velo Tests", vscode.TestRunProfileKind.Run, async (request, token) => {
             const run = ctrl.createTestRun(request);
@@ -1241,25 +1306,47 @@ function activate(context) {
             if (request.include) request.include.forEach(enqueue);
             else ctrl.items.forEach(enqueue);
 
+            const byFile = new Map();
+            for (const testItem of queue) {
+                const file = testItem.uri ? testItem.uri.fsPath : "";
+                if (!byFile.has(file)) byFile.set(file, []);
+                byFile.get(file).push(testItem);
+            }
+
             const compilerPath = findNativeCompiler(setting("compilerPath", "velo"), setting("repoPath", ""));
             const compilerArgs = setting("compilerArgs", []) || [];
             const strictSafety = !!setting("strictSafety", false);
 
-            for (const testItem of queue) {
+            for (const [file, items] of byFile.entries()) {
                 if (token && token.isCancellationRequested) break;
-                run.started(testItem);
+                for (const testItem of items) run.started(testItem);
                 const t0 = Date.now();
-                const file = testItem.uri ? testItem.uri.fsPath : "";
-                const args = [...compilerArgs, "test", ...(strictSafety ? ["--strict-safety"] : []), "--filter", testItem.label, file];
+                const isSingle = items.length === 1;
+                const args = [
+                    ...compilerArgs,
+                    "test",
+                    ...(strictSafety ? ["--strict-safety"] : []),
+                    ...(isSingle ? ["--filter", items[0].label, "--exact"] : []),
+                    file,
+                ];
                 await new Promise((resolve) => {
                     child_process.execFile(compilerPath, args, { cwd: file ? path.dirname(file) : undefined, timeout: CHECK_TIMEOUT_MS * 2 }, (err, stdout, stderr) => {
                         const dt = Date.now() - t0;
                         const outText = String(stdout || "") + String(stderr || "");
-                        if (err) {
-                            const msg = vscode.TestMessage ? new vscode.TestMessage(outText || err.message) : { message: outText || err.message };
-                            run.failed(testItem, msg, dt);
-                        } else {
-                            run.passed(testItem, dt);
+                        const perTestDt = Math.max(1, Math.round(dt / items.length));
+                        const statuses = new Map();
+                        for (const line of String(stdout || "").split(/\r?\n/)) {
+                            const m = line.match(/^test\s+"(.+)"\s+\.\.\.\s+(ok|FAILED)\s*$/);
+                            if (m) statuses.set(m[1], m[2]);
+                        }
+                        for (const testItem of items) {
+                            const st = statuses.get(testItem.label);
+                            if (st === "ok" || (!st && !err)) {
+                                run.passed(testItem, perTestDt);
+                            } else {
+                                const msg = vscode.TestMessage ? new vscode.TestMessage(outText || (err && err.message) || "Test failed") : { message: outText || (err && err.message) || "Test failed" };
+                                run.failed(testItem, msg, perTestDt);
+                            }
                         }
                         resolve();
                     });

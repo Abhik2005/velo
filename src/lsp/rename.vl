@@ -68,14 +68,14 @@ act lsp_handle_prepare_rename(state: @LspServerState, id_node: @JsonValue, param
     let ok = lsp_extract_word_at_pos(text, line0, char0, word_buf, @start_col, @end_col, false)
     if !ok {
         lsp_send_null_rename(id_node)
-        if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+        if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
         return
     }
 
     let word = word_buf as string
     if lsp_is_reserved_keyword(word) {
         lsp_send_null_rename(id_node)
-        if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+        if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
         return
     }
 
@@ -95,7 +95,7 @@ act lsp_handle_prepare_rename(state: @LspServerState, id_node: @JsonValue, param
     lsp_send_payload(payload)
 
     if needs_free {
-        mem.free(text as @u8)
+        heap_free_str(text)
         mem.free(uri_str as @u8)
     }
 }
@@ -156,14 +156,14 @@ act lsp_handle_rename(state: @LspServerState, id_node: @JsonValue, params: @Json
     let ok = lsp_extract_word_at_pos(text, line0, char0, word_buf, @start_col, @end_col, false)
     if !ok {
         lsp_send_null_rename(id_node)
-        if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+        if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
         return
     }
 
     let old_name = word_buf as string
     if lsp_is_reserved_keyword(old_name) {
         lsp_send_null_rename(id_node)
-        if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+        if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
         return
     }
 
@@ -283,7 +283,7 @@ act lsp_handle_rename(state: @LspServerState, id_node: @JsonValue, params: @Json
     lsp_send_payload(payload)
 
     if needs_free {
-        mem.free(text as @u8)
+        heap_free_str(text)
         mem.free(uri_str as @u8)
     }
 }

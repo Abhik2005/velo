@@ -109,5 +109,5 @@ act lsp_handle_semantic_tokens(state: @LspServerState, id_node: @JsonValue, para
         sb_append_str(@sb, "]}}")
         lsp_send_payload(sb_to_string(@sb))
     }
-    if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+    if needs_free { heap_free_str(text); mem.free(uri_str as @u8) }
 }

@@ -322,7 +322,7 @@ act lsp_handle_completion(state: @LspServerState, id_node: @JsonValue, params: @
     diag_collector_clear()
 
     if needs_free {
-        mem.free(text as @u8)
+        heap_free_str(text)
         mem.free(uri_str as @u8)
     }
 }
