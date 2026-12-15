@@ -851,4 +851,167 @@ act main() -> i32 {
 #### Corrected Code
 Use `.@` only on pointer values (`@T`), or index supported arrays, pointers, collections, or strings.
 
+---
+
+### VELO-E0036: Optional value requires unwrapping before member access
+
+Optional values (`?T`) cannot have inner fields accessed directly without unwrapping.
+
+#### Erroneous Code
+```velo
+data Node { val: i32 }
+act f(n: ?@Node) -> i32 {
+    return n.val
+}
+```
+
+#### Corrected Code
+Unwrap with `??`, `!`, or check `.has` first.
+
+---
+
+### VELO-E0037: Invalid or incompatible 'or return' / 'or wrap' propagation
+
+`or return` and `or wrap` require an outcome operand inside a function returning a compatible (or auto-promotable) `T or E` outcome type.
+
+#### Erroneous Code
+```velo
+act inner() -> i32 or string { fail "bad" }
+act outer() -> i32 {
+    return inner() or return
+}
+```
+
+#### Corrected Code
+Return `T or string` / `T or Error` from `outer()`, or handle errors locally with `or <fallback>` / `or |err| { ... }`.
+
+---
+
+### VELO-E0038: Invalid outcome unwrap or combinator method call
+
+Outcome helper methods (`.is_ok()`, `.is_err()`, `.unwrap()`, `.expect(msg)`, `.unwrap_or(fallback)`) or `!` unwrap were invoked with invalid arguments or on a non-outcome type.
+
+#### Erroneous Code
+```velo
+act main() {
+    let n = 5!
+}
+```
+
+#### Corrected Code
+Invoke `!` or outcome methods only on `?T` or `T or E` values with matching arguments.
+
+---
+
+### VELO-E0039: Incompatible branch types in 'if' expression
+
+Value-producing `if c { a } else { b }` expressions require compatible branch types.
+
+#### Erroneous Code
+```velo
+act main() -> i32 {
+    let x = if true { 1 } else { "two" }
+    return 0
+}
+```
+
+#### Corrected Code
+Ensure both branches produce compatible types.
+
+---
+
+### VELO-E0040: Private or unimported module symbol access
+
+Declarations without `view` are private to their defining module; aliased or selective imports must qualify or list imported symbols explicitly.
+
+#### Erroneous Code
+```velo
+// Attempting to access a non-`view` declaration from another file
+```
+
+#### Corrected Code
+Mark exported declarations with `view` or reference via the configured module alias.
+
+---
+
+### VELO-E0041: Incompatible fallback or coalesce ('or' / '??') operand
+
+Fallback values in `expr or <fallback>` or `opt ?? <fallback>` must match the unwrapped value type.
+
+#### Erroneous Code
+```velo
+act f() -> i32 or string { fail "err" }
+act main() {
+    let x = f() or "wrong"
+}
+```
+
+#### Corrected Code
+Supply a fallback expression matching the success type (or a compatible chained outcome).
+
+---
+
+### VELO-E0042: Pointer arithmetic requires 'unsafe { ... }' under --strict-safety
+
+Raw pointer offset arithmetic is disallowed outside `unsafe { ... }` when compiling with `--strict-safety`.
+
+#### Erroneous Code
+```velo
+act f(p: @i32) -> @i32 { return p + 1 }
+```
+
+#### Corrected Code
+Enclose pointer arithmetic in `unsafe { ... }`.
+
+---
+
+### VELO-E0043: Pattern type mismatch in 'on' statement
+
+A case pattern in `on <expr> { ... }` does not match the scrutinee type.
+
+#### Erroneous Code
+```velo
+act main() {
+    on "hi" {
+        1 => {}
+    }
+}
+```
+
+#### Corrected Code
+Match only patterns compatible with the scrutinee expression's type.
+
+---
+
+### VELO-E0044: Invalid 'defer' transfer or cleanup expression
+
+Control transfers (`return`, `fail`, `break`, `continue`) are disallowed inside `defer`.
+
+#### Erroneous Code
+```velo
+act main() {
+    defer return
+}
+```
+
+#### Corrected Code
+Perform cleanup calls only inside `defer`, keeping control transfers in the function body.
+
+---
+
+### VELO-E0045: Invalid 'or |err|' catch handler
+
+Catch handlers (`or |err| { ... }` or `or |err| <expr>`) require a `T or E` operand and must diverge or yield a value compatible with `T`.
+
+#### Erroneous Code
+```velo
+act main() {
+    let x = 42 or |e| 0
+}
+```
+
+#### Corrected Code
+Attach `or |err| ...` to an expression producing `T or E` and return/yield a compatible fallback value of type `T`.
+
+
 

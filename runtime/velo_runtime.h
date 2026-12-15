@@ -3947,4 +3947,21 @@ static inline size_t velo_arr_idx(int64_t idx, size_t len) {
     return (size_t)idx;
 }
 
+static inline void velo_panic_outcome_str(const char* file, int line, int col, const char* msg, const char* err_str) {
+    if (err_str && err_str[0] != '\0') {
+        fprintf(stderr, "[Velo Panic] %s: %s (at %s:%d:%d)\n",
+                msg ? msg : "Outcome unwrap failed", err_str, file ? file : "<unknown>", line, col);
+    } else {
+        fprintf(stderr, "[Velo Panic] %s (at %s:%d:%d)\n",
+                msg ? msg : "Outcome unwrap failed", file ? file : "<unknown>", line, col);
+    }
+    exit(1);
+}
+
+static inline void velo_panic_outcome_i64(const char* file, int line, int col, const char* msg, int64_t code) {
+    fprintf(stderr, "[Velo Panic] %s: error code %lld (at %s:%d:%d)\n",
+            msg ? msg : "Outcome unwrap failed", (long long)code, file ? file : "<unknown>", line, col);
+    exit(1);
+}
+
 #endif // VELO_RUNTIME_H

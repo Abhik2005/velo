@@ -12,6 +12,7 @@ use "codegen_types.vl"
 use "codegen_line.vl"
 use "codegen_expr.vl"
 use "codegen_stmt.vl"
+use "outcome_promo_gen.vl"
 
 data TupleTypeNode {
     type_name: string
@@ -74,8 +75,11 @@ act scan_expr_tuple_types(e: @ExprNode, list: @@TupleTypeNode) {
     } else if e.kind == EXPR_BINARY {
         scan_expr_tuple_types(e.left, list)
         scan_expr_tuple_types(e.right, list)
-    } else if e.kind == EXPR_UNARY or e.kind == EXPR_DEREF or e.kind == EXPR_ADDRESS_OF or e.kind == EXPR_CAST or e.kind == EXPR_OR_RETURN or e.kind == EXPR_UNWRAP {
+    } else if e.kind == EXPR_UNARY or e.kind == EXPR_DEREF or e.kind == EXPR_ADDRESS_OF or e.kind == EXPR_CAST or e.kind == EXPR_UNWRAP {
         scan_expr_tuple_types(e.operand, list)
+    } else if e.kind == EXPR_OR_RETURN {
+        scan_expr_tuple_types(e.operand, list)
+        if e.right != null { scan_expr_tuple_types(e.right, list) }
     } else if e.kind == EXPR_OR_CATCH {
         scan_expr_tuple_types(e.operand, list)
         scan_expr_tuple_types(e.right, list)
@@ -275,7 +279,9 @@ act emit_destructure_stmt(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode,
             emit_c_cleanup(sb, st, cur_d, indent + 1, defers)
             cur_d = cur_d.next
         }
-        sb_append_indent(sb, indent + 1); sb_append_str(sb, "return ("); sb_append_str(sb, ret_c); sb_append_str(sb, "){ .ok = false, .as = { .err = __or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err } };\n")
+        sb_append_indent(sb, indent + 1); sb_append_str(sb, "return ("); sb_append_str(sb, ret_c); sb_append_str(sb, "){ .ok = false, .as = { .err = ")
+        emit_promoted_or_err(sb, st, tmp_id, or_type_error(op_t), or_type_error(st.current_func_ret_type), stmt.val_expr.right, stmt.line)
+        sb_append_str(sb, " } };\n")
         sb_append_indent(sb, indent); sb_append_str(sb, "}\n")
 
         mut cur_p = stmt.first_param

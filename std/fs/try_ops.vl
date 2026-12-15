@@ -1,0 +1,102 @@
+// std.fs.try_ops — Composable `T or Error` companion filesystem APIs.
+use "../error.vl"
+use "../mem/ops.vl"
+use "stat.vl"
+use "ops.vl"
+
+view act fs_try_stat(path: string) -> FileStat or Error {
+    if path == null or raw_str_len(path as @u8) == 0 {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "empty filesystem path")
+    }
+    let st = fs_stat_str(path)
+    if !st.exists {
+        fail error_with_kind(ErrorKind.NotFound, 2, "path not found: {path}")
+    }
+    return st
+}
+
+view act fs_try_size(path: string) -> i64 or Error {
+    let st = fs_try_stat(path) or return
+    return st.size
+}
+
+view act fs_try_read_file(path: string) -> string or Error {
+    if path == null or raw_str_len(path as @u8) == 0 {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "empty file path")
+    }
+    if !fs_exists(path) {
+        fail error_with_kind(ErrorKind.NotFound, 2, "file not found: {path}")
+    }
+    let s = fs_read_to_str(path)
+    if s == null {
+        fail error_with_kind(ErrorKind.Io, 5, "failed to read file: {path}")
+    }
+    return s
+}
+
+view act fs_try_write_file(path: string, content: string) -> void or Error {
+    if path == null or raw_str_len(path as @u8) == 0 {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "empty file path")
+    }
+    if !fs_write_str(path, content) {
+        fail error_with_kind(ErrorKind.Io, 5, "failed to write file: {path}")
+    }
+    return
+}
+
+view act fs_try_append_file(path: string, content: string) -> void or Error {
+    let res = fs_append_file(path, content)
+    if !res.ok {
+        fail error_with_kind(ErrorKind.Io, 5, "{res.err}: {path}")
+    }
+    return
+}
+
+view act fs_try_remove(path: string) -> void or Error {
+    if path == null or raw_str_len(path as @u8) == 0 {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "empty file path")
+    }
+    if !fs_exists(path) {
+        fail error_with_kind(ErrorKind.NotFound, 2, "file not found: {path}")
+    }
+    if !fs_remove_file_str(path) {
+        fail error_with_kind(ErrorKind.Io, 5, "failed to remove file: {path}")
+    }
+    return
+}
+
+view act fs_try_copy(src: string, dst: string) -> void or Error {
+    if src == null or raw_str_len(src as @u8) == 0 or dst == null or raw_str_len(dst as @u8) == 0 {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "empty source or destination path")
+    }
+    if !fs_exists(src) {
+        fail error_with_kind(ErrorKind.NotFound, 2, "source file not found: {src}")
+    }
+    if !fs_copy_file_str(src, dst, true) {
+        fail error_with_kind(ErrorKind.Io, 5, "failed to copy '{src}' to '{dst}'")
+    }
+    return
+}
+
+view act fs_try_rename(src: string, dst: string) -> void or Error {
+    if src == null or raw_str_len(src as @u8) == 0 or dst == null or raw_str_len(dst as @u8) == 0 {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "empty source or destination path")
+    }
+    if !fs_exists(src) {
+        fail error_with_kind(ErrorKind.NotFound, 2, "source path not found: {src}")
+    }
+    if !fs_rename_str(src, dst) {
+        fail error_with_kind(ErrorKind.Io, 5, "failed to rename '{src}' to '{dst}'")
+    }
+    return
+}
+
+view act fs_try_create_dir(path: string) -> void or Error {
+    if path == null or raw_str_len(path as @u8) == 0 {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "empty directory path")
+    }
+    if !fs_create_dir_all(path) {
+        fail error_with_kind(ErrorKind.Io, 5, "failed to create directory: {path}")
+    }
+    return
+}

@@ -112,6 +112,12 @@ act parse_logical_or(p: @Parser) -> @ExprNode {
         let op_tok = parser_advance(p)
         if parser_match(p, TOK_RETURN) {
             expr = make_or_return_expr(expr, op_tok.line, op_tok.col)
+        } else if parser_check(p, TOK_IDENTIFIER) and copy_slice_to_string(p.source, parser_peek(p, 0).start, parser_peek(p, 0).length) == "wrap" {
+            parser_advance(p)
+            let ctx_expr = parse_logical_and(p)
+            mut wrap_node = make_or_return_expr(expr, op_tok.line, op_tok.col)
+            wrap_node.right = ctx_expr
+            expr = wrap_node
         } else if parser_match(p, TOK_PIPE) {
             let err_tok = parser_consume(p, TOK_IDENTIFIER, "Expected error binding identifier after '|'")
             let err_name = copy_slice_to_string(p.source, err_tok.start, err_tok.length)

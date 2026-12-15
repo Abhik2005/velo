@@ -18,6 +18,9 @@ view data Error {
     message: string = ""
     context: string = ""
     cause: @Error
+    at_file: string = ""
+    at_line: i32 = 0
+    trace: string = ""
 }
 
 // Returns human-readable label for an `ErrorKind` variant.
@@ -57,22 +60,79 @@ view act error_with_kind(kind: ErrorKind, code: i32, message: string) -> Error {
     }
 }
 
-// Prepends contextual information to a value `Error` without heap/pointer escaping.
-view act error_with_context(err: Error, ctx: string) -> Error {
-    if ctx == null or str.len(ctx) == 0 {
-        return err
+// Appends a location line to an `Error` trace string without mutating the source value.
+view act error_append_trace(prev_trace: string, file: string, line: i32, note: string) -> string {
+    if file == null or str.len(file) == 0 or line <= 0 {
+        return prev_trace
     }
-    mut combined = ctx
-    if err.context != null and str.len(err.context) > 0 {
-        combined = str.concat(ctx, str.concat(": ", err.context))
+    mut entry = "  at {file}:{line}"
+    if note != null and str.len(note) > 0 {
+        entry = "{entry} ({note})"
+    }
+    if prev_trace == null or str.len(prev_trace) == 0 {
+        return entry
+    }
+    return "{entry}\n{prev_trace}"
+}
+
+// Constructs an `Error` annotated with compile-time source file and line provenance.
+view act error_at(kind: ErrorKind, code: i32, message: string, file: string, line: i32) -> Error {
+    return Error {
+        kind: kind,
+        code: code,
+        message: message,
+        context: "",
+        cause: null,
+        at_file: file,
+        at_line: line,
+        trace: ""
+    }
+}
+
+// Promotes a plain string error into an `Error` with source provenance.
+view act error_from_str(message: string, file: string, line: i32) -> Error {
+    return error_at(ErrorKind.Generic, 1, message, file, line)
+}
+
+// Promotes an integer errno/status code into an `Error` with source provenance.
+view act error_from_int(code: i32, file: string, line: i32) -> Error {
+    return error_at(ErrorKind.Generic, code, "error code {code}", file, line)
+}
+
+// Prepends contextual information and source location provenance onto an `Error`.
+view act error_with_context_at(err: Error, ctx: string, file: string, line: i32) -> Error {
+    mut combined = err.context
+    if ctx != null and str.len(ctx) > 0 {
+        if combined != null and str.len(combined) > 0 {
+            combined = str.concat(ctx, str.concat(": ", combined))
+        } else {
+            combined = ctx
+        }
+    }
+    mut af = err.at_file
+    mut al = err.at_line
+    mut next_trace = err.trace
+    if (af == null or str.len(af) == 0) and file != null and str.len(file) > 0 {
+        af = file
+        al = line
+    } else {
+        next_trace = error_append_trace(err.trace, file, line, ctx)
     }
     return Error {
         kind: err.kind,
         code: err.code,
         message: err.message,
         context: combined,
-        cause: err.cause
+        cause: err.cause,
+        at_file: af,
+        at_line: al,
+        trace: next_trace
     }
+}
+
+// Prepends contextual information to a value `Error` without heap/pointer escaping.
+view act error_with_context(err: Error, ctx: string) -> Error {
+    return error_with_context_at(err, ctx, "", 0)
 }
 
 // Formats a value `Error` (`[Kind] ctx: message` or `[Kind] message`).
@@ -84,10 +144,16 @@ view act error_format(err: Error) -> string {
     return str.concat(klabel, err.message)
 }
 
+// Returns the byte size of an `Error` struct cleanly across Stage 1 and Stage 2.
+view act error_sizeof() -> usize {
+    let dummy: @Error = null
+    return (dummy + 1) as usize
+}
+
 // Allocates an `Error` inside an arena so cause pointers outlive inner stack frames.
 view act error_alloc(arena: @Arena, kind: ErrorKind, code: i32, message: string) -> @Error {
     if arena == null { return null }
-    mut raw = arena_alloc(arena, sizeof(Error), 8)
+    mut raw = arena_alloc(arena, error_sizeof(), 8)
     if raw == null { return null }
     let ptr: @Error = raw as @Error
     ptr.kind = kind
@@ -142,4 +208,16 @@ view act error_format_chain(err: @Error) -> string {
         guard += 1
     }
     return out
+}
+
+// Formats an `Error` including captured source-location trace lines if present.
+view act error_format_trace(err: Error) -> string {
+    mut base = error_format(err)
+    if err.trace != null and str.len(err.trace) > 0 {
+        base = "{base}\n{err.trace}"
+    }
+    if err.at_file != null and str.len(err.at_file) > 0 and err.at_line > 0 {
+        base = "{base}\n  at {err.at_file}:{err.at_line}"
+    }
+    return base
 }

@@ -239,14 +239,14 @@ act is_compiler_file(f: string) -> bool {
     if f == null { return false }
     let flen = str.len(f)
     if flen >= 4 and ((f[0] == 's' and f[1] == 'r' and f[2] == 'c' and (f[3] == '/' or f[3] == '\\')) or
-                      (f[0] == '.' and f[1] == '/' and f[2] == 's' and f[3] == 'r' and f[4] == 'c') or
-                      (f[0] == '.' and f[1] == '\\' and f[2] == 's' and f[3] == 'r' and f[4] == 'c')) {
+    (f[0] == '.' and f[1] == '/' and f[2] == 's' and f[3] == 'r' and f[4] == 'c') or
+    (f[0] == '.' and f[1] == '\\' and f[2] == 's' and f[3] == 'r' and f[4] == 'c')) {
         return true
     }
     // Also check for normalized Windows path containing "/src/" or "\src\"
     mut i: usize = 0
     loop i + 4 < flen {
-        if (f[i] == '/' or f[i] == '\\') and f[i+1] == 's' and f[i+2] == 'r' and f[i+3] == 'c' and (f[i+4] == '/' or f[i+4] == '\\') {
+        if (f[i] == '/' or f[i] == '\\') and f[i + 1] == 's' and f[i + 2] == 'r' and f[i + 3] == 'c' and (f[i + 4] == '/' or f[i + 4] == '\\') {
             return true
         }
         i += 1
@@ -277,6 +277,7 @@ act check_decl_privacy(st: @SymbolTable, name: string, access_name: string, is_v
         let cur_base = privacy_path_basename(st.current_file)
 
         mut sb = create_sb(128)
+        sb_append_str(@sb, "[VELO-E0040] ")
         sb_append_char(@sb, '\'')
         sb_append_str(@sb, name)
         sb_append_str(@sb, "' is private to '")
@@ -299,6 +300,7 @@ act check_decl_privacy(st: @SymbolTable, name: string, access_name: string, is_v
             let cur_base = privacy_path_basename(st.current_file)
 
             mut sb = create_sb(128)
+            sb_append_str(@sb, "[VELO-E0040] ")
             sb_append_char(@sb, '\'')
             sb_append_str(@sb, name)
             sb_append_str(@sb, "' is not imported into '")
@@ -326,6 +328,7 @@ act check_decl_privacy(st: @SymbolTable, name: string, access_name: string, is_v
                 let cur_base = privacy_path_basename(st.current_file)
 
                 mut sb = create_sb(128)
+                sb_append_str(@sb, "[VELO-E0040] ")
                 sb_append_char(@sb, '\'')
                 sb_append_str(@sb, eff_access)
                 sb_append_str(@sb, "' is not imported from '")

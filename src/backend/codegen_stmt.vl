@@ -125,12 +125,12 @@ act emit_c_stmt(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode, indent: i
     // 1. Variable declaration & Destructuring
     if stmt.kind == STMT_DESTRUCTURE { emit_destructure_stmt(sb, st, stmt, indent, defers); return }
     if stmt.kind == STMT_VAR_DECL {
+        if stmt.val_expr != null and stmt.val_expr.kind == EXPR_OR_RETURN { emit_or_return_var_decl(sb, st, stmt, indent, defers); return }
         if stmt.name == "_" {
             if stmt.val_expr != null { sb_append_indent(sb, indent); sb_append_str(sb, "(void)("); emit_c_expr(sb, st, stmt.val_expr); sb_append_str(sb, ");\n") }
             return
         }
         if is_fixed_array_type(stmt.type_name) { emit_array_var_decl(sb, st, stmt, indent); return }
-        if stmt.val_expr != null and stmt.val_expr.kind == EXPR_OR_RETURN { emit_or_return_var_decl(sb, st, stmt, indent, defers); return }
         define_variable(st, stmt.name, stmt.type_name, stmt.is_mut, stmt.line, stmt.col)
         sb_append_indent(sb, indent); emit_type_str_then_space(sb, stmt.type_name); sb_append_str(sb, stmt.name)
         if stmt.val_expr != null {

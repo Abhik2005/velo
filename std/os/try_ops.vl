@@ -1,0 +1,50 @@
+// std.os.try_ops — Composable `T or Error` companion OS environment & process APIs.
+use "../error.vl"
+use "../mem/arena.vl"
+use "../mem/ops.vl"
+use "env.vl"
+use "proc_types.vl"
+use "process.vl"
+
+view act os_try_get_env(arena: @Arena, name: string) -> string or Error {
+    if arena == null or name == null or raw_str_len(name as @u8) == 0 {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "invalid arena or environment variable name")
+    }
+    let val = os_get_env(arena, name)
+    if val == null {
+        fail error_with_kind(ErrorKind.NotFound, 2, "environment variable not set: {name}")
+    }
+    return val
+}
+
+view act os_try_set_env(name: string, val: string) -> void or Error {
+    if name == null or raw_str_len(name as @u8) == 0 {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "empty environment variable name")
+    }
+    if !os_set_env(name, val) {
+        fail error_with_kind(ErrorKind.Io, 5, "failed to set environment variable: {name}")
+    }
+    return
+}
+
+view act os_try_get_cwd(arena: @Arena) -> string or Error {
+    if arena == null {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "null arena passed to os_try_get_cwd")
+    }
+    let cwd = os_get_cwd(arena)
+    if cwd == null {
+        fail error_with_kind(ErrorKind.Io, 5, "failed to determine current working directory")
+    }
+    return cwd
+}
+
+view act os_try_run(cmd: string) -> ProcessResult or Error {
+    if cmd == null or raw_str_len(cmd as @u8) == 0 {
+        fail error_with_kind(ErrorKind.InvalidInput, 22, "empty command")
+    }
+    let res = os_spawn_sync(cmd)
+    if res.exit_code == -1 and !res.success {
+        fail error_with_kind(ErrorKind.Io, 5, "failed to execute command: {cmd}")
+    }
+    return res
+}

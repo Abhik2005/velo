@@ -266,7 +266,7 @@ act check_statement(st: @SymbolTable, expected_ret_type: string, stmt: @StmtNode
         // no diagnostic). Reject it here so `velo check` owns the rule.
         if defer_body_transfers(stmt.deferred_stmt) {
             let kw = find_defer_transfer_keyword(stmt.deferred_stmt)
-            report_error("semantic", stmt.line, stmt.col, str.concat("'defer' cannot defer ", str.concat(kw, ": a deferred transfer has no defined target at cleanup time")))
+            report_error("semantic", stmt.line, stmt.col, str.concat("[VELO-E0044] 'defer' cannot defer ", str.concat(kw, ": a deferred transfer has no defined target at cleanup time")))
             st.error_count += 1
         }
         check_statement(st, expected_ret_type, stmt.deferred_stmt)
@@ -329,7 +329,7 @@ act check_statement(st: @SymbolTable, expected_ret_type: string, stmt: @StmtNode
                 if val.kind == EXPR_VARIANT and (val.type_name == null or str.len(val.type_name) == 0) { val.type_name = m_type }
                 let val_t = infer_expr_type(st, val)
                 if m_type != "unknown" and val_t != "unknown" and not types_are_compatible(m_type, val_t) and not types_are_compatible(val_t, m_type) {
-                    report_error("semantic", val.line, val.col, "Pattern type does not match subject type in 'on' statement")
+                    report_error("semantic", val.line, val.col, "[VELO-E0043] Pattern type does not match subject type in 'on' statement")
                     st.error_count += 1
                 }
                 if k_sym != null and val.kind == EXPR_VARIANT {

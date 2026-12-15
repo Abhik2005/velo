@@ -82,8 +82,11 @@ act mono_alias_resolve_expr(m: @Monomorphizer, e: @ExprNode) {
     if e.kind == EXPR_CAST {
         e.type_name = mono_canon_type(m, e.type_name)
         mono_alias_resolve_expr(m, e.operand)
-    } else if e.kind == EXPR_UNARY or e.kind == EXPR_ADDRESS_OF or e.kind == EXPR_DEREF or e.kind == EXPR_OR_RETURN {
+    } else if e.kind == EXPR_UNARY or e.kind == EXPR_ADDRESS_OF or e.kind == EXPR_DEREF {
         mono_alias_resolve_expr(m, e.operand)
+    } else if e.kind == EXPR_OR_RETURN {
+        mono_alias_resolve_expr(m, e.operand)
+        if e.right != null { mono_alias_resolve_expr(m, e.right) }
     } else if e.kind == EXPR_OR_CATCH {
         mono_alias_resolve_expr(m, e.operand)
         mono_alias_resolve_expr(m, e.right)

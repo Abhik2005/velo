@@ -13,6 +13,16 @@ act error_code_message_ext(code: string) -> string {
     if code == "VELO-E0033" { return "Invalid 'fail' statement or payload type mismatch" }
     if code == "VELO-E0034" { return "Condition must be of type 'bool'" }
     if code == "VELO-E0035" { return "Invalid dereference or index on non-pointer value" }
+    if code == "VELO-E0036" { return "Optional value requires unwrapping before member access" }
+    if code == "VELO-E0037" { return "Invalid or incompatible 'or return' / 'or wrap' propagation" }
+    if code == "VELO-E0038" { return "Invalid outcome unwrap or combinator method call" }
+    if code == "VELO-E0039" { return "Incompatible branch types in 'if' expression" }
+    if code == "VELO-E0040" { return "Private or unimported module symbol access" }
+    if code == "VELO-E0041" { return "Incompatible fallback or coalesce ('or' / '??') operand" }
+    if code == "VELO-E0042" { return "Pointer arithmetic requires 'unsafe { ... }' under --strict-safety" }
+    if code == "VELO-E0043" { return "Pattern type mismatch in 'on' statement" }
+    if code == "VELO-E0044" { return "Invalid 'defer' transfer or cleanup expression" }
+    if code == "VELO-E0045" { return "Invalid 'or |err|' catch handler" }
     return ""
 }
 
@@ -52,6 +62,36 @@ act error_code_explain_ext(norm: string) -> string {
     }
     if norm == "VELO-E0035" {
         return "VELO-E0035: Invalid dereference or index on non-pointer value\nPointer dereference (.@) requires a pointer type '@T', and indexing ([i]) requires a pointer, array, slice/collection, or string."
+    }
+    if norm == "VELO-E0036" {
+        return "VELO-E0036: Optional value requires unwrapping before member access\nOptional types ('?T') must be unwrapped using '??', '!', or '.val' before accessing inner struct fields."
+    }
+    if norm == "VELO-E0037" {
+        return "VELO-E0037: Invalid or incompatible 'or return' / 'or wrap' propagation\n'or return' and 'or wrap' require an outcome operand, an enclosing 'T or E' return type, and compatible or auto-promotable error types."
+    }
+    if norm == "VELO-E0038" {
+        return "VELO-E0038: Invalid outcome unwrap or combinator method call\nOutcome combinators (.is_ok, .is_err, .unwrap, .expect, .unwrap_or) and '!' unwrap must match valid arity and operand types."
+    }
+    if norm == "VELO-E0039" {
+        return "VELO-E0039: Incompatible branch types in 'if' expression\nValue-producing 'if c { a } else { b }' expressions require compatible result types across both branches."
+    }
+    if norm == "VELO-E0040" {
+        return "VELO-E0040: Private or unimported module symbol access\nSymbols without 'view' are module-private; aliased or selective imports must qualify or list accessed symbols explicitly."
+    }
+    if norm == "VELO-E0041" {
+        return "VELO-E0041: Incompatible fallback or coalesce ('or' / '??') operand\nFallback expressions on 'or' and '??' must match the inner/success type of the left operand."
+    }
+    if norm == "VELO-E0042" {
+        return "VELO-E0042: Pointer arithmetic requires 'unsafe { ... }' under --strict-safety\nAdding or subtracting pointer offsets under '--strict-safety' must occur inside an 'unsafe' block."
+    }
+    if norm == "VELO-E0043" {
+        return "VELO-E0043: Pattern type mismatch in 'on' statement\nCase arm pattern types in an 'on' statement must match the scrutinee expression type."
+    }
+    if norm == "VELO-E0044" {
+        return "VELO-E0044: Invalid 'defer' transfer or cleanup expression\nControl transfers ('return', 'fail', 'break', 'continue') cannot be deferred inside cleanup handlers."
+    }
+    if norm == "VELO-E0045" {
+        return "VELO-E0045: Invalid 'or |err|' catch handler\nCatch handlers require a 'T or E' operand and must diverge or yield a value compatible with 'T'."
     }
     return ""
 }

@@ -11,6 +11,7 @@ use "codegen_types.vl"
 use "codegen_line.vl"
 use "codegen_expr.vl"
 use "codegen_stmt.vl"
+use "outcome_promo_gen.vl"
 
 data OrTypeNode {
     type_name: string
@@ -206,10 +207,11 @@ act emit_fail_stmt(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode, indent
 }
 
 act emit_or_return_var_decl(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode, indent: i32, defers: @@DeferNode) {
-    define_variable(st, stmt.name, stmt.type_name, stmt.is_mut, stmt.line, stmt.col)
     let op_t = infer_expr_type(st, stmt.val_expr.operand)
     let c_op_t = map_type_to_c(op_t)
     let ret_c = map_type_to_c(st.current_func_ret_type)
+    let op_err = or_type_error(op_t)
+    let cur_err = or_type_error(st.current_func_ret_type)
     st.fresh_counter += 1
     let tmp_id = st.fresh_counter as i32
 
@@ -220,15 +222,22 @@ act emit_or_return_var_decl(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNod
         emit_c_cleanup(sb, st, cur_d, indent + 1, defers)
         cur_d = cur_d.next
     }
-    sb_append_indent(sb, indent + 1); sb_append_str(sb, "return ("); sb_append_str(sb, ret_c); sb_append_str(sb, "){ .ok = false, .as = { .err = __or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err } };\n")
+    sb_append_indent(sb, indent + 1); sb_append_str(sb, "return ("); sb_append_str(sb, ret_c); sb_append_str(sb, "){ .ok = false, .as = { .err = ")
+    emit_promoted_or_err(sb, st, tmp_id, op_err, cur_err, stmt.val_expr.right, stmt.line)
+    sb_append_str(sb, " } };\n")
     sb_append_indent(sb, indent); sb_append_str(sb, "}\n")
-    sb_append_indent(sb, indent); emit_type_str_then_space(sb, stmt.type_name); sb_append_str(sb, stmt.name); sb_append_str(sb, " = __or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.val;\n")
+    if stmt.name != "_" {
+        define_variable(st, stmt.name, stmt.type_name, stmt.is_mut, stmt.line, stmt.col)
+        sb_append_indent(sb, indent); emit_type_str_then_space(sb, stmt.type_name); sb_append_str(sb, stmt.name); sb_append_str(sb, " = __or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.val;\n")
+    }
 }
 
 act emit_or_return_assign(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode, indent: i32, defers: @@DeferNode) {
     let op_t = infer_expr_type(st, stmt.val_expr.operand)
     let c_op_t = map_type_to_c(op_t)
     let ret_c = map_type_to_c(st.current_func_ret_type)
+    let op_err = or_type_error(op_t)
+    let cur_err = or_type_error(st.current_func_ret_type)
     st.fresh_counter += 1
     let tmp_id = st.fresh_counter as i32
 
@@ -239,7 +248,9 @@ act emit_or_return_assign(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode,
         emit_c_cleanup(sb, st, cur_d, indent + 1, defers)
         cur_d = cur_d.next
     }
-    sb_append_indent(sb, indent + 1); sb_append_str(sb, "return ("); sb_append_str(sb, ret_c); sb_append_str(sb, "){ .ok = false, .as = { .err = __or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err } };\n")
+    sb_append_indent(sb, indent + 1); sb_append_str(sb, "return ("); sb_append_str(sb, ret_c); sb_append_str(sb, "){ .ok = false, .as = { .err = ")
+    emit_promoted_or_err(sb, st, tmp_id, op_err, cur_err, stmt.val_expr.right, stmt.line)
+    sb_append_str(sb, " } };\n")
     sb_append_indent(sb, indent); sb_append_str(sb, "}\n")
     sb_append_indent(sb, indent); emit_c_expr(sb, st, stmt.expr); sb_append_char(sb, ' '); sb_append_str(sb, map_assign_op(stmt.op)); sb_append_str(sb, " __or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.val;\n")
 }
@@ -248,6 +259,8 @@ act emit_or_return_expr(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode, i
     let op_t = infer_expr_type(st, stmt.expr.operand)
     let c_op_t = map_type_to_c(op_t)
     let ret_c = map_type_to_c(st.current_func_ret_type)
+    let op_err = or_type_error(op_t)
+    let cur_err = or_type_error(st.current_func_ret_type)
     st.fresh_counter += 1
     let tmp_id = st.fresh_counter as i32
 
@@ -258,7 +271,9 @@ act emit_or_return_expr(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode, i
         emit_c_cleanup(sb, st, cur_d, indent + 1, defers)
         cur_d = cur_d.next
     }
-    sb_append_indent(sb, indent + 1); sb_append_str(sb, "return ("); sb_append_str(sb, ret_c); sb_append_str(sb, "){ .ok = false, .as = { .err = __or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err } };\n")
+    sb_append_indent(sb, indent + 1); sb_append_str(sb, "return ("); sb_append_str(sb, ret_c); sb_append_str(sb, "){ .ok = false, .as = { .err = ")
+    emit_promoted_or_err(sb, st, tmp_id, op_err, cur_err, stmt.expr.right, stmt.line)
+    sb_append_str(sb, " } };\n")
     sb_append_indent(sb, indent); sb_append_str(sb, "}\n")
 }
 

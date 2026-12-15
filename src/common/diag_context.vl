@@ -252,3 +252,112 @@ act pretty_pad_spaces(sb: @StringBuilder, count: usize) {
         i += 1
     }
 }
+
+act diag_is_ident_start(c: u8) -> bool {
+    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or c == '_'
+}
+
+act diag_is_ident_part(c: u8) -> bool {
+    return diag_is_ident_start(c) or (c >= '0' and c <= '9')
+}
+
+act diag_is_two_char_op(a: u8, b: u8) -> bool {
+    if (a == '=' or a == '!' or a == '<' or a == '>') and b == '=' { return true }
+    if a == '=' and b == '>' { return true }
+    if a == '-' and b == '>' { return true }
+    if a == '<' and b == '<' { return true }
+    if a == '>' and b == '>' { return true }
+    if a == '?' and b == '?' { return true }
+    if a == ':' and b == '>' { return true }
+    if a == '.' and b == '.' { return true }
+    return false
+}
+
+// Infers token width at 1-based (line, col) in source for multi-caret underlines.
+act diag_span_len_at(source: string, want_line: i32, col: i32) -> usize {
+    if source == null or want_line <= 0 or col <= 0 { return 1 }
+    let line_str = pretty_line_text(source, want_line)
+    let len = str.len(line_str)
+    let idx: usize = (col - 1) as usize
+    if idx >= len { return 1 }
+
+    let ch = line_str[idx]
+    if diag_is_ident_start(ch) {
+        mut end = idx + 1
+        loop end < len and diag_is_ident_part(line_str[end]) {
+            end += 1
+        }
+        return end - idx
+    }
+    if ch >= '0' and ch <= '9' {
+        mut end = idx + 1
+        loop end < len and (diag_is_ident_part(line_str[end]) or (line_str[end] == '.' and end + 1 < len and line_str[end + 1] >= '0' and line_str[end + 1] <= '9')) {
+            end += 1
+        }
+        return end - idx
+    }
+    if ch == '"' {
+        mut end = idx + 1
+        loop end < len {
+            if line_str[end] == '\\' and end + 1 < len {
+                end += 2
+            } else if line_str[end] == '"' {
+                end += 1
+                break
+            } else {
+                end += 1
+            }
+        }
+        return end - idx
+    }
+    if idx + 1 < len and diag_is_two_char_op(ch, line_str[idx + 1]) {
+        return 2
+    }
+    return 1
+}
+
+act diag_starts_with(s: string, pfx: string) -> bool {
+    if s == null or pfx == null { return false }
+    let ns = str.len(s)
+    let np = str.len(pfx)
+    if np > ns { return false }
+    mut i: usize = 0
+    loop i < np {
+        if s[i] != pfx[i] { return false }
+        i += 1
+    }
+    return true
+}
+
+// Returns an actionable Rust-style `help:` suggestion for common error codes, or "".
+act diag_help_for_message(msg: string) -> string {
+    if msg == null { return "" }
+    if diag_starts_with(msg, "[VELO-E0020]") or diag_starts_with(msg, "[VELO-E0042]") {
+        return "enclose raw pointer operations in an 'unsafe { ... }' block"
+    }
+    if diag_starts_with(msg, "[VELO-E0024]") {
+        return "adjust the type annotation or convert explicitly with 'as <Type>'"
+    }
+    if diag_starts_with(msg, "[VELO-E0026]") {
+        return "declare the binding with 'mut' to allow reassignment"
+    }
+    if diag_starts_with(msg, "[VELO-E0027]") {
+        return "ensure every control path ends with 'return <value>' or 'fail <error>'"
+    }
+    if diag_starts_with(msg, "[VELO-E0033]") {
+        return "use 'fail <err>' only inside a function returning 'T or E'"
+    }
+    if diag_starts_with(msg, "[VELO-E0034]") {
+        return "use an explicit boolean condition such as 'x != 0' or 'opt.has'"
+    }
+    if diag_starts_with(msg, "[VELO-E0035]") {
+        return "dereference ('.@') requires a pointer '@T'; indexing requires '@T', '[N]T', 'shelf', 'map', or 'string'"
+    }
+    if diag_starts_with(msg, "[VELO-E0036]") {
+        return "unwrap the optional first using '?? <default>', '!', or check '.has'"
+    }
+    if diag_starts_with(msg, "[VELO-E0037]") {
+        return "use 'or |err| fail ...' to convert custom error types, or return 'T or Error'"
+    }
+    return ""
+}

@@ -4097,6 +4097,64 @@ While Velo has algebraic outcome types (`T or E` with `fail` and `or return`) an
 
 ---
 
+# Phase 89: Rust-Grade Error Ergonomics — Unique & Easy (P1) - COMPLETED ✅
+
+## Defect
+
+While Phase 88 established core outcome syntax and multi-file compiler diagnostics, five structural gaps separate Velo from Rust-grade error maturity while honoring Velo's zero-boilerplate ("unique and easy") philosophy: (1) `or return` requires identical error types across callers without automatic `Error` promotion, and lacks an inline `or wrap "<ctx>"` propagation+context operator; (2) outcome expressions lack quick safety/recovery helpers (`.expect("...")`, `.unwrap_or(...)`, `.is_ok()`, `.is_err()`); (3) `std.error.Error` does not capture lightweight compile-time source-location trace chains; (4) `std.fs` and `std.os` lack companion `T or Error` outcome APIs; and (5) semantic errors render single-character `^` carets rather than token-width spans (`^^^^^^^`), emit few `help:` remediation lines, and leave module/visibility/type checks beyond `VELO-E0035` unnumbered.
+
+## Security Invariants
+
+- **I89.1** Auto-promotion in `or return` (to `std.error.Error` / `string`) and `or wrap "<ctx>"` must preserve strict lazy evaluation (context expression runs iff `.ok == false`), run active `defer` blocks before failing out, and never construct dangling zone pointers inside escaping `Error` payloads.
+- **I89.2** Outcome `.expect(...)` / `!` traps must fail deterministically with non-zero exit code and source file/line diagnostics on stderr (never null deref / silent UB).
+- **I89.3** Companion `try_*` APIs in `std.fs` and `std.os` must preserve all existing legacy function signatures cleanly while returning `T or Error` with real OS error mapping.
+
+## Tasks
+
+**89.1 [COMPLETED] ✅** Zero-boilerplate cross-error `or return` promotion (auto-promoting `string` and integer errors cleanly when the caller returns `T or Error`) plus uniquely-Velo `expr or wrap "<context>"` syntax (combining lazy context attachment and error propagation with `defer` cleanup).
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: `or return` required identical error types across callers without automatic `std.error.Error` promotion or user conversion helpers, and no contextual propagation syntax existed.
+  - Fix Applied: Added contextual `or wrap <ctx>` parsing in `src/frontend/parser_binary.vl`, `check_or_return_expr` + `find_error_converter` (`to_error`, `from_error`, `to_<Outer>`, `from_<Inner>`) in `src/analysis/or_checks.vl`, and lazy C99 promotion/wrapping (`emit_promoted_or_err`) with `defer` cleanup across `src/backend/outcome_promo_gen.vl`, `outcome_gen.vl`, `tuple_gen.vl`, `codegen_expr.vl`, and `codegen_stmt.vl`.
+  - Verification: `tests/test_rust_error_system.py::test_auto_promote_and_or_wrap_with_defer` passed.
+
+**89.2 [COMPLETED] ✅** Outcome helpers on `T or E`: `.is_ok()`, `.is_err()`, `.unwrap_or(fallback)`, `.expect(msg)` / `expr!` trap with runtime source location, plus structured fatal trap diagnostics.
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: `T or E` lacked ergonomic outcome combinators and panicking unwraps with formatted error payloads and source locations.
+  - Fix Applied: Added `check_or_member_call` in `src/analysis/or_checks.vl`, `emit_or_member_call` / `emit_unwrap_expr` / `emit_outcome_panic_trap` in `src/backend/outcome_promo_gen.vl`, dispatch in `type_checker.vl` and `codegen_call.vl`, and `velo_panic_outcome_str` / `velo_panic_outcome_i64` in `runtime/velo_runtime.h`.
+  - Verification: `tests/test_rust_error_system.py::test_outcome_combinators_and_expect_trap` passed.
+
+**89.3 [COMPLETED] ✅** Lightweight compile-time location trace capture on `std.error` (`at_file`, `at_line`, `error_at`, `error_trace` / `error_format_trace`) integrated cleanly with `fail` / `or wrap` and `std.error`.
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: `std.error.Error` had no source-location trace fields or `at file:line` chain rendering.
+  - Fix Applied: Extended `std/error.vl` `Error` with defaulted `at_file`, `at_line`, and `trace` fields, added `error_at`, `error_from_str`, `error_from_int`, `error_with_context_at`, `error_format_trace`, and preserved Stage 1 / Stage 2 compatibility via `error_sizeof()`.
+  - Verification: `tests/test_outcome_maturity.py` and `tests/test_rust_error_system.py` passed.
+
+**89.4 [COMPLETED] ✅** Companion `T or Error` outcome APIs across `std.fs` (`try_read_file`, `try_write_file`, `try_size`, `try_remove`, `try_copy`, `try_rename`) and `std.os` (`try_get_env`) without breaking legacy signatures.
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: `std.fs` and `std.os` returned raw booleans, nullable pointers, or plain strings rather than structured `T or Error` outcomes.
+  - Fix Applied: Added `std/fs/try_ops.vl` (`fs_try_read_file`, `fs_try_write_file`, `fs_try_append_file`, `fs_try_size`, `fs_try_stat`, `fs_try_remove`, `fs_try_copy`, `fs_try_rename`, `fs_try_create_dir`) and `std/os/try_ops.vl` (`os_try_get_env`, `os_try_set_env`, `os_try_get_cwd`, `os_try_run`), imported by `std/fs.vl` and `std/os.vl` and packaged into `website/public/velo-std.*`.
+  - Verification: `tests/test_rust_error_system.py::test_std_fs_and_os_try_outcome_apis`, `tests/test_fs_library.py`, and `tests/test_os_library.py` passed.
+
+**89.5 [COMPLETED] ✅** Rust-grade diagnostic span underlines (`^^^^^^^` full token/identifier spans on semantic errors), actionable `help:` lines (`mut` hints, `unsafe` hints, `or return` / `let _ =` hints, optional unwrap hints), preserving `--json` cleanliness and wire compatibility.
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: Semantic diagnostics rendered 1-character `^` carets and emitted no `= help:` remediation guidance.
+  - Fix Applied: Added `diag_span_len_at` and `diag_help_for_message` in `src/common/diag_context.vl` and wired multi-caret rendering plus plain/green `= help:` output into `report_error` in `src/common/diagnostics.vl` (suppressed cleanly in `--json` mode).
+  - Verification: `tests/test_rust_error_system.py::test_full_span_carets_and_help_lines` and `tests/test_diagnostics_pretty.py` passed.
+
+**89.6 [COMPLETED] ✅** Expand registered compiler error catalog (`VELO-E0036`–`VELO-E0045` + `velo explain`), document Phase 89 features in `docs/ERRORS.md` and `docs/SPECIFICATION.md`, rebuild 3-stage self-hosted chain (`Gen2 == Gen3`), and verify full test suite.
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: Optional access, `or return`/`or wrap`, outcome unwrap/combinator, branch-type, module privacy, coalesce/fallback, strict pointer arithmetic, `on`-pattern, `defer`-transfer, and `or |err|` semantic errors lacked registered `VELO-E0036`–`VELO-E0045` codes and `velo explain` entries.
+  - Fix Applied: Registered `VELO-E0036`–`VELO-E0045` in `src/common/error_codes_ext.vl` and `docs/ERRORS.md`, updated `docs/SPECIFICATION.md` §2.13, wired emissions across `type_checker.vl`, `or_checks.vl`, `privacy_checks.vl`, `type_checker_stmt.vl`, and `misc_checks.vl`.
+  - Verification: 21 targeted test files (`372 passed`), `-m fast` (`57 passed, 1 xfailed`), `Gen2 == Gen3` SHA-256 identical (`9E74619A5086810FB8F763372DA08520F407BF306200A9F88BD263F9D1D6C4E5`), `scripts/count_lines.py` (`<= 399` lines), and `scripts/check_formatting.py --changed` passed.
+
+## Phase Exit Criteria
+
+- `[x]` `or return` promotes errors seamlessly into `T or Error`, `or wrap "<ctx>"` attaches context lazily on failure, and `.is_ok()`, `.is_err()`, `.unwrap_or(...)`, and `.expect(...)` pass runtime tests.
+- `[x]` `std.fs` and `std.os` expose working `try_*` outcome APIs with real `ErrorKind` diagnostics alongside unmodified legacy functions.
+- `[x]` Semantic compiler errors render token-width `^^^^^^^` spans, actionable `help:` hints, and `VELO-E0036`–`E0045` codes while `Gen2 == Gen3` SHA-256 determinism and tests pass.
+
+---
+
 ## 6. Definition of Public Release
 
 Velo may be published for real-world use when, and only when, all of the

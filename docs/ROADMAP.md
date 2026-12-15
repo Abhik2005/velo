@@ -15,8 +15,8 @@
 ## 📊 High-Level Release Status
 
 - **Current Baseline:** Self-hosted native compiler (`2.0.0-pre`, Stage 2 canonical).
-- **Phase Completion:** **19/19 Phases Closed** (100%).
-- **Task Execution:** **116/116 Tasks Delivered** (100%).
+- **Phase Completion:** **20/20 Phases Closed** (100%).
+- **Task Execution:** **122/122 Tasks Delivered** (100%).
 - **Open / Active Phases:** 0 (None).
 
 ---
@@ -60,6 +60,7 @@
 | **86** | Freestanding & Bare-Metal Kernel Target | `P1` | ✅ **Closed** | 7/7 | 100% |
 | **87** | Package CLI Workflow & Static Registry | `P1` | ✅ **Closed** | 2/2 | 100% |
 | **88** | Mature Error Handling & Compiler Diagnostics | `P1` | ✅ **Closed** | 6/6 | 100% |
+| **89** | Rust-Grade Error Ergonomics — Unique & Easy | `P1` | ✅ **Closed** | 6/6 | 100% |
 
 ---
 
@@ -88,6 +89,7 @@ The following foundational phases have completed their audit contracts and shipp
 - **Phase 86 (Freestanding & Bare-Metal Kernel Target — `P1`):** Delivered 7 tasks verified in-tree. Audit trail documented in [`gaps.md`](../gaps.md).
 - **Phase 87 (Package CLI Workflow & Static Registry — `P1`):** Delivered 2 tasks verified in-tree. Audit trail documented in [`gaps.md`](../gaps.md).
 - **Phase 88 (Mature Error Handling & Compiler Diagnostics — `P1`):** Delivered 6 tasks verified in-tree. Audit trail documented in [`gaps.md`](../gaps.md).
+- **Phase 89 (Rust-Grade Error Ergonomics — Unique & Easy — `P1`):** Delivered 6 tasks verified in-tree. Audit trail documented in [`gaps.md`](../gaps.md).
 
 ---
 

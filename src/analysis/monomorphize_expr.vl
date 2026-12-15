@@ -44,7 +44,11 @@ act mono_clone_expr(m: @Monomorphizer, e: @ExprNode, scope: @ScopeEntry, params:
     }
     if e.kind == EXPR_UNARY { return make_unary_expr(e.op, mono_clone_expr(m, e.operand, scope, params, args), e.line, e.col) }
     if e.kind == EXPR_IF { return make_if_expr(mono_clone_expr(m, e.left, scope, params, args), mono_clone_expr(m, e.right, scope, params, args), mono_clone_expr(m, e.operand, scope, params, args), e.line, e.col) }
-    if e.kind == EXPR_OR_RETURN { return make_or_return_expr(mono_clone_expr(m, e.operand, scope, params, args), e.line, e.col) }
+    if e.kind == EXPR_OR_RETURN {
+        mut cloned = make_or_return_expr(mono_clone_expr(m, e.operand, scope, params, args), e.line, e.col)
+        if e.right != null { cloned.right = mono_clone_expr(m, e.right, scope, params, args) }
+        return cloned
+    }
     if e.kind == EXPR_OR_CATCH {
         let op_c = mono_clone_expr(m, e.operand, scope, params, args)
         let r_c = mono_clone_expr(m, e.right, scope, params, args)

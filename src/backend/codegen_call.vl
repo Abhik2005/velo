@@ -25,6 +25,7 @@ use "intrinsic_emitter.vl"
 use "simd_gen.vl"
 use "reflect_gen.vl"
 use "codegen_expr.vl"
+use "outcome_promo_gen.vl"
 use "../analysis/privacy_checks.vl"
 
 act emit_call_expr(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
@@ -149,6 +150,7 @@ act emit_call_expr(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
             return
         }
         if is_ring_type(infer_expr_type(st, expr.callee.target)) or is_bitset_type(infer_expr_type(st, expr.callee.target)) { emit_coll9_call(sb, st, expr); return } // 5.2 slice 9
+        if is_or_type(infer_expr_type(st, expr.callee.target)) { emit_or_member_call(sb, st, expr); return }
     }
     if expr.callee.kind == EXPR_MEMBER {
         let target_type = infer_expr_type(st, expr.callee.target)

@@ -121,7 +121,11 @@ act expr_lifetime_depth(st: @SymbolTable, expr: @ExprNode) -> i32 {
     if expr.kind == EXPR_MEMBER { return expr_lifetime_depth(st, expr.target) }
     if expr.kind == EXPR_INDEX { return expr_lifetime_depth(st, expr.target) }
     if expr.kind == EXPR_CAST { return expr_lifetime_depth(st, expr.operand) }
-    if expr.kind == EXPR_OR_RETURN { return expr_lifetime_depth(st, expr.operand) }
+    if expr.kind == EXPR_OR_RETURN {
+        let l = expr_lifetime_depth(st, expr.operand)
+        let r = expr_lifetime_depth(st, expr.right)
+        if l > r { return l } else { return r }
+    }
     if expr.kind == EXPR_OR_CATCH {
         let l = expr_lifetime_depth(st, expr.operand)
         let r = expr_lifetime_depth(st, expr.right)

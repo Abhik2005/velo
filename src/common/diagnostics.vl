@@ -109,7 +109,16 @@ act report_error(filename: string, line: i32, col: i32, message: string) {
     if not diag_is_suppress_snippets() and line > 0 and filename == "semantic" {
         let src = diag_lookup_source(actual_file)
         if src != null {
-            pretty_render_block(actual_file, line, col, 1, message, "error", src)
+            let span_len = diag_span_len_at(src, line, col)
+            pretty_render_block(actual_file, line, col, span_len, message, "error", src)
+            let help_msg = diag_help_for_message(message)
+            if str.len(help_msg) > 0 {
+                if g_pretty_color {
+                    println_str("  = \x1b[32mhelp\x1b[0m: {help_msg}")
+                } else {
+                    println_str("  = help: {help_msg}")
+                }
+            }
         }
     }
 }

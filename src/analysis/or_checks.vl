@@ -1,0 +1,133 @@
+// Semantic validation for cross-error `or return`, `or wrap`, and outcome combinator calls.
+use "../ast/types.vl"
+use "../ast/expr.vl"
+use "../ast/int_types.vl"
+use "symbol_table.vl"
+use "type_checker.vl"
+use "literal_check.vl"
+use "../common/diagnostics.vl"
+use "../common/string_builder.vl"
+
+// Finds a single-parameter conversion helper between `from_err` and `to_err`.
+act find_error_converter(st: @SymbolTable, from_err: string, to_err: string) -> @FunctionSym {
+    if st == null or from_err == null or to_err == null { return null }
+    let to_fn = str.concat("to_", to_err)
+    let from_fn = str.concat("from_", from_err)
+    mut cur = st.first_function
+    loop cur != null {
+        if cur.param_count == 1 and cur.first_param != null {
+            if cur.first_param.type_name == from_err and types_are_compatible(to_err, cur.return_type) {
+                if cur.name == "to_error" or cur.name == "from_error" or cur.name == to_fn or cur.name == from_fn {
+                    return cur
+                }
+            }
+        }
+        cur = cur.next
+    }
+    return null
+}
+
+// True when `op_err` can be propagated cleanly into an outer function returning `cur_err`.
+act can_auto_promote_error(st: @SymbolTable, op_err: string, cur_err: string) -> bool {
+    if types_are_compatible(cur_err, op_err) { return true }
+    if cur_err == "Error" and (op_err == "string" or is_int_type(op_err)) { return true }
+    if find_error_converter(st, op_err, cur_err) != null { return true }
+    return false
+}
+
+// Typechecks `expr or return` and contextual `expr or wrap <ctx>`.
+act check_or_return_expr(st: @SymbolTable, expr: @ExprNode) -> string {
+    let op_type = infer_expr_type(st, expr.operand)
+    if not is_or_type(op_type) {
+        report_error("semantic", expr.line, expr.col, "[VELO-E0037] 'or return' / 'or wrap' requires an outcome type expression")
+        st.error_count += 1
+        return "unknown"
+    }
+    if not is_or_type(st.current_func_ret_type) {
+        report_error("semantic", expr.line, expr.col, "[VELO-E0037] 'or return' / 'or wrap' can only be used in a function returning an 'or' type")
+        st.error_count += 1
+        return "unknown"
+    }
+    let cur_err = or_type_error(st.current_func_ret_type)
+    let op_err = or_type_error(op_type)
+    if expr.right != null {
+        let ctx_t = infer_expr_type(st, expr.right)
+        if ctx_t != "string" {
+            report_error("semantic", expr.right.line, expr.right.col, "[VELO-E0037] Context in 'or wrap' must be a 'string'")
+            st.error_count += 1
+        }
+        if not can_auto_promote_error(st, op_err, cur_err) or (cur_err != "Error" and cur_err != "string") {
+            report_error("semantic", expr.line, expr.col, "[VELO-E0037] 'or wrap' requires an enclosing function returning 'T or Error' or 'T or string'")
+            st.error_count += 1
+            return "unknown"
+        }
+    } else if not can_auto_promote_error(st, op_err, cur_err) {
+        report_error("semantic", expr.line, expr.col, "[VELO-E0037] Incompatible error type in 'or return' propagation")
+        st.error_count += 1
+        return "unknown"
+    }
+    return or_type_success(op_type)
+}
+
+// Typechecks built-in outcome combinators `.is_ok()`, `.is_err()`, `.unwrap()`, `.expect(msg)`, `.unwrap_or(fallback)`.
+act check_or_member_call(st: @SymbolTable, expr: @ExprNode) -> string {
+    let op_t = infer_expr_type(st, expr.callee.target)
+    let succ_t = or_type_success(op_t)
+    let method = expr.callee.member_name
+
+    if method == "is_ok" or method == "is_err" {
+        if expr.arg_count != 0 {
+            report_error("semantic", expr.line, expr.col, "[VELO-E0038] Outcome method requires 0 arguments")
+            st.error_count += 1
+        }
+        return "bool"
+    }
+    if method == "unwrap" {
+        if expr.arg_count != 0 {
+            report_error("semantic", expr.line, expr.col, "[VELO-E0038] Outcome '.unwrap()' takes no arguments")
+            st.error_count += 1
+        }
+        return succ_t
+    }
+    if method == "expect" {
+        if expr.arg_count != 1 {
+            report_error("semantic", expr.line, expr.col, "[VELO-E0038] Outcome '.expect(msg)' requires 1 string argument")
+            st.error_count += 1
+        } else if expr.first_arg != null {
+            let mt = infer_expr_type(st, expr.first_arg)
+            if mt != "string" {
+                report_error("semantic", expr.first_arg.line, expr.first_arg.col, "[VELO-E0038] Outcome '.expect(msg)' requires a 'string' message")
+                st.error_count += 1
+            }
+        }
+        return succ_t
+    }
+    if method == "unwrap_or" {
+        if succ_t == "void" {
+            report_error("semantic", expr.line, expr.col, "[VELO-E0038] Outcome '.unwrap_or(fallback)' cannot be called on 'void or E'")
+            st.error_count += 1
+            return "void"
+        }
+        if expr.arg_count != 1 {
+            report_error("semantic", expr.line, expr.col, "[VELO-E0038] Outcome '.unwrap_or(fallback)' requires 1 fallback argument")
+            st.error_count += 1
+        } else if expr.first_arg != null {
+            let adapt_ok = try_adapt_int_literal(st, succ_t, expr.first_arg, expr.first_arg.line, expr.first_arg.col)
+            let ft = infer_expr_type(st, expr.first_arg)
+            if not types_are_compatible(succ_t, ft) {
+                if adapt_ok {
+                    report_error("semantic", expr.first_arg.line, expr.first_arg.col, "[VELO-E0038] Fallback argument type is incompatible with outcome success type")
+                    st.error_count += 1
+                }
+            }
+        }
+        return succ_t
+    }
+    mut msb = create_sb(64)
+    sb_append_str(@msb, "[VELO-E0038] Unknown method '")
+    sb_append_str(@msb, method)
+    sb_append_str(@msb, "' on outcome type (valid: is_ok, is_err, unwrap, expect, unwrap_or)")
+    report_error("semantic", expr.line, expr.col, sb_to_string(@msb))
+    st.error_count += 1
+    return "unknown"
+}

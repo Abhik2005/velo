@@ -1,0 +1,188 @@
+// C99 emission for promoted `or return` / `or wrap`, `fail` provenance, and outcome combinators.
+use "../ast/types.vl"
+use "../ast/expr.vl"
+use "../ast/stmt.vl"
+use "../ast/int_types.vl"
+use "../analysis/symbol_table.vl"
+use "../analysis/type_checker.vl"
+use "../analysis/or_checks.vl"
+use "../common/string_builder.vl"
+use "codegen_types.vl"
+use "codegen_line.vl"
+use "codegen_expr.vl"
+use "codegen_stmt.vl"
+
+// Emits the converted/wrapped error expression from `__or_tmp_<tmp_id>.as.err`.
+act emit_promoted_or_err(sb: @StringBuilder, st: @SymbolTable, tmp_id: i32, op_err: string, cur_err: string, wrap_ctx: @ExprNode, line: i32) {
+    mut emitted_base = false
+    if types_are_compatible(cur_err, op_err) {
+        if wrap_ctx == null {
+            sb_append_str(sb, "__or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err")
+            return
+        }
+        if cur_err == "Error" {
+            sb_append_str(sb, "error_with_context_at(__or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err, ")
+            emit_c_expr(sb, st, wrap_ctx); sb_append_str(sb, ", \""); emit_source_path(sb, st); sb_append_str(sb, "\", "); sb_append_int(sb, line); sb_append_char(sb, ')')
+            return
+        }
+        if cur_err == "string" {
+            sb_append_str(sb, "velo_str_concat("); emit_c_expr(sb, st, wrap_ctx)
+            sb_append_str(sb, ", velo_str_concat(\": \", __or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err))")
+            return
+        }
+    }
+
+    if wrap_ctx != null and cur_err == "Error" {
+        sb_append_str(sb, "error_with_context_at(")
+    }
+
+    if cur_err == "Error" and op_err == "string" {
+        sb_append_str(sb, "error_from_str(__or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err, \""); emit_source_path(sb, st); sb_append_str(sb, "\", "); sb_append_int(sb, line); sb_append_char(sb, ')')
+        emitted_base = true
+    } else if cur_err == "Error" and is_int_type(op_err) {
+        sb_append_str(sb, "error_from_int((int32_t)(__or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err), \""); emit_source_path(sb, st); sb_append_str(sb, "\", "); sb_append_int(sb, line); sb_append_char(sb, ')')
+        emitted_base = true
+    } else {
+        let conv = find_error_converter(st, op_err, cur_err)
+        if conv != null {
+            sb_append_str(sb, conv.name); sb_append_str(sb, "(__or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err)")
+            emitted_base = true
+        }
+    }
+
+    if not emitted_base {
+        sb_append_str(sb, "__or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.err")
+    }
+
+    if wrap_ctx != null and cur_err == "Error" {
+        sb_append_str(sb, ", "); emit_c_expr(sb, st, wrap_ctx); sb_append_str(sb, ", \""); emit_source_path(sb, st); sb_append_str(sb, "\", "); sb_append_int(sb, line); sb_append_char(sb, ')')
+    }
+}
+
+// Emits inline `expr or return` / `expr or wrap <ctx>` expression (when inside subexpressions).
+act emit_or_return_inline(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
+    let op_t = infer_expr_type(st, expr.operand)
+    let succ_t = or_type_success(op_t)
+    let c_op_t = map_type_to_c(op_t)
+    let ret_c = map_type_to_c(st.current_func_ret_type)
+    let op_err = or_type_error(op_t)
+    let cur_err = or_type_error(st.current_func_ret_type)
+    let defers = st.active_defers as @@DeferNode
+    st.fresh_counter += 1
+    let tmp_id = st.fresh_counter as i32
+    sb_append_str(sb, "({ "); sb_append_str(sb, c_op_t); sb_append_str(sb, " __or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, " = ")
+    emit_c_expr(sb, st, expr.operand)
+    sb_append_str(sb, "; if (!__or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".ok) {\n")
+    if defers != null {
+        mut cur_d = defers.@
+        loop cur_d != null {
+            emit_c_cleanup(sb, st, cur_d, 1, defers)
+            cur_d = cur_d.next
+        }
+    }
+    sb_append_str(sb, "return ("); sb_append_str(sb, ret_c)
+    sb_append_str(sb, "){ .ok = false, .as = { .err = ")
+    emit_promoted_or_err(sb, st, tmp_id, op_err, cur_err, expr.right, expr.line)
+    if succ_t == "void" {
+        sb_append_str(sb, " } }; } })")
+    } else {
+        sb_append_str(sb, " } }; } __or_tmp_"); sb_append_int(sb, tmp_id); sb_append_str(sb, ".as.val; })")
+    }
+}
+
+// Emits a panic-and-exit helper call for `.unwrap()`, `.expect(msg)`, or `!` on an outcome `T or E`.
+act emit_outcome_panic_trap(sb: @StringBuilder, st: @SymbolTable, tmp_var: string, op_t: string, msg_expr: @ExprNode, line: i32, col: i32) {
+    let err_t = or_type_error(op_t)
+    if is_int_type(err_t) {
+        sb_append_str(sb, "velo_panic_outcome_i64(\""); emit_source_path(sb, st); sb_append_str(sb, "\", "); sb_append_int(sb, line); sb_append_str(sb, ", "); sb_append_int(sb, col); sb_append_str(sb, ", ")
+        if msg_expr != null { emit_c_expr(sb, st, msg_expr) } else { sb_append_str(sb, "\"Outcome unwrap failed\"") }
+        sb_append_str(sb, ", (int64_t)("); sb_append_str(sb, tmp_var); sb_append_str(sb, ".as.err))")
+        return
+    }
+    sb_append_str(sb, "velo_panic_outcome_str(\""); emit_source_path(sb, st); sb_append_str(sb, "\", "); sb_append_int(sb, line); sb_append_str(sb, ", "); sb_append_int(sb, col); sb_append_str(sb, ", ")
+    if msg_expr != null { emit_c_expr(sb, st, msg_expr) } else { sb_append_str(sb, "\"Outcome unwrap failed\"") }
+    sb_append_str(sb, ", ")
+    if err_t == "string" {
+        sb_append_str(sb, tmp_var); sb_append_str(sb, ".as.err")
+    } else if err_t == "Error" {
+        sb_append_str(sb, "error_format_trace("); sb_append_str(sb, tmp_var); sb_append_str(sb, ".as.err)")
+    } else {
+        sb_append_str(sb, "NULL")
+    }
+    sb_append_char(sb, ')')
+}
+
+// Lowers `!` unwrap on both `?T` optional and `T or E` outcome values.
+act emit_unwrap_expr(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
+    let op_t = infer_expr_type(st, expr.operand)
+    if is_or_type(op_t) {
+        let succ_t = or_type_success(op_t)
+        let c_op_t = map_type_to_c(op_t)
+        st.fresh_counter += 1
+        let tid = st.fresh_counter as i32
+        let tname = str.concat("__or_ex_", "")
+        mut vsb = create_sb(24); sb_append_str(@vsb, tname); sb_append_int(@vsb, tid)
+        let var_name = sb_to_string(@vsb)
+        sb_append_str(sb, "({ "); sb_append_str(sb, c_op_t); sb_append_char(sb, ' '); sb_append_str(sb, var_name); sb_append_str(sb, " = ")
+        emit_c_expr(sb, st, expr.operand)
+        sb_append_str(sb, "; if (!"); sb_append_str(sb, var_name); sb_append_str(sb, ".ok) { ")
+        emit_outcome_panic_trap(sb, st, var_name, op_t, null, expr.line, expr.col)
+        if succ_t == "void" {
+            sb_append_str(sb, "; } })")
+        } else {
+            sb_append_str(sb, "; } "); sb_append_str(sb, var_name); sb_append_str(sb, ".as.val; })")
+        }
+        return
+    }
+    let inner = optional_inner_type(op_t)
+    if inner[0] == '@' or inner == "string" {
+        sb_append_str(sb, "(("); sb_append_str(sb, map_type_to_c(inner)); sb_append_str(sb, ")velo_opt_unwrap_ptr(")
+        emit_c_expr(sb, st, expr.operand); sb_append_str(sb, ", \""); emit_source_path(sb, st); sb_append_str(sb, "\", ")
+        sb_append_int(sb, expr.line); sb_append_str(sb, ", "); sb_append_int(sb, expr.col); sb_append_str(sb, "))")
+    } else {
+        sb_append_str(sb, "velo_opt_unwrap_"); sb_append_str(sb, inner); sb_append_char(sb, '(')
+        emit_c_expr(sb, st, expr.operand); sb_append_str(sb, ", \""); emit_source_path(sb, st); sb_append_str(sb, "\", ")
+        sb_append_int(sb, expr.line); sb_append_str(sb, ", "); sb_append_int(sb, expr.col); sb_append_char(sb, ')')
+    }
+}
+
+// Lowers `.is_ok()`, `.is_err()`, `.unwrap()`, `.expect(msg)`, and `.unwrap_or(fallback)`.
+act emit_or_member_call(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
+    let op_t = infer_expr_type(st, expr.callee.target)
+    let succ_t = or_type_success(op_t)
+    let method = expr.callee.member_name
+
+    if method == "is_ok" {
+        sb_append_str(sb, "(("); emit_c_expr(sb, st, expr.callee.target); sb_append_str(sb, ").ok)")
+        return
+    }
+    if method == "is_err" {
+        sb_append_str(sb, "(!("); emit_c_expr(sb, st, expr.callee.target); sb_append_str(sb, ").ok)")
+        return
+    }
+
+    let c_op_t = map_type_to_c(op_t)
+    st.fresh_counter += 1
+    let tid = st.fresh_counter as i32
+    mut vsb = create_sb(24); sb_append_str(@vsb, "__or_m_"); sb_append_int(@vsb, tid)
+    let var_name = sb_to_string(@vsb)
+
+    sb_append_str(sb, "({ "); sb_append_str(sb, c_op_t); sb_append_char(sb, ' '); sb_append_str(sb, var_name); sb_append_str(sb, " = ")
+    emit_c_expr(sb, st, expr.callee.target)
+
+    if method == "unwrap_or" {
+        sb_append_str(sb, "; "); sb_append_str(sb, var_name); sb_append_str(sb, ".ok ? "); sb_append_str(sb, var_name); sb_append_str(sb, ".as.val : (")
+        emit_c_expr(sb, st, expr.first_arg); sb_append_str(sb, "); })")
+        return
+    }
+
+    sb_append_str(sb, "; if (!"); sb_append_str(sb, var_name); sb_append_str(sb, ".ok) { ")
+    mut msg_expr: @ExprNode = null
+    if method == "expect" { msg_expr = expr.first_arg }
+    emit_outcome_panic_trap(sb, st, var_name, op_t, msg_expr, expr.line, expr.col)
+    if succ_t == "void" {
+        sb_append_str(sb, "; } })")
+    } else {
+        sb_append_str(sb, "; } "); sb_append_str(sb, var_name); sb_append_str(sb, ".as.val; })")
+    }
+}

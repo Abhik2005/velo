@@ -549,7 +549,12 @@ let recovered = parse_port(port_str) or |err| {
     0
 }
 
-// 5. Explicit inspection via .ok, .val, .err
+// 5. Contextual propagation ('or wrap') and zero-boilerplate promotion to Error
+let cfg = fs_try_read_file("app.cfg") or wrap "loading application config"
+let port_val = parse_port("8080").unwrap_or(80)
+let explicit_val = parse_port("8080").expect("valid default port required")
+
+// 6. Explicit inspection via .ok, .val, .err, .is_ok(), .is_err()
 let outcome = parse_port("8080")
 if outcome.ok {
     io.println("Valid port: {outcome.val}")
@@ -560,11 +565,13 @@ if outcome.ok {
 
 #### Semantic Rules:
 * **`fail <expr>` Statement**: Can only be used inside a function whose return type is an outcome `T or E`. Constructs an error variant with the given error payload and immediately exits the function.
-* **`or return` Operator**: Evaluates an outcome expression. If `outcome.ok` is `true`, it evaluates to `outcome.val`. If `outcome.ok` is `false`, it propagates `fail outcome.err` out of the calling function (running active `defer` cleanups).
+* **`or return` Operator**: Evaluates an outcome expression. If `outcome.ok` is `true`, it evaluates to `outcome.val`. If `outcome.ok` is `false`, it propagates `fail outcome.err` (auto-promoting `string`/`i32` errors into `std.error.Error` when the caller returns `T or Error`, or invoking a 1-arg `to_error`/`from_error`/`to_<Outer>`/`from_<Inner>` converter) out of the calling function, running active `defer` cleanups.
+* **`or wrap <ctx>` Operator**: Contextual lazy propagation. On `.ok == false`, attaches `<ctx>` + compile-time file/line trace provenance onto `Error` (or prepends `<ctx>: ` for `T or string`) and propagates with `defer` cleanup. Never evaluates `<ctx>` on `.ok == true`.
 * **`or <fallback>` Operator**: Evaluates its left operand once; `<fallback>` is strictly short-circuited and evaluated only when `.ok == false`. Supports outcome chaining (`a or b or default`) and integer literal adaptation.
 * **`or |err| { ... }` Catch Handler**: Binds an immutable `err: E` variable scoped to the handler. Supports diverging (`fail`, `return`, `break`, `continue`), inline expression recovery (`or |err| <expr>`), and trailing block result expressions of type `T`.
+* **Outcome Combinators & Traps**: Every `T or E` supports `.is_ok()`, `.is_err()`, `.unwrap_or(fallback)`, `.expect(msg)`, `.unwrap()`, and `!` (panicking cleanly with `[Velo Panic] ... (at file:line:col)` and exit code `1`).
 * **Unused Outcomes (`VELO-E0023`)**: Bare statement calls returning `T or E` emit compiler warning `VELO-E0023` by default and fail compilation under `--strict-safety`. Explicit `let _ = expr` suppresses the warning without creating a runtime binding.
-* **Standard Composable Errors (`std.error`)**: Provides `ErrorKind`, `Error` (`code`, `kind`, `message`, `context`, `cause: @Error`), constructors (`error_new`, `error_with_kind`, `error_with_context`), and arena-backed cause chains (`error_alloc`, `error_wrap`, `error_root`, `error_format_chain`).
+* **Standard Composable Errors & Stdlib Companion APIs (`std.error`, `std.fs`, `std.os`)**: `std.error` provides `ErrorKind`, `Error` (`code`, `kind`, `message`, `context`, `cause`, `at_file`, `at_line`, `trace`), and `error_format_trace`; `std.fs` and `std.os` expose companion `fs_try_*` / `os_try_*` APIs returning `T or Error`.
 * **Combined Destructuring**: Seamlessly integrates with tuples: `let (data, bytes) = read_socket() or return`.
 
 ### 2.14 Integer Literals & Unsuffixed Literal Type Ladder
