@@ -1,0 +1,75 @@
+// Document formatting provider for Velo LSP (`textDocument/formatting`).
+// Formats in-memory source buffers using the compiler's canonical formatter.
+
+use std.io
+use std.mem
+use std.str
+use std.json
+use "../common/string_builder.vl"
+use "../tooling/formatter.vl"
+use "transport.vl"
+use "doc_store.vl"
+
+// Emits an empty formatting TextEdit[] response.
+act lsp_send_empty_formatting(id_node: @JsonValue) {
+    mut sb = create_sb(128)
+    sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+    lsp_append_id(@sb, id_node)
+    sb_append_str(@sb, ",\"result\":[]}")
+    lsp_send_payload(sb_to_string(@sb))
+}
+
+// Dispatches 'textDocument/formatting' and returns a full-document TextEdit.
+act lsp_handle_formatting(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
+    if params == null or params.kind != JSON_OBJECT {
+        lsp_send_empty_formatting(id_node); return
+    }
+    let td = json_obj_get_str(params, "textDocument")
+    if td == null or td.kind != JSON_OBJECT {
+        lsp_send_empty_formatting(id_node); return
+    }
+
+    mut uri_str: string = null
+    mut needs_free = false
+    let text = lsp_get_doc_text(state, json_obj_get_str(td, "uri"), @uri_str, @needs_free)
+    if text == null {
+        lsp_send_empty_formatting(id_node); return
+    }
+
+    zone {
+        let formatted = format_source(text)
+        if formatted == null or formatted == text {
+            lsp_send_empty_formatting(id_node)
+        } else {
+            let tlen = str.len(text)
+            mut lines: i32 = 0
+            mut last_col: i32 = 0
+            mut i: usize = 0
+            loop i < tlen {
+                if text[i] == '\n' as u8 {
+                    lines += 1
+                    last_col = 0
+                } else if text[i] != '\r' as u8 {
+                    last_col += 1
+                }
+                i += 1
+            }
+            mut sb = create_sb(str.len(formatted) + 256)
+            sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+            lsp_append_id(@sb, id_node)
+            sb_append_str(@sb, ",\"result\":[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":")
+            sb_append_int(@sb, lines)
+            sb_append_str(@sb, ",\"character\":")
+            sb_append_int(@sb, last_col)
+            sb_append_str(@sb, "}},\"newText\":\"")
+            lsp_json_escape(@sb, formatted)
+            sb_append_str(@sb, "\"}]}")
+            lsp_send_payload(sb_to_string(@sb))
+        }
+    }
+
+    if needs_free {
+        mem.free(text as @u8)
+        mem.free(uri_str as @u8)
+    }
+}

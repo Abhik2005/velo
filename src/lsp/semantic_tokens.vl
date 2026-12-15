@@ -1,0 +1,113 @@
+// Semantic token classification provider for Velo LSP (`textDocument/semanticTokens/full`).
+
+use std.io
+use std.mem
+use std.str
+use std.json
+use "../common/string_builder.vl"
+use "../common/diagnostics.vl"
+use "../frontend/token.vl"
+use "../frontend/lexer.vl"
+use "transport.vl"
+use "doc_store.vl"
+
+// Emits an empty semantic tokens payload.
+act lsp_send_empty_tokens(id_node: @JsonValue) {
+    mut sb = create_sb(128)
+    sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+    lsp_append_id(@sb, id_node)
+    sb_append_str(@sb, ",\"result\":{\"data\":[]}}")
+    lsp_send_payload(sb_to_string(@sb))
+}
+
+// Dispatches 'textDocument/semanticTokens/full'.
+act lsp_handle_semantic_tokens(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
+    if params == null or params.kind != JSON_OBJECT { lsp_send_empty_tokens(id_node); return }
+    let td = json_obj_get_str(params, "textDocument")
+    if td == null { lsp_send_empty_tokens(id_node); return }
+    mut uri_str: string = null
+    mut needs_free = false
+    let text = lsp_get_doc_text(state, json_obj_get_str(td, "uri"), @uri_str, @needs_free)
+    if text == null { lsp_send_empty_tokens(id_node); return }
+
+    zone {
+        mut sb = create_sb(2048)
+        sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+        lsp_append_id(@sb, id_node)
+        sb_append_str(@sb, ",\"result\":{\"data\":[")
+
+        diag_collector_start()
+        let slen = str.len(text)
+        mut lex = create_lexer(text, slen, slen + 2)
+        tokenize(@lex)
+        mut prev_line: i32 = 0
+        mut prev_col: i32 = 0
+        mut count: i32 = 0
+        mut ti: usize = 0
+        loop ti < lex.token_count {
+            let tok = lex.tokens[ti]
+            mut sem_t: i32 = -1
+            mut sem_m: i32 = 0
+            if tok.kind == TOK_STRING_LIT {
+                mut has_nl = false
+                mut k: usize = 0
+                loop k < tok.length {
+                    if text[tok.start + k] == '\n' as u8 { has_nl = true; break }
+                    k += 1
+                }
+                if !has_nl { sem_t = 8 }
+            } else if tok.kind == TOK_INT_LIT or tok.kind == TOK_FLOAT_LIT {
+                sem_t = 9
+            } else if (tok.kind >= TOK_ACT and tok.kind <= TOK_MAP and tok.kind != TOK_DOTDOTEQ) or (tok.kind >= TOK_RING and tok.kind <= TOK_ASM) {
+                sem_t = 7
+            } else if tok.kind == TOK_IDENTIFIER and tok.length > 0 {
+                let first_c = text[tok.start]
+                mut prev_k: i32 = -1
+                if ti > 0 { prev_k = lex.tokens[ti - 1].kind }
+                mut next_k: i32 = -1
+                if ti + 1 < lex.token_count { next_k = lex.tokens[ti + 1].kind }
+                if prev_k == TOK_ACT { sem_t = 0; sem_m = 1 }
+                else if prev_k == TOK_DATA or prev_k == TOK_PACT { sem_t = 1; sem_m = 1 }
+                else if prev_k == TOK_KIND { sem_t = 2; sem_m = 1 }
+                else if prev_k == TOK_LET { sem_t = 4; sem_m = 3 }
+                else if prev_k == TOK_MUT { sem_t = 4; sem_m = 1 }
+                else if prev_k == TOK_DOT {
+                    if first_c >= 'A' as u8 and first_c <= 'Z' as u8 { sem_t = 6 } else if next_k == TOK_LPAREN { sem_t = 0 } else { sem_t = 5 }
+                } else if next_k == TOK_LPAREN {
+                    sem_t = 0
+                } else if first_c >= 'A' as u8 and first_c <= 'Z' as u8 {
+                    sem_t = 1
+                }
+            }
+            if sem_t >= 0 and tok.line > 0 and tok.col > 0 and tok.length > 0 {
+                let l0 = tok.line - 1
+                let c0 = tok.col - 1
+                if l0 > prev_line or (l0 == prev_line and c0 >= prev_col) {
+                    let dl = l0 - prev_line
+                    mut ds = c0
+                    if dl == 0 { ds = c0 - prev_col }
+                    if count > 0 { sb_append_char(@sb, ',') }
+                    count += 1
+                    sb_append_int(@sb, dl)
+                    sb_append_char(@sb, ',')
+                    sb_append_int(@sb, ds)
+                    sb_append_char(@sb, ',')
+                    sb_append_int(@sb, tok.length as i32)
+                    sb_append_char(@sb, ',')
+                    sb_append_int(@sb, sem_t)
+                    sb_append_char(@sb, ',')
+                    sb_append_int(@sb, sem_m)
+                    prev_line = l0
+                    prev_col = c0
+                }
+            }
+            ti += 1
+        }
+        diag_collector_stop()
+        diag_collector_clear()
+
+        sb_append_str(@sb, "]}}")
+        lsp_send_payload(sb_to_string(@sb))
+    }
+    if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+}

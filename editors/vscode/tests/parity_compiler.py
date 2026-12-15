@@ -38,7 +38,7 @@ VS_DIR = Path(__file__).resolve().parent.parent
 REPO = VS_DIR.parent.parent
 sys.path.insert(0, str(REPO))
 
-CONTEXTUAL_KEYWORDS = {"aka", "it"}
+CONTEXTUAL_KEYWORDS = {"aka", "it", "asm"}
 
 
 def load_analyzer():

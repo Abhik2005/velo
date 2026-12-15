@@ -1,0 +1,222 @@
+// Find-All-References provider for Velo LSP (`textDocument/references`).
+// Scopes local variables/parameters cleanly and searches open documents for top-level symbols.
+
+use std.io
+use std.mem
+use std.str
+use std.json
+use "../common/string_builder.vl"
+use "../common/utils.vl"
+use "../common/diagnostics.vl"
+use "../frontend/token.vl"
+use "../frontend/lexer.vl"
+use "../frontend/parser.vl"
+use "../ast/stmt.vl"
+use "transport.vl"
+use "doc_store.vl"
+use "rename.vl"
+
+// Emits an empty references array response.
+act lsp_send_empty_references(id_node: @JsonValue) {
+    mut sb = create_sb(128)
+    sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+    lsp_append_id(@sb, id_node)
+    sb_append_str(@sb, ",\"result\":[]}")
+    lsp_send_payload(sb_to_string(@sb))
+}
+
+// Appends all whole-identifier matches for `name` within `[min_line, max_line]` of `text`.
+act lsp_scan_refs_in_text(sb: @StringBuilder, doc_uri: string, text: string, name: string, min_line: i32, max_line: i32, include_decl: bool, decl_uri: string, decl_line0: i32, decl_col0: i32, is_first: @bool) {
+    if text == null or name == null { return }
+    let tlen = str.len(text)
+    let nlen = str.len(name)
+    if nlen == 0 or tlen < nlen { return }
+
+    mut cur_l: i32 = 0
+    mut l_start: usize = 0
+    mut i: usize = 0
+    loop i <= tlen {
+        if i == tlen or text[i] == '\n' as u8 {
+            if cur_l >= min_line and cur_l <= max_line {
+                let l_len = i - l_start
+                mut c: usize = 0
+                mut in_str = false
+                mut in_char = false
+                loop c < l_len {
+                    let ch = text[l_start + c]
+                    if (in_str or in_char) and ch == '\\' as u8 and c + 1 < l_len {
+                        c += 2
+                        continue
+                    }
+                    if !in_char and ch == '"' as u8 { in_str = !in_str; c += 1; continue }
+                    if !in_str and ch == '\'' as u8 { in_char = !in_char; c += 1; continue }
+                    if !in_str and !in_char and ch == '/' as u8 and c + 1 < l_len and text[l_start + c + 1] == '/' as u8 {
+                        break
+                    }
+                    if !in_str and !in_char and c + nlen <= l_len {
+                        mut hit = true
+                        mut k: usize = 0
+                        loop k < nlen {
+                            if text[l_start + c + k] != name[k] { hit = false; break }
+                            k += 1
+                        }
+                        if hit {
+                            let left_ok = (c == 0) or !is_ident_part(text[l_start + c - 1])
+                            let right_ok = (c + nlen == l_len) or !is_ident_part(text[l_start + c + nlen])
+                            if left_ok and right_ok {
+                                mut skip = false
+                                if !include_decl and cur_l == decl_line0 and (c as i32) == decl_col0 {
+                                    if decl_uri == doc_uri { skip = true }
+                                }
+                                if !skip {
+                                    if !is_first.@ { sb_append_char(sb, ',') }
+                                    is_first.@ = false
+                                    sb_append_str(sb, "{\"uri\":\"")
+                                    lsp_json_escape(sb, doc_uri)
+                                    sb_append_str(sb, "\",\"range\":{\"start\":{\"line\":")
+                                    sb_append_int(sb, cur_l)
+                                    sb_append_str(sb, ",\"character\":")
+                                    sb_append_int(sb, c as i32)
+                                    sb_append_str(sb, "},\"end\":{\"line\":")
+                                    sb_append_int(sb, cur_l)
+                                    sb_append_str(sb, ",\"character\":")
+                                    sb_append_int(sb, (c + nlen) as i32)
+                                    sb_append_str(sb, "}}}")
+                                }
+                            }
+                        }
+                    }
+                    c += 1
+                }
+            }
+            cur_l += 1
+            l_start = i + 1
+        }
+        i += 1
+    }
+}
+
+// Dispatches 'textDocument/references'.
+act lsp_handle_references(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
+    if params == null or params.kind != JSON_OBJECT {
+        lsp_send_empty_references(id_node); return
+    }
+    let td = json_obj_get_str(params, "textDocument")
+    let pos = json_obj_get_str(params, "position")
+    if td == null or td.kind != JSON_OBJECT or pos == null or pos.kind != JSON_OBJECT {
+        lsp_send_empty_references(id_node); return
+    }
+    let line_node = json_obj_get_str(pos, "line")
+    let char_node = json_obj_get_str(pos, "character")
+    if line_node == null or char_node == null {
+        lsp_send_empty_references(id_node); return
+    }
+
+    mut include_decl = true
+    let ctx = json_obj_get_str(params, "context")
+    if ctx != null and ctx.kind == JSON_OBJECT {
+        include_decl = json_obj_get_bool(ctx, "includeDeclaration", true)
+    }
+
+    mut uri_str: string = null
+    mut needs_free = false
+    let text = lsp_get_doc_text(state, json_obj_get_str(td, "uri"), @uri_str, @needs_free)
+    if text == null {
+        lsp_send_empty_references(id_node); return
+    }
+
+    let line0 = line_node.int_val as i32
+    let char0 = char_node.int_val as i32
+    mut word_buf: @u8 = mem.heap_alloc(@u8, 128)
+    defer mem.free(word_buf)
+    mut start_col: i32 = 0
+    mut end_col: i32 = 0
+    if !lsp_extract_word_at_pos(text, line0, char0, word_buf, @start_col, @end_col, false) {
+        lsp_send_empty_references(id_node)
+        if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+        return
+    }
+    let name = word_buf as string
+    if lsp_is_reserved_keyword(name) {
+        lsp_send_empty_references(id_node)
+        if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+        return
+    }
+
+    zone {
+        mut is_local = false
+        mut scope_start: i32 = 0
+        mut scope_end: i32 = 1000000
+        mut decl_line0: i32 = -1
+        mut decl_col0: i32 = -1
+
+        diag_collector_start()
+        let slen = str.len(text)
+        mut lex = create_lexer(text, slen, slen + 2)
+        tokenize(@lex)
+        if lex.dropped_count == 0 {
+            mut p: Parser
+            init_parser(@p, "memory.vl", text, lex.tokens, lex.token_count)
+            let prog = parse_program(@p)
+            if prog != null {
+                let line1 = line0 + 1
+                mut cur = prog.first_decl
+                loop cur != null {
+                    if (cur.kind == DECL_FUNCTION or cur.kind == DECL_DATA or cur.kind == DECL_KIND or cur.kind == DECL_PACT) and cur.name != null and slice_eq_str(slice_from_str(name), cur.name) {
+                        decl_line0 = cur.line - 1
+                        decl_col0 = cur.col - 1
+                    }
+                    if cur.kind == DECL_FUNCTION and cur.line <= line1 {
+                        mut in_fn_scope = false
+                        mut pp = cur.first_param
+                        loop pp != null {
+                            if pp.name != null and slice_eq_str(slice_from_str(name), pp.name) {
+                                in_fn_scope = true
+                                decl_line0 = pp.line - 1
+                                decl_col0 = pp.col - 1
+                                break
+                            }
+                            pp = pp.next
+                        }
+                        if in_fn_scope or lsp_decl_has_local(cur.body, name) {
+                            is_local = true
+                            scope_start = cur.line - 1
+                            if cur.next != null { scope_end = cur.next.line - 1 }
+                            break
+                        }
+                    }
+                    cur = cur.next
+                }
+            }
+        }
+        diag_collector_stop()
+        diag_collector_clear()
+
+        mut sb = create_sb(1024)
+        sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+        lsp_append_id(@sb, id_node)
+        sb_append_str(@sb, ",\"result\":[")
+        mut is_first = true
+
+        if is_local {
+            lsp_scan_refs_in_text(@sb, uri_str, text, name, scope_start, scope_end, include_decl, uri_str, decl_line0, decl_col0, @is_first)
+        } else {
+            lsp_scan_refs_in_text(@sb, uri_str, text, name, 0, 1000000, include_decl, uri_str, decl_line0, decl_col0, @is_first)
+            mut doc = state.first_doc
+            loop doc != null {
+                if doc.uri != null and doc.text != null and !slice_eq_str(slice_from_str(doc.uri), uri_str) {
+                    lsp_scan_refs_in_text(@sb, doc.uri, doc.text, name, 0, 1000000, include_decl, uri_str, decl_line0, decl_col0, @is_first)
+                }
+                doc = doc.next
+            }
+        }
+
+        sb_append_str(@sb, "]}")
+        lsp_send_payload(sb_to_string(@sb))
+    }
+
+    if needs_free {
+        mem.free(text as @u8)
+        mem.free(uri_str as @u8)
+    }
+}

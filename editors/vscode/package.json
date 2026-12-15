@@ -1,8 +1,8 @@
 {
   "name": "velo-lang",
   "displayName": "Velo Language Support",
-  "description": "Syntax highlighting, error quick-fixes, live LSP, and compiler diagnostics (VELO-E0001..E0045) for the Velo programming language (.vl)",
-  "version": "0.7.0",
+  "description": "Full IDE support for Velo: native LSP (formatting, references, inlay hints, signature help, semantic tokens, rename, quick-fixes), integrated GDB debugger, test CodeLens, and VELO-E0001..E0045 diagnostics.",
+  "version": "1.0.0",
   "publisher": "velo",
   "icon": "icon.png",
   "repository": {
@@ -145,9 +145,76 @@
           "type": "boolean",
           "default": false,
           "description": "Pass --strict-safety to check, run, build, and test (enforces VELO-E0020 raw pointer dereference and VELO-E0042 unsafe FFI checks)."
+        },
+        "velo.inlayHints.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show inline inferred type hints on untyped let/mut bindings."
+        },
+        "velo.codeLens.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show clickable Run / Debug / Run Test CodeLens actions above main and test declarations."
+        },
+        "velo.semanticHighlighting.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable semantic token classification from the Velo LSP."
+        },
+        "velo.gdbPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to gdb executable for integrated Velo debugging (auto-detected when blank)."
         }
       }
     },
+    "debuggers": [
+      {
+        "type": "velo",
+        "label": "Velo Debug (GDB/MI)",
+        "languages": [
+          "velo"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Path to .vl source file or compiled executable",
+                "default": "${file}"
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory for the debugged program",
+                "default": "${workspaceFolder}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Automatically pause at main()",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "velo",
+            "request": "launch",
+            "name": "Debug Current Velo File",
+            "program": "${file}",
+            "stopOnEntry": false
+          }
+        ]
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "velo"
+      }
+    ],
     "commands": [
       {
         "command": "velo.run",
@@ -162,6 +229,26 @@
       {
         "command": "velo.test",
         "title": "Run Current File Tests",
+        "category": "Velo"
+      },
+      {
+        "command": "velo.runSingleTest",
+        "title": "Run Single Test",
+        "category": "Velo"
+      },
+      {
+        "command": "velo.debug",
+        "title": "Debug Current File",
+        "category": "Velo"
+      },
+      {
+        "command": "velo.format",
+        "title": "Format Current File",
+        "category": "Velo"
+      },
+      {
+        "command": "velo.toggleStrictSafety",
+        "title": "Toggle Strict Safety (--strict-safety)",
         "category": "Velo"
       },
       {
@@ -212,6 +299,16 @@
         {
           "command": "velo.test",
           "group": "navigation@3",
+          "when": "editorLangId == velo"
+        },
+        {
+          "command": "velo.debug",
+          "group": "navigation@4",
+          "when": "editorLangId == velo"
+        },
+        {
+          "command": "velo.format",
+          "group": "navigation@5",
           "when": "editorLangId == velo"
         }
       ]

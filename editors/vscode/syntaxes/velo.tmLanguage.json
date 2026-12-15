@@ -426,6 +426,10 @@
         {
           "name": "keyword.control.unsafe.velo",
           "match": "\\bunsafe\\b"
+        },
+        {
+          "name": "keyword.control.asm.velo",
+          "match": "\\basm\\b"
         }
       ]
     },

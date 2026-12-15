@@ -28,6 +28,7 @@ PAYLOAD = [
     ("icons/velo.svg", "extension/icons/velo.svg"),
     ("js/extension.js", "extension/js/extension.js"),
     ("js/lsp_client.js", "extension/js/lsp_client.js"),
+    ("js/debug_adapter.js", "extension/js/debug_adapter.js"),
     ("_server/velo_lsp.py", "extension/_server/velo_lsp.py"),
     ("_server/velo_analysis.py", "extension/_server/velo_analysis.py"),
     ("syntaxes/velo.tmLanguage.json", "extension/syntaxes/velo.tmLanguage.json"),

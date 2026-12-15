@@ -31,6 +31,7 @@ TIERS = {
         ("python", TESTS_DIR / "parity_compiler.py"),
         ("node", TESTS_DIR / "match_spotcheck.js"),
         ("node", TESTS_DIR / "sim_extension.js"),
+        ("node", TESTS_DIR / "sim_debug.js"),
     ],
     "server": [
         ("node", TESTS_DIR / "sim_lsp.js"),

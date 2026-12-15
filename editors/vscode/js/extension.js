@@ -493,6 +493,110 @@ function activate(context) {
                     })).catch(() => []);
                 },
             }, "."));
+            if (typeof vscode.languages.registerRenameProvider === "function") {
+                subscriptions.push(vscode.languages.registerRenameProvider("velo", {
+                    prepareRename(doc, position) {
+                        return client && client.request("textDocument/prepareRename", Object.assign(td(doc), {
+                            position: { line: position.line, character: position.character },
+                        })).then((r) => {
+                            if (!r || !r.start || !r.end) return Promise.reject(new Error("Cannot rename symbol"));
+                            return toVscodeRange(r);
+                        });
+                    },
+                    provideRenameEdits(doc, position, newName) {
+                        return client && client.request("textDocument/rename", Object.assign(td(doc), {
+                            position: { line: position.line, character: position.character },
+                            newName,
+                        })).then((ws) => {
+                            if (!ws || !ws.changes || !vscode.WorkspaceEdit) return undefined;
+                            const we = new vscode.WorkspaceEdit();
+                            for (const [uStr, edits] of Object.entries(ws.changes)) {
+                                const uri = vscode.Uri && vscode.Uri.parse ? vscode.Uri.parse(uStr) : doc.uri;
+                                for (const e of edits || []) {
+                                    we.replace(uri, toVscodeRange(e.range), e.newText || "");
+                                }
+                            }
+                            return we;
+                        }).catch(() => undefined);
+                    },
+                }));
+            }
+            if (typeof vscode.languages.registerReferenceProvider === "function") {
+                subscriptions.push(vscode.languages.registerReferenceProvider("velo", {
+                    provideReferences(doc, position, contextArg) {
+                        return client && client.request("textDocument/references", Object.assign(td(doc), {
+                            position: { line: position.line, character: position.character },
+                            context: { includeDeclaration: !contextArg || contextArg.includeDeclaration !== false },
+                        })).then((locs) => (locs || []).map((l) =>
+                            new vscode.Location(vscode.Uri.parse(l.uri), toVscodeRange(l.range))
+                        )).catch(() => []);
+                    },
+                }));
+            }
+            if (typeof vscode.languages.registerSignatureHelpProvider === "function" && vscode.SignatureHelp && vscode.SignatureInformation) {
+                subscriptions.push(vscode.languages.registerSignatureHelpProvider("velo", {
+                    provideSignatureHelp(doc, position) {
+                        return client && client.request("textDocument/signatureHelp", Object.assign(td(doc), {
+                            position: { line: position.line, character: position.character },
+                        })).then((res) => {
+                            if (!res || !Array.isArray(res.signatures) || res.signatures.length === 0) return undefined;
+                            const sh = new vscode.SignatureHelp();
+                            sh.activeSignature = res.activeSignature || 0;
+                            sh.activeParameter = res.activeParameter || 0;
+                            sh.signatures = res.signatures.map((s) => {
+                                const si = new vscode.SignatureInformation(s.label);
+                                if (vscode.ParameterInformation && Array.isArray(s.parameters)) {
+                                    si.parameters = s.parameters.map((p) => new vscode.ParameterInformation(p.label));
+                                }
+                                return si;
+                            });
+                            return sh;
+                        }).catch(() => undefined);
+                    },
+                }, "(", ","));
+            }
+            if (typeof vscode.languages.registerInlayHintsProvider === "function" && vscode.InlayHint) {
+                subscriptions.push(vscode.languages.registerInlayHintsProvider("velo", {
+                    provideInlayHints(doc, range) {
+                        if (!setting("inlayHints.enable", true)) return [];
+                        return client && client.request("textDocument/inlayHint", Object.assign(td(doc), {
+                            range: {
+                                start: { line: range.start.line, character: range.start.character },
+                                end: { line: range.end.line, character: range.end.character },
+                            },
+                        })).then((hints) => (hints || []).map((h) => {
+                            const ih = new vscode.InlayHint(toVscodePosition(h.position), h.label || "");
+                            if (vscode.InlayHintKind && h.kind === 1) ih.kind = vscode.InlayHintKind.Type;
+                            return ih;
+                        })).catch(() => []);
+                    },
+                }));
+            }
+            if (typeof vscode.languages.registerWorkspaceSymbolProvider === "function" && vscode.SymbolInformation) {
+                subscriptions.push(vscode.languages.registerWorkspaceSymbolProvider({
+                    provideWorkspaceSymbols(query) {
+                        return client && client.request("workspace/symbol", { query: query || "" })
+                            .then((items) => (items || []).map((s) => new vscode.SymbolInformation(
+                                s.name, s.kind || vscode.SymbolKind.Variable, "",
+                                new vscode.Location(vscode.Uri.parse(s.location.uri), toVscodeRange(s.location.range))
+                            ))).catch(() => []);
+                    },
+                }));
+            }
+            if (typeof vscode.languages.registerDocumentSemanticTokensProvider === "function" && vscode.SemanticTokensLegend && vscode.SemanticTokens) {
+                const legend = new vscode.SemanticTokensLegend(
+                    ["function", "struct", "enum", "parameter", "variable", "property", "enumMember", "keyword", "string", "number"],
+                    ["declaration", "readonly"]
+                );
+                subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider("velo", {
+                    provideDocumentSemanticTokens(doc) {
+                        if (!setting("semanticHighlighting.enable", true)) return new vscode.SemanticTokens(new Uint32Array(0));
+                        return client && client.request("textDocument/semanticTokens/full", td(doc))
+                            .then((res) => new vscode.SemanticTokens(new Uint32Array((res && res.data) || [])))
+                            .catch(() => new vscode.SemanticTokens(new Uint32Array(0)));
+                    },
+                }, legend));
+            }
         }
 
         function toVscodeSymbol(s) {
@@ -879,6 +983,189 @@ function activate(context) {
                 runTerminal(cmdParts.join(" "), getCwd());
             })
         );
+
+        context.subscriptions.push(
+            vscode.commands.registerCommand("velo.runSingleTest", (fileArg, testName) => {
+                const file = fileArg || activeFilePath();
+                if (!file) return;
+                const { compilerPath, compilerArgs, strictSafety } = getCompiler();
+                const filterFlags = testName ? ["--filter", `"${testName}"`] : [];
+                const cmdParts = [compilerPath, ...compilerArgs, "test", ...(strictSafety ? ["--strict-safety"] : []), ...filterFlags, `"${file}"`];
+                runTerminal(cmdParts.join(" "), getCwd());
+            })
+        );
+
+        context.subscriptions.push(
+            vscode.commands.registerCommand("velo.format", () => {
+                if (vscode.commands.executeCommand) {
+                    return vscode.commands.executeCommand("editor.action.formatDocument");
+                }
+            })
+        );
+
+        context.subscriptions.push(
+            vscode.commands.registerCommand("velo.debug", () => {
+                const file = activeFilePath();
+                if (!file) {
+                    if (vscode.window.showWarningMessage) vscode.window.showWarningMessage("No active Velo file to debug.");
+                    return;
+                }
+                if (vscode.debug && typeof vscode.debug.startDebugging === "function") {
+                    const wf = (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0]) || undefined;
+                    vscode.debug.startDebugging(wf, {
+                        type: "velo",
+                        request: "launch",
+                        name: `Debug ${path.basename(file)}`,
+                        program: file,
+                        stopOnEntry: false,
+                    });
+                }
+            })
+        );
+
+        context.subscriptions.push(
+            vscode.commands.registerCommand("velo.toggleStrictSafety", async () => {
+                const cur = !!setting("strictSafety", false);
+                const cfg = vscode.workspace.getConfiguration("velo");
+                if (cfg && typeof cfg.update === "function") {
+                    await cfg.update("strictSafety", !cur, vscode.ConfigurationTarget ? vscode.ConfigurationTarget.Workspace : false);
+                }
+            })
+        );
+    }
+
+    // -------------------------------------------------------------------
+    // Document Formatting, CodeLens, Status Bar, & DAP Debugger
+    // -------------------------------------------------------------------
+    if (vscode.languages && typeof vscode.languages.registerDocumentFormattingEditProvider === "function") {
+        context.subscriptions.push(
+            vscode.languages.registerDocumentFormattingEditProvider("velo", {
+                provideDocumentFormattingEdits(doc) {
+                    if (activeLspClient && isEligible(doc)) {
+                        return activeLspClient.request("textDocument/formatting", {
+                            textDocument: { uri: doc.uri.toString() },
+                            options: { tabSize: 4, insertSpaces: true },
+                        }).then((edits) => (edits || []).map((e) => {
+                            const r = (vscode.Position && vscode.Range.length < 4)
+                                ? new vscode.Range(
+                                    new vscode.Position(e.range.start.line, e.range.start.character),
+                                    new vscode.Position(e.range.end.line, e.range.end.character)
+                                )
+                                : new vscode.Range(e.range.start.line, e.range.start.character, e.range.end.line, e.range.end.character);
+                            return vscode.TextEdit ? vscode.TextEdit.replace(r, e.newText || "") : { range: r, newText: e.newText || "" };
+                        })).catch(() => []);
+                    }
+                    // Check-mode CLI formatting fallback using temp file + `velo fmt`
+                    const fs = require("fs");
+                    const os = require("os");
+                    const tmp = path.join(os.tmpdir(), `velo-fmt-${process.pid}-${Date.now()}.vl`);
+                    const orig = typeof doc.getText === "function" ? doc.getText() : "";
+                    try { fs.writeFileSync(tmp, orig, "utf8"); } catch (_) { return []; }
+                    const compilerPath = findNativeCompiler(setting("compilerPath", "velo"), setting("repoPath", ""));
+                    const compilerArgs = setting("compilerArgs", []) || [];
+                    return new Promise((resolve) => {
+                        child_process.execFile(compilerPath, [...compilerArgs, "fmt", tmp], { timeout: CHECK_TIMEOUT_MS }, () => {
+                            let formatted = orig;
+                            try { formatted = fs.readFileSync(tmp, "utf8"); } catch (_) {}
+                            try { fs.unlinkSync(tmp); } catch (_) {}
+                            if (!formatted || formatted === orig) { resolve([]); return; }
+                            const lines = orig.split(/\r?\n/);
+                            const endL = Math.max(0, lines.length - 1);
+                            const endC = lines[endL].length;
+                            const r = (vscode.Position && vscode.Range.length < 4)
+                                ? new vscode.Range(new vscode.Position(0, 0), new vscode.Position(endL, endC))
+                                : new vscode.Range(0, 0, endL, endC);
+                            resolve([vscode.TextEdit ? vscode.TextEdit.replace(r, formatted) : { range: r, newText: formatted }]);
+                        });
+                    });
+                },
+            })
+        );
+    }
+
+    if (vscode.languages && typeof vscode.languages.registerCodeLensProvider === "function" && vscode.CodeLens) {
+        context.subscriptions.push(
+            vscode.languages.registerCodeLensProvider("velo", {
+                provideCodeLenses(doc) {
+                    if (!setting("codeLens.enable", true) || typeof doc.getText !== "function") return [];
+                    const lenses = [];
+                    const lines = doc.getText().split(/\r?\n/);
+                    const mkRange = (l) => (vscode.Position && vscode.Range.length < 4)
+                        ? new vscode.Range(new vscode.Position(l, 0), new vscode.Position(l, 0))
+                        : new vscode.Range(l, 0, l, 0);
+                    for (let i = 0; i < lines.length; i++) {
+                        const tMatch = lines[i].match(/^\s*test\s+"([^"]+)"\s*\{/);
+                        if (tMatch) {
+                            lenses.push(new vscode.CodeLens(mkRange(i), {
+                                title: "$(play) Run Test",
+                                command: "velo.runSingleTest",
+                                arguments: [doc.uri.fsPath, tMatch[1]],
+                            }));
+                            continue;
+                        }
+                        if (/^\s*act\s+main\s*\(/.test(lines[i])) {
+                            const r = mkRange(i);
+                            lenses.push(new vscode.CodeLens(r, { title: "$(play) Run", command: "velo.run" }));
+                            lenses.push(new vscode.CodeLens(r, { title: "$(debug-alt) Debug", command: "velo.debug" }));
+                        }
+                    }
+                    return lenses;
+                },
+            })
+        );
+    }
+
+    if (vscode.debug && typeof vscode.debug.registerDebugConfigurationProvider === "function") {
+        context.subscriptions.push(
+            vscode.debug.registerDebugConfigurationProvider("velo", {
+                resolveDebugConfiguration(_folder, config) {
+                    const out = Object.assign({}, config || {});
+                    if (!out.type) out.type = "velo";
+                    if (!out.request) out.request = "launch";
+                    if (!out.name) out.name = "Debug Current Velo File";
+                    if (!out.program && vscode.window.activeTextEditor) {
+                        out.program = vscode.window.activeTextEditor.document.fileName;
+                    }
+                    if (!out.compilerPath) {
+                        out.compilerPath = findNativeCompiler(setting("compilerPath", "velo"), setting("repoPath", ""));
+                    }
+                    if (!out.gdbPath) {
+                        const gp = setting("gdbPath", "");
+                        if (gp) out.gdbPath = gp;
+                    }
+                    if (typeof out.strictSafety === "undefined") {
+                        out.strictSafety = !!setting("strictSafety", false);
+                    }
+                    return out;
+                },
+            })
+        );
+        if (typeof vscode.debug.registerDebugAdapterDescriptorFactory === "function" && vscode.DebugAdapterExecutable) {
+            context.subscriptions.push(
+                vscode.debug.registerDebugAdapterDescriptorFactory("velo", {
+                    createDebugAdapterDescriptor() {
+                        return new vscode.DebugAdapterExecutable(process.execPath, [path.join(__dirname, "debug_adapter.js")]);
+                    },
+                })
+            );
+        }
+    }
+
+    if (vscode.window && typeof vscode.window.createStatusBarItem === "function") {
+        const sbItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment ? vscode.StatusBarAlignment.Left : 1, 50);
+        const updateStatusBar = () => {
+            const m = setting("mode", "lsp");
+            const strict = !!setting("strictSafety", false);
+            sbItem.text = `Velo (${m})${strict ? " [strict]" : ""}`;
+            sbItem.tooltip = "Click to toggle Velo --strict-safety";
+            sbItem.command = "velo.toggleStrictSafety";
+            sbItem.show();
+        };
+        updateStatusBar();
+        context.subscriptions.push(sbItem);
+        context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
+            if (e.affectsConfiguration("velo")) updateStatusBar();
+        }));
     }
 
     relaunch();

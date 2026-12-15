@@ -172,7 +172,7 @@ act lsp_send_initialize_result(id_node: @JsonValue) {
     mut sb = create_sb(512)
     sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
     lsp_append_id(@sb, id_node)
-    sb_append_str(@sb, ",\"result\":{\"capabilities\":{\"textDocumentSync\":1,\"documentSymbolProvider\":true,\"hoverProvider\":true,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\"],\"resolveProvider\":false},\"renameProvider\":{\"prepareProvider\":true},\"codeActionProvider\":true}}}")
+    sb_append_str(@sb, ",\"result\":{\"capabilities\":{\"textDocumentSync\":1,\"documentSymbolProvider\":true,\"hoverProvider\":true,\"definitionProvider\":true,\"referencesProvider\":true,\"documentFormattingProvider\":true,\"workspaceSymbolProvider\":true,\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]},\"inlayHintProvider\":true,\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":[\"function\",\"struct\",\"enum\",\"parameter\",\"variable\",\"property\",\"enumMember\",\"keyword\",\"string\",\"number\"],\"tokenModifiers\":[\"declaration\",\"readonly\"]},\"full\":true},\"completionProvider\":{\"triggerCharacters\":[\".\"],\"resolveProvider\":false},\"renameProvider\":{\"prepareProvider\":true},\"codeActionProvider\":true}}}")
     let payload = sb_to_string(@sb)
     lsp_send_payload(payload)
 }

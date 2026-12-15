@@ -19,6 +19,8 @@ const state = {
     collections: [],
     commands: new Map(),
     codeActionProviders: [],
+    codeLensProviders: [],
+    statusItems: [],
     execCalls: [],
     config: { mode: "check", compilerPath: "node", compilerArgs: [], strictSafety: false },
 };
@@ -40,7 +42,15 @@ const fakeVscode = {
             state.codeActionProviders.push({ language, provider });
             return { dispose() {} };
         },
+        registerCodeLensProvider(language, provider) {
+            state.codeLensProviders.push({ language, provider });
+            return { dispose() {} };
+        },
     },
+    CodeLens: class FakeCodeLens {
+        constructor(range, command) { this.range = range; this.command = command; }
+    },
+    StatusBarAlignment: { Left: 1, Right: 2 },
     Uri: {
         file: (p) => ({ scheme: "file", fsPath: p, toString: () => "file:///" + p.replace(/\\/g, "/") }),
         parse: (s) => ({ scheme: "file", toString: () => s, fsPath: decodeURIComponent(s.replace(/^file:\/\/\//, "")).replace(/\//g, "\\") }),
@@ -63,6 +73,11 @@ const fakeVscode = {
                 show() {},
                 dispose() {},
             };
+        },
+        createStatusBarItem() {
+            const item = { text: "", tooltip: "", command: "", show() {}, dispose() {} };
+            state.statusItems.push(item);
+            return item;
         },
     },
     workspace: {
@@ -200,12 +215,25 @@ function setMode(mode) {
     assert(state.diagnostics.size === 0, "fresh activation starts clean");
     ok("restart-safe: fresh session re-derives diagnostics");
 
-    // Test 8: All 7 Velo commands registered (including velo.explain)
-    const requiredCommands = ["velo.run", "velo.build", "velo.test", "velo.explain", "velo.pkg.run", "velo.pkg.build", "velo.pkg.check"];
+    // Test 8: All 11 Velo commands registered
+    const requiredCommands = [
+        "velo.run", "velo.build", "velo.test", "velo.runSingleTest",
+        "velo.debug", "velo.format", "velo.toggleStrictSafety",
+        "velo.explain", "velo.pkg.run", "velo.pkg.build", "velo.pkg.check",
+    ];
     for (const cmd of requiredCommands) {
         assert(state.commands.has(cmd), `command ${cmd} not registered`);
     }
-    ok("all 7 Velo commands registered in VS Code");
+    assert(state.statusItems.length >= 1, "Status bar item created");
+    assert(state.codeLensProviders.length >= 1, "CodeLensProvider registered");
+    const clDoc = {
+        uri: { fsPath: path.join(SIM_DIR, "suite_test.vl") },
+        getText: () => 'act main() {\n}\ntest "addition works" {\n    assert(1 + 1 == 2)\n}\n',
+    };
+    const lenses = state.codeLensProviders[0].provider.provideCodeLenses(clDoc);
+    assert(lenses.some(l => l.command.command === "velo.run") && lenses.some(l => l.command.command === "velo.debug"));
+    assert(lenses.some(l => l.command.command === "velo.runSingleTest" && l.command.arguments[1] === "addition works"));
+    ok("all 11 Velo commands, StatusBar, and main/test CodeLens verified");
 
     // Test 9: Error code extraction, token span width, multi-file URIs, strictSafety, and Quick Fixes
     assert(state.codeActionProviders.length >= 1, "CodeActionProvider registered");

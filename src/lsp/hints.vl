@@ -1,0 +1,319 @@
+// SignatureHelp, InlayHints, and SemanticTokens providers for Velo LSP.
+
+use std.io
+use std.mem
+use std.str
+use std.json
+use "../common/string_builder.vl"
+use "../common/utils.vl"
+use "../common/diagnostics.vl"
+use "../frontend/token.vl"
+use "../frontend/lexer.vl"
+use "../frontend/parser.vl"
+use "../ast/expr.vl"
+use "../ast/stmt.vl"
+use "transport.vl"
+use "doc_store.vl"
+
+// Scans backwards on `line0` from `char0` for the enclosing call `(`, extracting callee & active param index.
+act lsp_find_enclosing_call(text: string, line0: i32, char0: i32, out_callee: @u8, out_param: @i32) -> bool {
+    if text == null or line0 < 0 or char0 <= 0 { return false }
+    let tlen = str.len(text)
+    mut cur_l: i32 = 0
+    mut line_start: usize = 0
+    mut i: usize = 0
+    loop i < tlen and cur_l < line0 {
+        if text[i] == '\n' as u8 { cur_l += 1; line_start = i + 1 }
+        i += 1
+    }
+    if cur_l != line0 { return false }
+    mut limit = line_start + (char0 as usize)
+    if limit > tlen { limit = tlen }
+
+    mut depth: i32 = 0
+    mut commas: i32 = 0
+    mut open_pos: i64 = -1
+    mut p = limit
+    loop p > line_start {
+        p -= 1
+        let ch = text[p]
+        if ch == ')' as u8 or ch == ']' as u8 {
+            depth += 1
+        } else if ch == '(' as u8 or ch == '[' as u8 {
+            if depth == 0 and ch == '(' as u8 {
+                open_pos = p as i64
+                break
+            }
+            if depth > 0 { depth -= 1 }
+        } else if ch == ',' as u8 and depth == 0 {
+            commas += 1
+        }
+    }
+    if open_pos <= (line_start as i64) { return false }
+    mut end_id = open_pos as usize
+    loop end_id > line_start and is_whitespace(text[end_id - 1]) { end_id -= 1 }
+    mut start_id = end_id
+    loop start_id > line_start and is_ident_part(text[start_id - 1]) { start_id -= 1 }
+    let clen = end_id - start_id
+    if clen == 0 or clen >= 128 { return false }
+    mut k: usize = 0
+    loop k < clen { out_callee[k] = text[start_id + k]; k += 1 }
+    out_callee[clen] = 0 as u8
+    out_param.@ = commas
+    return true
+}
+
+// Dispatches 'textDocument/signatureHelp'.
+act lsp_handle_signature_help(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
+    if params == null or params.kind != JSON_OBJECT { lsp_send_null_hover_like(id_node); return }
+    let td = json_obj_get_str(params, "textDocument")
+    let pos = json_obj_get_str(params, "position")
+    if td == null or pos == null { lsp_send_null_hover_like(id_node); return }
+    let line0 = json_obj_get_int(pos, "line", -1) as i32
+    let char0 = json_obj_get_int(pos, "character", -1) as i32
+    mut uri_str: string = null
+    mut needs_free = false
+    let text = lsp_get_doc_text(state, json_obj_get_str(td, "uri"), @uri_str, @needs_free)
+    if text == null { lsp_send_null_hover_like(id_node); return }
+
+    mut callee_buf: @u8 = mem.heap_alloc(@u8, 128)
+    defer mem.free(callee_buf)
+    mut active_param: i32 = 0
+    if !lsp_find_enclosing_call(text, line0, char0, callee_buf, @active_param) {
+        lsp_send_null_hover_like(id_node)
+        if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+        return
+    }
+    let callee = callee_buf as string
+
+    zone {
+        mut found: @StmtNode = null
+        diag_collector_start()
+        let slen = str.len(text)
+        mut lex = create_lexer(text, slen, slen + 2)
+        tokenize(@lex)
+        if lex.dropped_count == 0 {
+            mut p: Parser
+            init_parser(@p, "memory.vl", text, lex.tokens, lex.token_count)
+            let prog = parse_program(@p)
+            if prog != null {
+                mut cur = prog.first_decl
+                loop cur != null {
+                    if (cur.kind == DECL_FUNCTION or cur.kind == DECL_EXTERN) and cur.name != null and slice_eq_str(slice_from_str(callee), cur.name) {
+                        found = cur
+                        break
+                    }
+                    cur = cur.next
+                }
+            }
+        }
+        diag_collector_stop()
+        diag_collector_clear()
+
+        if found == null {
+            lsp_send_null_hover_like(id_node)
+        } else {
+            mut sb = create_sb(512)
+            sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+            lsp_append_id(@sb, id_node)
+            sb_append_str(@sb, ",\"result\":{\"signatures\":[{\"label\":\"act ")
+            lsp_json_escape(@sb, found.name)
+            sb_append_char(@sb, '(')
+            mut pcur = found.first_param
+            mut pi: i32 = 0
+            loop pcur != null {
+                if pi > 0 { sb_append_str(@sb, ", ") }
+                lsp_json_escape(@sb, pcur.name)
+                sb_append_str(@sb, ": ")
+                if pcur.type_name != null { lsp_json_escape(@sb, pcur.type_name) }
+                pi += 1
+                pcur = pcur.next
+            }
+            sb_append_str(@sb, ") -> ")
+            if found.return_type != null and str.len(found.return_type) > 0 { lsp_json_escape(@sb, found.return_type) } else { sb_append_str(@sb, "void") }
+            sb_append_str(@sb, "\",\"parameters\":[")
+            pcur = found.first_param
+            pi = 0
+            loop pcur != null {
+                if pi > 0 { sb_append_char(@sb, ',') }
+                sb_append_str(@sb, "{\"label\":\"")
+                lsp_json_escape(@sb, pcur.name)
+                sb_append_str(@sb, ": ")
+                if pcur.type_name != null { lsp_json_escape(@sb, pcur.type_name) }
+                sb_append_str(@sb, "\"}")
+                pi += 1
+                pcur = pcur.next
+            }
+            sb_append_str(@sb, "]}],\"activeSignature\":0,\"activeParameter\":")
+            sb_append_int(@sb, active_param)
+            sb_append_str(@sb, "}}")
+            lsp_send_payload(sb_to_string(@sb))
+        }
+    }
+
+    if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+}
+
+// Emits `{"jsonrpc":"2.0","id":...,"result":null}`.
+act lsp_send_null_hover_like(id_node: @JsonValue) {
+    mut sb = create_sb(128)
+    sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+    lsp_append_id(@sb, id_node)
+    sb_append_str(@sb, ",\"result\":null}")
+    lsp_send_payload(sb_to_string(@sb))
+}
+
+// Infers concise display type string for inlay hints from an AST expression.
+act lsp_hint_infer_expr(prog: @ProgramNode, e: @ExprNode) -> string {
+    if e == null { return "" }
+    if e.kind == EXPR_INT {
+        if e.type_name != null and str.len(e.type_name) > 0 { return e.type_name }
+        return "i32"
+    }
+    if e.kind == EXPR_FLOAT {
+        if e.type_name != null and str.len(e.type_name) > 0 { return e.type_name }
+        return "f64"
+    }
+    if e.kind == EXPR_STRING { return "string" }
+    if e.kind == EXPR_BOOL { return "bool" }
+    if e.kind == EXPR_STRUCT_LIT and e.type_name != null { return e.type_name }
+    if e.kind == EXPR_CALL and e.callee != null and e.callee.kind == EXPR_IDENT and prog != null {
+        mut cur = prog.first_decl
+        loop cur != null {
+            if (cur.kind == DECL_FUNCTION or cur.kind == DECL_EXTERN) and cur.name != null and slice_eq_str(slice_from_str(e.callee.str_val), cur.name) {
+                if cur.return_type != null and str.len(cur.return_type) > 0 and cur.return_type != "auto" {
+                    return cur.return_type
+                }
+                return ""
+            }
+            cur = cur.next
+        }
+    }
+    return ""
+}
+
+// Finds 0-based column immediately after `ident` on 1-based line `want_line`.
+act lsp_find_ident_end_col(text: string, want_line: i32, ident: string) -> i32 {
+    if text == null or ident == null or want_line <= 0 { return -1 }
+    let tlen = str.len(text)
+    let ilen = str.len(ident)
+    mut l: i32 = 1
+    mut i: usize = 0
+    loop i < tlen and l < want_line {
+        if text[i] == '\n' as u8 { l += 1 }
+        i += 1
+    }
+    if l != want_line { return -1 }
+    let ls = i
+    mut le = ls
+    loop le < tlen and text[le] != '\n' as u8 and text[le] != '\r' as u8 { le += 1 }
+    mut c = ls
+    loop c + ilen <= le {
+        mut hit = true
+        mut k: usize = 0
+        loop k < ilen {
+            if text[c + k] != ident[k] { hit = false; break }
+            k += 1
+        }
+        if hit {
+            let lok = (c == ls) or !is_ident_part(text[c - 1])
+            let rok = (c + ilen == le) or !is_ident_part(text[c + ilen])
+            if lok and rok { return ((c - ls) + ilen) as i32 }
+        }
+        c += 1
+    }
+    return -1
+}
+
+// Recursively emits inlay hints for untyped variable declarations inside `[min_l, max_l]`.
+act lsp_emit_inlay_stmt(sb: @StringBuilder, prog: @ProgramNode, text: string, s: @StmtNode, min_l: i32, max_l: i32, is_first: @bool) {
+    if s == null { return }
+    if s.kind == STMT_VAR_DECL and s.line >= min_l and s.line <= max_l {
+        if (s.type_name == null or str.len(s.type_name) == 0) and s.name != null and s.name != "_" {
+            let inf = lsp_hint_infer_expr(prog, s.val_expr)
+            if str.len(inf) > 0 {
+                let end_col = lsp_find_ident_end_col(text, s.line, s.name)
+                if end_col > 0 {
+                    if !is_first.@ { sb_append_char(sb, ',') }
+                    is_first.@ = false
+                    sb_append_str(sb, "{\"position\":{\"line\":")
+                    sb_append_int(sb, s.line - 1)
+                    sb_append_str(sb, ",\"character\":")
+                    sb_append_int(sb, end_col)
+                    sb_append_str(sb, "},\"label\":\": ")
+                    lsp_json_escape(sb, inf)
+                    sb_append_str(sb, "\",\"kind\":1}")
+                }
+            }
+        }
+        return
+    }
+    if s.kind == STMT_BLOCK {
+        mut cur = s.first_stmt
+        loop cur != null { lsp_emit_inlay_stmt(sb, prog, text, cur, min_l, max_l, is_first); cur = cur.next }
+    } else if s.kind == STMT_IF {
+        lsp_emit_inlay_stmt(sb, prog, text, s.body, min_l, max_l, is_first)
+        lsp_emit_inlay_stmt(sb, prog, text, s.else_branch, min_l, max_l, is_first)
+    } else if s.kind == STMT_LOOP or s.kind == STMT_ZONE or s.kind == STMT_UNSAFE {
+        lsp_emit_inlay_stmt(sb, prog, text, s.body, min_l, max_l, is_first)
+    }
+}
+
+// Dispatches 'textDocument/inlayHint'.
+act lsp_handle_inlay_hint(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
+    if params == null or params.kind != JSON_OBJECT { lsp_send_empty_arr(id_node); return }
+    let td = json_obj_get_str(params, "textDocument")
+    if td == null { lsp_send_empty_arr(id_node); return }
+    mut min_l: i32 = 1
+    mut max_l: i32 = 1000000
+    let rng = json_obj_get_str(params, "range")
+    if rng != null and rng.kind == JSON_OBJECT {
+        let sn = json_obj_get_str(rng, "start")
+        let en = json_obj_get_str(rng, "end")
+        if sn != null { min_l = (json_obj_get_int(sn, "line", 0) as i32) + 1 }
+        if en != null { max_l = (json_obj_get_int(en, "line", 999999) as i32) + 1 }
+    }
+    mut uri_str: string = null
+    mut needs_free = false
+    let text = lsp_get_doc_text(state, json_obj_get_str(td, "uri"), @uri_str, @needs_free)
+    if text == null { lsp_send_empty_arr(id_node); return }
+
+    zone {
+        mut sb = create_sb(512)
+        sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+        lsp_append_id(@sb, id_node)
+        sb_append_str(@sb, ",\"result\":[")
+        mut is_first = true
+        diag_collector_start()
+        let slen = str.len(text)
+        mut lex = create_lexer(text, slen, slen + 2)
+        tokenize(@lex)
+        if lex.dropped_count == 0 {
+            mut p: Parser
+            init_parser(@p, "memory.vl", text, lex.tokens, lex.token_count)
+            let prog = parse_program(@p)
+            if prog != null {
+                mut cur = prog.first_decl
+                loop cur != null {
+                    if (cur.kind == DECL_FUNCTION or cur.kind == DECL_TEST) and cur.body != null {
+                        lsp_emit_inlay_stmt(@sb, prog, text, cur.body, min_l, max_l, @is_first)
+                    }
+                    cur = cur.next
+                }
+            }
+        }
+        diag_collector_stop()
+        diag_collector_clear()
+        sb_append_str(@sb, "]}")
+        lsp_send_payload(sb_to_string(@sb))
+    }
+    if needs_free { mem.free(text as @u8); mem.free(uri_str as @u8) }
+}
+
+act lsp_send_empty_arr(id_node: @JsonValue) {
+    mut sb = create_sb(128)
+    sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+    lsp_append_id(@sb, id_node)
+    sb_append_str(@sb, ",\"result\":[]}")
+    lsp_send_payload(sb_to_string(@sb))
+}

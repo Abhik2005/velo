@@ -1,0 +1,119 @@
+// Workspace-wide symbol search provider for Velo LSP (`workspace/symbol`).
+// Searches open documents for matching top-level declarations.
+
+use std.io
+use std.mem
+use std.str
+use std.json
+use "../common/string_builder.vl"
+use "../common/utils.vl"
+use "../common/diagnostics.vl"
+use "../frontend/token.vl"
+use "../frontend/lexer.vl"
+use "../frontend/parser.vl"
+use "../ast/stmt.vl"
+use "transport.vl"
+use "doc_store.vl"
+use "symbols.vl"
+
+// Returns lowercase ASCII byte for case-insensitive matching.
+act lsp_ascii_lower(c: u8) -> u8 {
+    if c >= 'A' as u8 and c <= 'Z' as u8 { return (c as i32 + 32) as u8 }
+    return c
+}
+
+// Case-insensitive substring match against `query`. Empty query matches everything.
+act lsp_ws_sym_matches(name: string, query: string) -> bool {
+    if name == null or str.len(name) == 0 { return false }
+    if query == null or str.len(query) == 0 { return true }
+    let nlen = str.len(name)
+    let qlen = str.len(query)
+    if qlen > nlen { return false }
+    mut i: usize = 0
+    loop i + qlen <= nlen {
+        mut hit = true
+        mut k: usize = 0
+        loop k < qlen {
+            if lsp_ascii_lower(name[i + k]) != lsp_ascii_lower(query[k]) {
+                hit = false
+                break
+            }
+            k += 1
+        }
+        if hit { return true }
+        i += 1
+    }
+    return false
+}
+
+// Returns LSP SymbolKind integer for a top-level declaration node.
+act lsp_ws_sym_kind(decl: @StmtNode) -> i32 {
+    if decl.kind == DECL_FUNCTION or decl.kind == DECL_EXTERN or decl.kind == DECL_TEST { return 12 }
+    if decl.kind == DECL_DATA { return 23 }
+    if decl.kind == DECL_KIND { return 10 }
+    if decl.kind == DECL_PACT { return 11 }
+    if decl.kind == DECL_TYPE_ALIAS { return 26 }
+    if decl.kind == STMT_VAR_DECL { return 13 }
+    return 0
+}
+
+// Dispatches 'workspace/symbol' across all open workspace documents.
+act lsp_handle_workspace_symbol(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
+    zone {
+        mut query = ""
+        if params != null and params.kind == JSON_OBJECT {
+            let qnode = json_obj_get_str(params, "query")
+            if qnode != null and qnode.kind == JSON_STRING {
+                query = copy_slice_to_string(qnode.str_val.ptr as string, 0, qnode.str_val.len)
+            }
+        }
+
+        mut sb = create_sb(1024)
+        sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+        lsp_append_id(@sb, id_node)
+        sb_append_str(@sb, ",\"result\":[")
+
+        mut emitted: i32 = 0
+        diag_collector_start()
+        mut doc = state.first_doc
+        loop doc != null and emitted < 200 {
+            if doc.uri != null and doc.text != null and str.len(doc.text) > 0 {
+                let slen = str.len(doc.text)
+                mut lex = create_lexer(doc.text, slen, slen + 2)
+                tokenize(@lex)
+                if lex.dropped_count == 0 {
+                    mut p: Parser
+                    init_parser(@p, doc.uri, doc.text, lex.tokens, lex.token_count)
+                    let prog = parse_program(@p)
+                    if prog != null {
+                        mut cur = prog.first_decl
+                        loop cur != null and emitted < 200 {
+                            let skind = lsp_ws_sym_kind(cur)
+                            if skind > 0 and cur.name != null and lsp_ws_sym_matches(cur.name, query) {
+                                if emitted > 0 { sb_append_char(@sb, ',') }
+                                emitted += 1
+                                let nlen = str.len(cur.name) as i32
+                                sb_append_str(@sb, "{\"name\":\"")
+                                lsp_json_escape(@sb, cur.name)
+                                sb_append_str(@sb, "\",\"kind\":")
+                                sb_append_int(@sb, skind)
+                                sb_append_str(@sb, ",\"location\":{\"uri\":\"")
+                                lsp_json_escape(@sb, doc.uri)
+                                sb_append_str(@sb, "\",\"range\":")
+                                lsp_sym_append_range(@sb, cur.line, cur.col, cur.line, cur.col + nlen)
+                                sb_append_str(@sb, "}}")
+                            }
+                            cur = cur.next
+                        }
+                    }
+                }
+            }
+            doc = doc.next
+        }
+        diag_collector_stop()
+        diag_collector_clear()
+
+        sb_append_str(@sb, "]}")
+        lsp_send_payload(sb_to_string(@sb))
+    }
+}

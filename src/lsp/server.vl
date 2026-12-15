@@ -17,6 +17,11 @@ use "definition.vl"
 use "completion.vl"
 use "rename.vl"
 use "code_action.vl"
+use "formatting.vl"
+use "references.vl"
+use "workspace_sym.vl"
+use "hints.vl"
+use "semantic_tokens.vl"
 
 // Processes 'textDocument/documentSymbol' request.
 act lsp_handle_document_symbol(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
@@ -218,6 +223,48 @@ act lsp_dispatch_message(state: @LspServerState, msg: string) -> bool {
     if slice_eq_str(m, "textDocument/codeAction") {
         if id_node != null {
             lsp_handle_code_action(state, id_node, params_node)
+        }
+        return false
+    }
+
+    if slice_eq_str(m, "textDocument/formatting") {
+        if id_node != null {
+            lsp_handle_formatting(state, id_node, params_node)
+        }
+        return false
+    }
+
+    if slice_eq_str(m, "textDocument/references") {
+        if id_node != null {
+            lsp_handle_references(state, id_node, params_node)
+        }
+        return false
+    }
+
+    if slice_eq_str(m, "textDocument/signatureHelp") {
+        if id_node != null {
+            lsp_handle_signature_help(state, id_node, params_node)
+        }
+        return false
+    }
+
+    if slice_eq_str(m, "textDocument/inlayHint") {
+        if id_node != null {
+            lsp_handle_inlay_hint(state, id_node, params_node)
+        }
+        return false
+    }
+
+    if slice_eq_str(m, "textDocument/semanticTokens/full") {
+        if id_node != null {
+            lsp_handle_semantic_tokens(state, id_node, params_node)
+        }
+        return false
+    }
+
+    if slice_eq_str(m, "workspace/symbol") {
+        if id_node != null {
+            lsp_handle_workspace_symbol(state, id_node, params_node)
         }
         return false
     }

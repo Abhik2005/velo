@@ -471,3 +471,95 @@ def test_native_lsp_error_code_span_and_quick_fixes():
         send_lsp_msg(proc, {"jsonrpc": "2.0", "method": "exit"})
         proc.wait(timeout=2)
 
+
+def test_native_lsp_full_ide_features():
+    """Verify formatting, references, signatureHelp, inlayHint, semanticTokens, workspace/symbol."""
+    proc = spawn_native_lsp()
+    uri = "file:///c:/projects/easylang/test_full_ide.vl"
+    code = (
+        "act add_two(a: i32, b: i32) -> i32 {\n"
+        "return a + b\n"
+        "}\n"
+        "act main() -> i32 {\n"
+        "    let sum = add_two(10, 20)\n"
+        "    let doubled = add_two(sum, sum)\n"
+        "    return doubled\n"
+        "}\n"
+    )
+    try:
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"processId": 1234, "capabilities": {}}
+        })
+        init_res = recv_lsp_msg(proc)
+        caps = init_res["result"]["capabilities"]
+        assert caps.get("documentFormattingProvider") is True
+        assert caps.get("referencesProvider") is True
+        assert caps.get("workspaceSymbolProvider") is True
+        assert caps.get("inlayHintProvider") is True
+        assert "signatureHelpProvider" in caps
+        assert "semanticTokensProvider" in caps
+
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": uri, "text": code, "version": 1}}
+        })
+        recv_lsp_msg(proc)  # diagnostics
+
+        # 1. Formatting fixes unindented line 1
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 60, "method": "textDocument/formatting",
+            "params": {"textDocument": {"uri": uri}, "options": {"tabSize": 4, "insertSpaces": True}}
+        })
+        fmt_res = recv_lsp_msg(proc)
+        assert len(fmt_res["result"]) == 1
+        assert "    return a + b" in fmt_res["result"][0]["newText"]
+
+        # 2. References finds `sum` decl + 2 call usages (3 total)
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 61, "method": "textDocument/references",
+            "params": {"textDocument": {"uri": uri}, "position": {"line": 4, "character": 9}, "context": {"includeDeclaration": True}}
+        })
+        ref_res = recv_lsp_msg(proc)
+        assert len(ref_res["result"]) == 3, f"expected 3 refs for sum, got {ref_res['result']}"
+
+        # 3. SignatureHelp on `add_two(10, ` -> activeParameter == 1
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 62, "method": "textDocument/signatureHelp",
+            "params": {"textDocument": {"uri": uri}, "position": {"line": 4, "character": 26}}
+        })
+        sig_res = recv_lsp_msg(proc)
+        assert sig_res["result"] is not None
+        assert "act add_two(a: i32, b: i32) -> i32" in sig_res["result"]["signatures"][0]["label"]
+        assert sig_res["result"]["activeParameter"] == 1
+
+        # 4. InlayHint infers `: i32` for `let sum = add_two(...)`
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 63, "method": "textDocument/inlayHint",
+            "params": {"textDocument": {"uri": uri}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 8, "character": 0}}}
+        })
+        hint_res = recv_lsp_msg(proc)
+        assert any(h["label"] == ": i32" for h in hint_res["result"]), f"missing inlay hint in {hint_res['result']}"
+
+        # 5. SemanticTokens emits non-empty quintuple stream
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 64, "method": "textDocument/semanticTokens/full",
+            "params": {"textDocument": {"uri": uri}}
+        })
+        tok_res = recv_lsp_msg(proc)
+        data = tok_res["result"]["data"]
+        assert len(data) >= 20 and len(data) % 5 == 0
+
+        # 6. WorkspaceSymbol finds `add_two` by query
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 65, "method": "workspace/symbol",
+            "params": {"query": "add"}
+        })
+        ws_res = recv_lsp_msg(proc)
+        assert any(s["name"] == "add_two" for s in ws_res["result"])
+    finally:
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 99, "method": "shutdown"})
+        recv_lsp_msg(proc)
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "method": "exit"})
+        proc.wait(timeout=2)
+

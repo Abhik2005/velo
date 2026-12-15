@@ -72,7 +72,7 @@ _BUILTIN_ALIASES = {
 }
 
 KEYWORDS = [
-    "act", "aka", "and", "as", "bitset", "break", "continue", "data",
+    "act", "aka", "and", "as", "asm", "bitset", "break", "continue", "data",
     "defer", "else", "extern", "fail", "false", "heap", "if", "in", "it",
     "kind", "let", "loop", "map", "mut", "not", "null", "of", "on",
     "op", "or", "pact", "return", "ring", "shelf", "sizeof", "test", "true",
