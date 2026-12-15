@@ -1,0 +1,145 @@
+// std.error — Composable error values, error kinds, context wrapping, and arena cause chains.
+use "mem/arena.vl"
+
+view kind ErrorKind {
+    Generic
+    InvalidInput
+    NotFound
+    PermissionDenied
+    Timeout
+    Io
+    Parse
+    State
+}
+
+view data Error {
+    kind: ErrorKind
+    code: i32 = 0
+    message: string = ""
+    context: string = ""
+    cause: @Error
+}
+
+// Returns human-readable label for an `ErrorKind` variant.
+view act error_kind_name(k: ErrorKind) -> string {
+    on k {
+        ErrorKind.Generic => return "Generic"
+        ErrorKind.InvalidInput => return "InvalidInput"
+        ErrorKind.NotFound => return "NotFound"
+        ErrorKind.PermissionDenied => return "PermissionDenied"
+        ErrorKind.Timeout => return "Timeout"
+        ErrorKind.Io => return "Io"
+        ErrorKind.Parse => return "Parse"
+        ErrorKind.State => return "State"
+    }
+    return "Unknown"
+}
+
+// Constructs a plain generic `Error` value carrying `message`.
+view act error_new(message: string) -> Error {
+    return Error {
+        kind: ErrorKind.Generic,
+        code: 1,
+        message: message,
+        context: "",
+        cause: null
+    }
+}
+
+// Constructs an `Error` value with an explicit `ErrorKind`, numeric `code`, and `message`.
+view act error_with_kind(kind: ErrorKind, code: i32, message: string) -> Error {
+    return Error {
+        kind: kind,
+        code: code,
+        message: message,
+        context: "",
+        cause: null
+    }
+}
+
+// Prepends contextual information to a value `Error` without heap/pointer escaping.
+view act error_with_context(err: Error, ctx: string) -> Error {
+    if ctx == null or str.len(ctx) == 0 {
+        return err
+    }
+    mut combined = ctx
+    if err.context != null and str.len(err.context) > 0 {
+        combined = str.concat(ctx, str.concat(": ", err.context))
+    }
+    return Error {
+        kind: err.kind,
+        code: err.code,
+        message: err.message,
+        context: combined,
+        cause: err.cause
+    }
+}
+
+// Formats a value `Error` (`[Kind] ctx: message` or `[Kind] message`).
+view act error_format(err: Error) -> string {
+    let klabel = str.concat("[", str.concat(error_kind_name(err.kind), "] "))
+    if err.context != null and str.len(err.context) > 0 {
+        return str.concat(klabel, str.concat(err.context, str.concat(": ", err.message)))
+    }
+    return str.concat(klabel, err.message)
+}
+
+// Allocates an `Error` inside an arena so cause pointers outlive inner stack frames.
+view act error_alloc(arena: @Arena, kind: ErrorKind, code: i32, message: string) -> @Error {
+    if arena == null { return null }
+    mut raw = arena_alloc(arena, sizeof(Error), 8)
+    if raw == null { return null }
+    let ptr: @Error = raw as @Error
+    ptr.kind = kind
+    ptr.code = code
+    ptr.message = message
+    ptr.context = ""
+    ptr.cause = null
+    return ptr
+}
+
+// Allocates a wrapping `Error` in `arena` linked to `cause`.
+view act error_wrap(arena: @Arena, cause: @Error, context: string) -> @Error {
+    if arena == null or cause == null { return cause }
+    let wrapper = error_alloc(arena, cause.kind, cause.code, context)
+    if wrapper == null { return null }
+    wrapper.context = ""
+    wrapper.cause = cause
+    return wrapper
+}
+
+// Follows `.cause` links and returns the deepest root cause `Error`.
+view act error_root(err: @Error) -> @Error {
+    mut cur = err
+    mut guard: usize = 0
+    loop cur != null and cur.cause != null and guard < 256 {
+        cur = cur.cause
+        guard += 1
+    }
+    return cur
+}
+
+// Counts the number of errors in a cause chain (0 for null).
+view act error_chain_len(err: @Error) -> usize {
+    mut cur = err
+    mut count: usize = 0
+    loop cur != null and count < 256 {
+        count += 1
+        cur = cur.cause
+    }
+    return count
+}
+
+// Formats a linked `@Error` chain into a `"outer: caused by: inner"` message.
+view act error_format_chain(err: @Error) -> string {
+    if err == null { return "" }
+    mut out = error_format(err.@)
+    mut cur = err.cause
+    mut guard: usize = 0
+    loop cur != null and guard < 256 {
+        out = str.concat(out, str.concat(" <- ", error_format(cur.@)))
+        cur = cur.cause
+        guard += 1
+    }
+    return out
+}

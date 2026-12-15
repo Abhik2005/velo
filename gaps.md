@@ -4047,9 +4047,25 @@ While Velo has algebraic outcome types (`T or E` with `fail` and `or return`) an
   - `tests/test_outcome_maturity.py` (`test_or_catch_expr_block_defer_loop_and_tuples` + semantic diagnostics) and `tests/test_or_error_handling.py`: **9 passed**.
   - Rebuilt self-hosted compiler (`Gen2 == Gen3` SHA-256 identical), synced `bootstrap.c` + `website/public/bootstrap.c`, and passed `scripts/count_lines.py` (`<= 399` lines).
 
-**88.3 [ ]** Add unused `T or E` outcome detection (`VELO-E0023`): emit a compiler warning by default on bare statement calls returning `T or E`, reject as a hard error under `--strict-safety`, allow explicit `let _ = expr` suppression, and register `VELO-E0023` in `diagnostics.vl` + `docs/ERRORS.md`.
+**88.3 [COMPLETED] ✅** Add unused `T or E` outcome detection (`VELO-E0023`): emit a compiler warning by default on bare statement calls returning `T or E`, reject as a hard error under `--strict-safety`, allow explicit `let _ = expr` suppression, and register `VELO-E0023` in `diagnostics.vl` + `docs/ERRORS.md`.
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: Bare statement calls returning `T or E` (`STMT_EXPR`) silently discarded potential errors without warning or `--strict-safety` enforcement, and `let _ = expr` tried to bind a variable named `_` that failed redeclaration on repeated discards.
+  - Fix Applied:
+    - Registered `VELO-E0023` ("Unused outcome value of type 'T or E'") in `src/common/diagnostics.vl` (`error_code_message`, `error_code_explain`) and documented it in `docs/ERRORS.md`.
+    - Updated `src/analysis/type_checker_stmt.vl` (`STMT_EXPR` and `STMT_VAR_DECL`): warns on ignored `T or E` outcomes by default (`[Velo Warning] semantic:{line}:{col} - ... [VELO-E0023]`), errors under `st.strict_safety`, and skips variable registration / escape binding when `stmt.name == "_"`.
+    - Updated `src/backend/codegen_stmt.vl` so `let _ = <expr>` emits `(void)(<expr>);` without creating duplicate C locals.
+  - Verification:
+    - `tests/test_outcome_maturity.py::test_unused_outcome_warning_strict_error_and_discard` + `tests/test_error_registry.py` + `tests/test_diagnostics_pretty.py` passed.
+    - Rebuilt self-hosted compiler (`Gen2 == Gen3` SHA-256 identical) and refreshed `bootstrap.c` + `website/public/bootstrap.c`.
 
-**88.4 [ ]** Create `std.error` providing rich composable `Error` values (error code, message, context wrapping, `@cause` chaining, formatting, and `ErrorKind` helpers) without breaking existing `std/*` signatures.
+**88.4 [COMPLETED] ✅** Create `std.error` providing rich composable `Error` values (error code, message, context wrapping, `@cause` chaining, formatting, and `ErrorKind` helpers) without breaking existing `std/*` signatures.
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: No standard structured `Error` representation or context/chaining helpers existed in `std/` for `T or E` APIs.
+  - Fix Applied:
+    - Added `std/error.vl` defining `ErrorKind`, `Error` (`code`, `kind`, `message`, `context`, `cause: @Error`), constructors (`error_new`, `error_with_kind`, `error_with_context`), formatting (`error_kind_name`, `error_format`), and arena-allocated cause chains (`error_alloc`, `error_wrap`, `error_root`, `error_chain_len`, `error_format_chain`), while leaving existing `std/*` module signatures unchanged.
+    - Rebuilt `website/public/velo-std.zip` and `website/public/velo-std.tar.gz` via `scripts/package_dist.py`.
+  - Verification:
+    - `bin/velo.exe fmt std/error.vl`, `bin/velo.exe check std/error.vl`, and `tests/test_outcome_maturity.py::test_std_error_composable_and_chained` (plus full 79-test targeted suite and `57 passed` fast lane) passed.
 
 **88.5 [ ]** Upgrade compiler diagnostics to carry real file provenance and emit source-line snippets + carets (`^^^`) across single-file and multi-file `check`/`build`/`run`/`test` pipelines plus secondary `note:` locations on call/declaration mismatches (keeping `--json` clean).
 

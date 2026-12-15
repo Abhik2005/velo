@@ -586,3 +586,29 @@ The compiler encountered an input exceeding architectural resource ceilings desi
 #### Corrected Code
 Split large monolithic files or generated datasets into smaller modular source files, or fix preceding compiler errors so compilation stops producing diagnostic errors.
 
+---
+
+### VELO-E0023: Unused outcome value
+
+An expression returning an algebraic outcome (`T or E`) was evaluated as a standalone statement without handling, propagating, or explicitly discarding its potential error. Under default compilation this emits a warning; under `--strict-safety` it is a hard error.
+
+#### Erroneous Code
+```velo
+act write_port(p: i32) -> void or string {
+    if p <= 0 { fail "invalid port" }
+    return
+}
+
+act main() {
+    write_port(0)  // warning (error with --strict-safety): outcome ignored
+}
+```
+
+#### Corrected Code
+```velo
+act main() {
+    write_port(0) or |err| { println_str("ignored error: {err}") }
+    let _ = write_port(8080)  // explicit discard suppresses VELO-E0023
+}
+```
+

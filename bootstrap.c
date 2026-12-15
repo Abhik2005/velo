@@ -1257,7 +1257,7 @@ int32_t g_diag_count = 0;
 int32_t g_total_error_count = 0;
 #line 21 "src/main.vl"
 int32_t g_max_errors = 50;
-#line 331 "src/main.vl"
+#line 333 "src/main.vl"
 bool g_pretty_color = false;
 #line 8 "src/main.vl"
 int32_t TYPE_KIND_PRIMITIVE = 1;
@@ -12104,403 +12104,413 @@ const char* error_code_message(const char* code) {
         return "Resource limit exceeded";
     }
 #line 173 "src/main.vl"
+    if (((code != NULL && "VELO-E0023" != NULL) ? (strcmp(code, "VELO-E0023") == 0) : (code == "VELO-E0023"))) {
+#line 173 "src/main.vl"
+        return "Unused outcome value of type 'T or E'";
+    }
+#line 174 "src/main.vl"
     return "Unknown compiler diagnostic";
 }
 
-#line 177 "src/main.vl"
+#line 178 "src/main.vl"
 const char* normalize_error_code(const char* raw) {
-#line 178 "src/main.vl"
+#line 179 "src/main.vl"
     if ((raw == NULL)) {
-#line 178 "src/main.vl"
+#line 179 "src/main.vl"
         return "";
     }
-#line 179 "src/main.vl"
-    size_t n = ((usize)strlen(raw));
 #line 180 "src/main.vl"
-    if (((((velo_cmp_eq_u_s(n, 10) && velo_cmp_eq_u_s(raw[0], 'V')) && velo_cmp_eq_u_s(raw[1], 'E')) && velo_cmp_eq_u_s(raw[2], 'L')) && velo_cmp_eq_u_s(raw[3], 'O'))) {
+    size_t n = ((usize)strlen(raw));
 #line 181 "src/main.vl"
+    if (((((velo_cmp_eq_u_s(n, 10) && velo_cmp_eq_u_s(raw[0], 'V')) && velo_cmp_eq_u_s(raw[1], 'E')) && velo_cmp_eq_u_s(raw[2], 'L')) && velo_cmp_eq_u_s(raw[3], 'O'))) {
+#line 182 "src/main.vl"
         return raw;
     }
-#line 183 "src/main.vl"
-    if ((velo_cmp_eq_u_s(n, 5) && (velo_cmp_eq_u_s(raw[0], 'E') || velo_cmp_eq_u_s(raw[0], 'e')))) {
 #line 184 "src/main.vl"
-        StringBuilder sb = create_sb(16);
+    if ((velo_cmp_eq_u_s(n, 5) && (velo_cmp_eq_u_s(raw[0], 'E') || velo_cmp_eq_u_s(raw[0], 'e')))) {
 #line 185 "src/main.vl"
-        sb_append_str((&(sb)), "VELO-");
+        StringBuilder sb = create_sb(16);
 #line 186 "src/main.vl"
-        sb_append_char((&(sb)), 'E');
+        sb_append_str((&(sb)), "VELO-");
 #line 187 "src/main.vl"
-        size_t i = 1;
+        sb_append_char((&(sb)), 'E');
 #line 188 "src/main.vl"
-        for (int32_t it = 0; ((i < n)); it++) {
+        size_t i = 1;
 #line 189 "src/main.vl"
-            sb_append_char((&(sb)), raw[i]);
+        for (int32_t it = 0; ((i < n)); it++) {
 #line 190 "src/main.vl"
+            sb_append_char((&(sb)), raw[i]);
+#line 191 "src/main.vl"
             i += 1;
             __loop_cont_100: __attribute__((unused));
         }
         __loop_break_100: __attribute__((unused));
-#line 192 "src/main.vl"
+#line 193 "src/main.vl"
         return sb_to_string((&(sb)));
     }
-#line 194 "src/main.vl"
-    if (velo_cmp_eq_u_s(n, 4)) {
 #line 195 "src/main.vl"
-        StringBuilder sb = create_sb(16);
+    if (velo_cmp_eq_u_s(n, 4)) {
 #line 196 "src/main.vl"
-        sb_append_str((&(sb)), "VELO-E");
+        StringBuilder sb = create_sb(16);
 #line 197 "src/main.vl"
-        sb_append_str((&(sb)), raw);
+        sb_append_str((&(sb)), "VELO-E");
 #line 198 "src/main.vl"
+        sb_append_str((&(sb)), raw);
+#line 199 "src/main.vl"
         return sb_to_string((&(sb)));
     }
-#line 200 "src/main.vl"
+#line 201 "src/main.vl"
     return raw;
 }
 
-#line 204 "src/main.vl"
-const char* error_code_explain(const char* code) {
 #line 205 "src/main.vl"
+const char* error_code_explain(const char* code) {
+#line 206 "src/main.vl"
     const char* norm = normalize_error_code(code);
-#line 206 "src/main.vl"
+#line 207 "src/main.vl"
     if (((norm != NULL && "VELO-E0001" != NULL) ? (strcmp(norm, "VELO-E0001") == 0) : (norm == "VELO-E0001"))) {
-#line 206 "src/main.vl"
+#line 207 "src/main.vl"
         return "VELO-E0001: Undeclared identifier\nAn identifier was referenced in an expression, but no symbol with that name exists in the current scope.";
     }
-#line 207 "src/main.vl"
+#line 208 "src/main.vl"
     if (((norm != NULL && "VELO-E0002" != NULL) ? (strcmp(norm, "VELO-E0002") == 0) : (norm == "VELO-E0002"))) {
-#line 207 "src/main.vl"
+#line 208 "src/main.vl"
         return "VELO-E0002: Mismatched argument count in function call\nA function or method call passed a different number of arguments than expected by its signature.";
     }
-#line 208 "src/main.vl"
+#line 209 "src/main.vl"
     if (((norm != NULL && "VELO-E0003" != NULL) ? (strcmp(norm, "VELO-E0003") == 0) : (norm == "VELO-E0003"))) {
-#line 208 "src/main.vl"
+#line 209 "src/main.vl"
         return "VELO-E0003: Array index out of bounds\nA fixed-size array was accessed with a constant index >= array length, or negative.";
     }
-#line 209 "src/main.vl"
+#line 210 "src/main.vl"
     if (((norm != NULL && "VELO-E0004" != NULL) ? (strcmp(norm, "VELO-E0004") == 0) : (norm == "VELO-E0004"))) {
-#line 209 "src/main.vl"
+#line 210 "src/main.vl"
         return "VELO-E0004: Array index must be an integer\nAn array subscript expression was provided with a non-integer index type.";
     }
-#line 210 "src/main.vl"
+#line 211 "src/main.vl"
     if (((norm != NULL && "VELO-E0005" != NULL) ? (strcmp(norm, "VELO-E0005") == 0) : (norm == "VELO-E0005"))) {
-#line 210 "src/main.vl"
+#line 211 "src/main.vl"
         return "VELO-E0005: Division by zero\nA division expression has a constant zero divisor.";
     }
-#line 211 "src/main.vl"
+#line 212 "src/main.vl"
     if (((norm != NULL && "VELO-E0006" != NULL) ? (strcmp(norm, "VELO-E0006") == 0) : (norm == "VELO-E0006"))) {
-#line 211 "src/main.vl"
+#line 212 "src/main.vl"
         return "VELO-E0006: Modulo by zero\nA modulo expression has a constant zero divisor.";
     }
-#line 212 "src/main.vl"
+#line 213 "src/main.vl"
     if (((norm != NULL && "VELO-E0007" != NULL) ? (strcmp(norm, "VELO-E0007") == 0) : (norm == "VELO-E0007"))) {
-#line 212 "src/main.vl"
+#line 213 "src/main.vl"
         return "VELO-E0007: Instantiating unknown struct type\nA struct literal refers to a struct type that has not been defined.";
     }
-#line 213 "src/main.vl"
+#line 214 "src/main.vl"
     if (((norm != NULL && "VELO-E0008" != NULL) ? (strcmp(norm, "VELO-E0008") == 0) : (norm == "VELO-E0008"))) {
-#line 213 "src/main.vl"
+#line 214 "src/main.vl"
         return "VELO-E0008: Unknown field in struct literal\nA struct literal specifies a field name not present in the struct definition.";
     }
-#line 214 "src/main.vl"
+#line 215 "src/main.vl"
     if (((norm != NULL && "VELO-E0009" != NULL) ? (strcmp(norm, "VELO-E0009") == 0) : (norm == "VELO-E0009"))) {
-#line 214 "src/main.vl"
+#line 215 "src/main.vl"
         return "VELO-E0009: Struct literal is missing field with no default\nA struct literal omitted a required field without a default value.";
     }
-#line 215 "src/main.vl"
+#line 216 "src/main.vl"
     if (((norm != NULL && "VELO-E0010" != NULL) ? (strcmp(norm, "VELO-E0010") == 0) : (norm == "VELO-E0010"))) {
-#line 215 "src/main.vl"
+#line 216 "src/main.vl"
         return "VELO-E0010: Mismatched element type in array literal\nElements of an array literal evaluate to incompatible types without an explicit annotation.";
     }
-#line 216 "src/main.vl"
+#line 217 "src/main.vl"
     if (((norm != NULL && "VELO-E0011" != NULL) ? (strcmp(norm, "VELO-E0011") == 0) : (norm == "VELO-E0011"))) {
-#line 216 "src/main.vl"
+#line 217 "src/main.vl"
         return "VELO-E0011: Cannot infer kind type for variant\nA bare variant literal cannot be resolved to an unambiguous kind type.";
     }
-#line 217 "src/main.vl"
+#line 218 "src/main.vl"
     if (((norm != NULL && "VELO-E0012" != NULL) ? (strcmp(norm, "VELO-E0012") == 0) : (norm == "VELO-E0012"))) {
-#line 217 "src/main.vl"
+#line 218 "src/main.vl"
         return "VELO-E0012: Mismatched argument count in variant constructor\nA variant constructor was called with an incorrect number of arguments.";
     }
-#line 218 "src/main.vl"
+#line 219 "src/main.vl"
     if (((norm != NULL && "VELO-E0013" != NULL) ? (strcmp(norm, "VELO-E0013") == 0) : (norm == "VELO-E0013"))) {
-#line 218 "src/main.vl"
+#line 219 "src/main.vl"
         return "VELO-E0013: Tuple index out of bounds\nA tuple index exceeds the number of elements in the tuple.";
     }
-#line 219 "src/main.vl"
+#line 220 "src/main.vl"
     if (((norm != NULL && "VELO-E0014" != NULL) ? (strcmp(norm, "VELO-E0014") == 0) : (norm == "VELO-E0014"))) {
-#line 219 "src/main.vl"
+#line 220 "src/main.vl"
         return "VELO-E0014: Range loop step must be greater than zero\nA range loop step was zero or negative.";
     }
-#line 220 "src/main.vl"
+#line 221 "src/main.vl"
     if (((norm != NULL && "VELO-E0015" != NULL) ? (strcmp(norm, "VELO-E0015") == 0) : (norm == "VELO-E0015"))) {
-#line 220 "src/main.vl"
+#line 221 "src/main.vl"
         return "VELO-E0015: shelf elements cannot be null (use a @T pointer element)\nA shelf literal cannot store bare untyped null.";
     }
-#line 221 "src/main.vl"
+#line 222 "src/main.vl"
     if (((norm != NULL && "VELO-E0016" != NULL) ? (strcmp(norm, "VELO-E0016") == 0) : (norm == "VELO-E0016"))) {
-#line 221 "src/main.vl"
+#line 222 "src/main.vl"
         return "VELO-E0016: shelf[dyn] put: cannot box a void value\nCannot box an expression that evaluates to void.";
     }
-#line 222 "src/main.vl"
+#line 223 "src/main.vl"
     if (((norm != NULL && "VELO-E0017" != NULL) ? (strcmp(norm, "VELO-E0017") == 0) : (norm == "VELO-E0017"))) {
-#line 222 "src/main.vl"
+#line 223 "src/main.vl"
         return "VELO-E0017: map values cannot be null (use a @T pointer value)\nA map literal cannot store bare untyped null values.";
     }
-#line 223 "src/main.vl"
+#line 224 "src/main.vl"
     if (((norm != NULL && "VELO-E0018" != NULL) ? (strcmp(norm, "VELO-E0018") == 0) : (norm == "VELO-E0018"))) {
-#line 223 "src/main.vl"
+#line 224 "src/main.vl"
         return "VELO-E0018: cannot infer element type of empty shelf literal — annotate it\nAn empty shelf literal requires a type annotation.";
     }
-#line 224 "src/main.vl"
+#line 225 "src/main.vl"
     if (((norm != NULL && "VELO-E0019" != NULL) ? (strcmp(norm, "VELO-E0019") == 0) : (norm == "VELO-E0019"))) {
-#line 224 "src/main.vl"
+#line 225 "src/main.vl"
         return "VELO-E0019: cannot infer element type of empty ring literal — annotate it\nAn empty ring literal requires a type annotation.";
     }
-#line 225 "src/main.vl"
+#line 226 "src/main.vl"
     if (((norm != NULL && "VELO-E0020" != NULL) ? (strcmp(norm, "VELO-E0020") == 0) : (norm == "VELO-E0020"))) {
-#line 225 "src/main.vl"
+#line 226 "src/main.vl"
         return "VELO-E0020: Raw pointer dereference requires an 'unsafe { ... }' block\nWith --strict-safety, raw pointer dereferences must be enclosed in unsafe blocks.";
     }
-#line 226 "src/main.vl"
+#line 227 "src/main.vl"
     if (((norm != NULL && "VELO-E0021" != NULL) ? (strcmp(norm, "VELO-E0021") == 0) : (norm == "VELO-E0021"))) {
-#line 226 "src/main.vl"
+#line 227 "src/main.vl"
         return "VELO-E0021: Recursion depth limit exceeded\nThe compiler encountered nesting (in lexer tokens, parser AST, or type checker analysis) that exceeded the maximum recursion depth limit.";
     }
-#line 227 "src/main.vl"
+#line 228 "src/main.vl"
     if (((norm != NULL && "VELO-E0022" != NULL) ? (strcmp(norm, "VELO-E0022") == 0) : (norm == "VELO-E0022"))) {
-#line 227 "src/main.vl"
+#line 228 "src/main.vl"
         return "VELO-E0022: Resource limit exceeded\nThe input exceeded resource ceilings (source file size > 16 MB, token count > 500,000, AST depth > 256, or error count > 50).";
     }
-#line 228 "src/main.vl"
+#line 229 "src/main.vl"
+    if (((norm != NULL && "VELO-E0023" != NULL) ? (strcmp(norm, "VELO-E0023") == 0) : (norm == "VELO-E0023"))) {
+#line 229 "src/main.vl"
+        return "VELO-E0023: Unused outcome value\nAn expression returning 'T or E' was evaluated as a statement without handling or propagating the error (handle with 'or return', 'or <fallback>', 'or |err| { ... }', or 'let _ = ...').";
+    }
+#line 230 "src/main.vl"
     return "Unknown error code. See docs/ERRORS.md for the full error registry.";
 }
 
-#line 232 "src/main.vl"
+#line 234 "src/main.vl"
 void diag(const char* code, int32_t line, int32_t col) {
-#line 233 "src/main.vl"
+#line 235 "src/main.vl"
     diag_stage("semantic", code, line, col);
 }
 
-#line 237 "src/main.vl"
-void diag_stage(const char* stage, const char* code, int32_t line, int32_t col) {
-#line 238 "src/main.vl"
-    const char* msg = error_code_message(code);
 #line 239 "src/main.vl"
+void diag_stage(const char* stage, const char* code, int32_t line, int32_t col) {
+#line 240 "src/main.vl"
+    const char* msg = error_code_message(code);
+#line 241 "src/main.vl"
     report_error(stage, line, col, velo_str_format("[%s] %s", (const char*)(code), (const char*)(msg)));
 }
 
-#line 243 "src/main.vl"
+#line 245 "src/main.vl"
 void diag_arg(const char* code, int32_t line, int32_t col, const char* arg) {
-#line 244 "src/main.vl"
+#line 246 "src/main.vl"
     diag_stage_arg("semantic", code, line, col, arg);
 }
 
-#line 247 "src/main.vl"
-void diag_stage_arg(const char* stage, const char* code, int32_t line, int32_t col, const char* arg) {
-#line 248 "src/main.vl"
-    const char* msg = error_code_message(code);
 #line 249 "src/main.vl"
+void diag_stage_arg(const char* stage, const char* code, int32_t line, int32_t col, const char* arg) {
+#line 250 "src/main.vl"
+    const char* msg = error_code_message(code);
+#line 251 "src/main.vl"
     report_error(stage, line, col, velo_str_format("[%s] %s: %s", (const char*)(code), (const char*)(msg), (const char*)(arg)));
 }
 
-#line 267 "src/main.vl"
+#line 269 "src/main.vl"
 const char* pretty_line_text(const char* source, int32_t want_line) {
-#line 268 "src/main.vl"
-    size_t n = ((usize)strlen(source));
 #line 270 "src/main.vl"
-    size_t start = 0;
-#line 271 "src/main.vl"
-    int32_t line_no = 1;
+    size_t n = ((usize)strlen(source));
 #line 272 "src/main.vl"
-    for (int32_t it = 0; (((line_no < want_line) && (start < n))); it++) {
+    size_t start = 0;
 #line 273 "src/main.vl"
-        if (velo_cmp_eq_u_s(source[start], '\n')) {
+    int32_t line_no = 1;
 #line 274 "src/main.vl"
+    for (int32_t it = 0; (((line_no < want_line) && (start < n))); it++) {
+#line 275 "src/main.vl"
+        if (velo_cmp_eq_u_s(source[start], '\n')) {
+#line 276 "src/main.vl"
             line_no += 1;
         }
-#line 276 "src/main.vl"
+#line 278 "src/main.vl"
         start += 1;
         __loop_cont_101: __attribute__((unused));
     }
     __loop_break_101: __attribute__((unused));
-#line 279 "src/main.vl"
-    size_t end = start;
-#line 280 "src/main.vl"
-    for (int32_t it = 0; ((end < n)); it++) {
 #line 281 "src/main.vl"
-        if (velo_cmp_eq_u_s(source[end], '\n')) {
+    size_t end = start;
 #line 282 "src/main.vl"
+    for (int32_t it = 0; ((end < n)); it++) {
+#line 283 "src/main.vl"
+        if (velo_cmp_eq_u_s(source[end], '\n')) {
+#line 284 "src/main.vl"
             goto __loop_break_102;
         }
-#line 284 "src/main.vl"
+#line 286 "src/main.vl"
         end += 1;
         __loop_cont_102: __attribute__((unused));
     }
     __loop_break_102: __attribute__((unused));
-#line 286 "src/main.vl"
+#line 288 "src/main.vl"
     if (((end > start) && velo_cmp_eq_u_s(source[(end - 1)], '\r'))) {
-#line 287 "src/main.vl"
+#line 289 "src/main.vl"
         end -= 1;
     }
-#line 290 "src/main.vl"
-    size_t raw_len = (end - start);
-#line 291 "src/main.vl"
-    uint8_t* buf = ((uint8_t*)velo_mem_alloc(sizeof(uint8_t), (size_t)((raw_len + 1))));
 #line 292 "src/main.vl"
-    size_t w = 0;
+    size_t raw_len = (end - start);
 #line 293 "src/main.vl"
-    size_t k = start;
+    uint8_t* buf = ((uint8_t*)velo_mem_alloc(sizeof(uint8_t), (size_t)((raw_len + 1))));
 #line 294 "src/main.vl"
-    for (int32_t it = 0; ((k < end)); it++) {
+    size_t w = 0;
 #line 295 "src/main.vl"
-        if (velo_cmp_eq_u_s(source[k], '\t')) {
+    size_t k = start;
 #line 296 "src/main.vl"
+    for (int32_t it = 0; ((k < end)); it++) {
+#line 297 "src/main.vl"
+        if (velo_cmp_eq_u_s(source[k], '\t')) {
+#line 298 "src/main.vl"
             buf[w] = ' ';
         } else {
-#line 298 "src/main.vl"
+#line 300 "src/main.vl"
             buf[w] = source[k];
         }
-#line 300 "src/main.vl"
+#line 302 "src/main.vl"
         w += 1;
-#line 301 "src/main.vl"
+#line 303 "src/main.vl"
         k += 1;
         __loop_cont_103: __attribute__((unused));
     }
     __loop_break_103: __attribute__((unused));
-#line 303 "src/main.vl"
+#line 305 "src/main.vl"
     buf[w] = ((uint8_t)(0));
-#line 304 "src/main.vl"
+#line 306 "src/main.vl"
     return ((const char*)(buf));
 }
 
-#line 308 "src/main.vl"
-size_t pretty_digit_count(int32_t n) {
-#line 309 "src/main.vl"
-    if ((n <= 0)) {
 #line 310 "src/main.vl"
+size_t pretty_digit_count(int32_t n) {
+#line 311 "src/main.vl"
+    if ((n <= 0)) {
+#line 312 "src/main.vl"
         return 1;
     }
-#line 312 "src/main.vl"
-    int32_t v = n;
-#line 313 "src/main.vl"
-    size_t c = 1;
 #line 314 "src/main.vl"
-    for (int32_t it = 0; ((v > 9)); it++) {
+    int32_t v = n;
 #line 315 "src/main.vl"
-        v /= 10;
+    size_t c = 1;
 #line 316 "src/main.vl"
+    for (int32_t it = 0; ((v > 9)); it++) {
+#line 317 "src/main.vl"
+        v /= 10;
+#line 318 "src/main.vl"
         c += 1;
         __loop_cont_104: __attribute__((unused));
     }
     __loop_break_104: __attribute__((unused));
-#line 318 "src/main.vl"
+#line 320 "src/main.vl"
     return c;
 }
 
-#line 322 "src/main.vl"
-void pretty_pad_spaces(StringBuilder* sb, size_t count) {
-#line 323 "src/main.vl"
-    size_t i = 0;
 #line 324 "src/main.vl"
-    for (int32_t it = 0; ((i < count)); it++) {
+void pretty_pad_spaces(StringBuilder* sb, size_t count) {
 #line 325 "src/main.vl"
-        sb_append_char(sb, ' ');
+    size_t i = 0;
 #line 326 "src/main.vl"
+    for (int32_t it = 0; ((i < count)); it++) {
+#line 327 "src/main.vl"
+        sb_append_char(sb, ' ');
+#line 328 "src/main.vl"
         i += 1;
         __loop_cont_105: __attribute__((unused));
     }
     __loop_break_105: __attribute__((unused));
 }
 
-#line 333 "src/main.vl"
+#line 335 "src/main.vl"
 void pretty_set_color(bool enabled) {
-#line 334 "src/main.vl"
+#line 336 "src/main.vl"
     g_pretty_color = enabled;
 }
 
-#line 337 "src/main.vl"
+#line 339 "src/main.vl"
 bool pretty_get_color(void) {
-#line 338 "src/main.vl"
+#line 340 "src/main.vl"
     return g_pretty_color;
 }
 
-#line 344 "src/main.vl"
-void pretty_render_block(const char* file, int32_t line, int32_t col, size_t length, const char* message, const char* sev, const char* source) {
-#line 345 "src/main.vl"
-    if (g_diag_collector_active) {
 #line 346 "src/main.vl"
+void pretty_render_block(const char* file, int32_t line, int32_t col, size_t length, const char* message, const char* sev, const char* source) {
+#line 347 "src/main.vl"
+    if (g_diag_collector_active) {
+#line 348 "src/main.vl"
         return;
     }
-#line 348 "src/main.vl"
-    if (g_pretty_color) {
-#line 349 "src/main.vl"
-        if (((sev != NULL && "error" != NULL) ? (strcmp(sev, "error") == 0) : (sev == "error"))) {
 #line 350 "src/main.vl"
+    if (g_pretty_color) {
+#line 351 "src/main.vl"
+        if (((sev != NULL && "error" != NULL) ? (strcmp(sev, "error") == 0) : (sev == "error"))) {
+#line 352 "src/main.vl"
             println_str(velo_str_format("%s:%lld:%lld: [31merror[0m: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(message)));
         } else
-#line 351 "src/main.vl"
+#line 353 "src/main.vl"
         if (((sev != NULL && "warning" != NULL) ? (strcmp(sev, "warning") == 0) : (sev == "warning"))) {
-#line 352 "src/main.vl"
+#line 354 "src/main.vl"
             println_str(velo_str_format("%s:%lld:%lld: [33mwarning[0m: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(message)));
         } else {
-#line 354 "src/main.vl"
+#line 356 "src/main.vl"
             println_str(velo_str_format("%s:%lld:%lld: %s: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(sev), (const char*)(message)));
         }
     } else {
-#line 357 "src/main.vl"
+#line 359 "src/main.vl"
         println_str(velo_str_format("%s:%lld:%lld: %s: %s", (const char*)(file), (long long)(line), (long long)(col), (const char*)(sev), (const char*)(message)));
     }
-#line 359 "src/main.vl"
-    const char* src_line = pretty_line_text(source, line);
-#line 360 "src/main.vl"
-    println_str(velo_str_format("%lld | %s", (long long)(line), (const char*)(src_line)));
 #line 361 "src/main.vl"
-    size_t w = pretty_digit_count(line);
+    const char* src_line = pretty_line_text(source, line);
 #line 362 "src/main.vl"
-    size_t span_len = 1;
+    println_str(velo_str_format("%lld | %s", (long long)(line), (const char*)(src_line)));
 #line 363 "src/main.vl"
-    if (velo_cmp_gt_u_s(length, 1)) {
+    size_t w = pretty_digit_count(line);
 #line 364 "src/main.vl"
+    size_t span_len = 1;
+#line 365 "src/main.vl"
+    if (velo_cmp_gt_u_s(length, 1)) {
+#line 366 "src/main.vl"
         span_len = length;
     }
-#line 366 "src/main.vl"
-    StringBuilder pad = create_sb((((w + ((size_t)(col))) + span_len) + 16));
-#line 367 "src/main.vl"
-    pretty_pad_spaces((&(pad)), (w + 1));
 #line 368 "src/main.vl"
-    sb_append_str((&(pad)), "| ");
+    StringBuilder pad = create_sb((((w + ((size_t)(col))) + span_len) + 16));
 #line 369 "src/main.vl"
-    size_t caret_pad = 0;
+    pretty_pad_spaces((&(pad)), (w + 1));
 #line 370 "src/main.vl"
-    if ((col > 1)) {
+    sb_append_str((&(pad)), "| ");
 #line 371 "src/main.vl"
+    size_t caret_pad = 0;
+#line 372 "src/main.vl"
+    if ((col > 1)) {
+#line 373 "src/main.vl"
         caret_pad = ((size_t)((col - 1)));
     }
-#line 373 "src/main.vl"
-    pretty_pad_spaces((&(pad)), caret_pad);
-#line 374 "src/main.vl"
-    if (g_pretty_color) {
 #line 375 "src/main.vl"
+    pretty_pad_spaces((&(pad)), caret_pad);
+#line 376 "src/main.vl"
+    if (g_pretty_color) {
+#line 377 "src/main.vl"
         sb_append_str((&(pad)), "[1m");
     }
-#line 377 "src/main.vl"
-    size_t s = 0;
-#line 378 "src/main.vl"
-    for (int32_t it = 0; ((s < span_len)); it++) {
 #line 379 "src/main.vl"
-        sb_append_char((&(pad)), '^');
+    size_t s = 0;
 #line 380 "src/main.vl"
+    for (int32_t it = 0; ((s < span_len)); it++) {
+#line 381 "src/main.vl"
+        sb_append_char((&(pad)), '^');
+#line 382 "src/main.vl"
         s += 1;
         __loop_cont_106: __attribute__((unused));
     }
     __loop_break_106: __attribute__((unused));
-#line 382 "src/main.vl"
+#line 384 "src/main.vl"
     if (g_pretty_color) {
-#line 383 "src/main.vl"
+#line 385 "src/main.vl"
         sb_append_str((&(pad)), "[0m");
     }
-#line 385 "src/main.vl"
+#line 387 "src/main.vl"
     println_str(sb_to_string((&(pad))));
 }
 
@@ -30431,513 +30441,529 @@ void check_statement(SymbolTable* st, const char* expected_ret_type, StmtNode* s
             }
         }
 #line 166 "src/main.vl"
-        define_variable(st, stmt->name, stmt->type_name, stmt->is_mut, stmt->line, stmt->col);
+        if (((stmt->name != NULL && "_" != NULL) ? (strcmp(stmt->name, "_") != 0) : (stmt->name != "_"))) {
 #line 167 "src/main.vl"
-        if ((stmt->val_expr != NULL)) {
+            define_variable(st, stmt->name, stmt->type_name, stmt->is_mut, stmt->line, stmt->col);
 #line 168 "src/main.vl"
-            check_escape_assign(st, make_ident_expr(stmt->name, stmt->line, stmt->col), stmt->val_expr, stmt->line, stmt->col);
+            if ((stmt->val_expr != NULL)) {
+#line 169 "src/main.vl"
+                check_escape_assign(st, make_ident_expr(stmt->name, stmt->line, stmt->col), stmt->val_expr, stmt->line, stmt->col);
+            }
         }
     } else
-#line 170 "src/main.vl"
+#line 172 "src/main.vl"
     if ((stmt->kind == STMT_DESTRUCTURE)) {
-#line 171 "src/main.vl"
+#line 173 "src/main.vl"
         check_destructure_stmt(st, stmt);
     } else
-#line 172 "src/main.vl"
+#line 174 "src/main.vl"
     if ((stmt->kind == STMT_ASSIGN)) {
-#line 173 "src/main.vl"
+#line 175 "src/main.vl"
         if ((((stmt->expr != NULL) && (stmt->expr->kind == EXPR_INDEX)) && is_map_type(infer_expr_type(st, stmt->expr->target)))) {
-#line 174 "src/main.vl"
+#line 176 "src/main.vl"
             check_map_assign(st, stmt);
-#line 174 "src/main.vl"
+#line 176 "src/main.vl"
             infer_expr_type(st, stmt->val_expr);
         } else
-#line 175 "src/main.vl"
+#line 177 "src/main.vl"
         if ((((stmt->expr != NULL) && (stmt->expr->kind == EXPR_INDEX)) && is_shelf_type(infer_expr_type(st, stmt->expr->target)))) {
-#line 175 "src/main.vl"
+#line 177 "src/main.vl"
             check_shelf_assign(st, stmt);
-#line 175 "src/main.vl"
+#line 177 "src/main.vl"
             infer_expr_type(st, stmt->val_expr);
         } else {
-#line 176 "src/main.vl"
-            check_assign_mutability(st, stmt->expr, stmt->line, stmt->col);
-#line 177 "src/main.vl"
-            check_escape_assign(st, stmt->expr, stmt->val_expr, stmt->line, stmt->col);
 #line 178 "src/main.vl"
-            const char* target_type = infer_expr_type(st, stmt->expr);
+            check_assign_mutability(st, stmt->expr, stmt->line, stmt->col);
 #line 179 "src/main.vl"
-            if (((stmt->val_expr->kind == EXPR_VARIANT) && ((stmt->val_expr->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(stmt->val_expr->type_name)), 0)))) {
+            check_escape_assign(st, stmt->expr, stmt->val_expr, stmt->line, stmt->col);
 #line 180 "src/main.vl"
+            const char* target_type = infer_expr_type(st, stmt->expr);
+#line 181 "src/main.vl"
+            if (((stmt->val_expr->kind == EXPR_VARIANT) && ((stmt->val_expr->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(stmt->val_expr->type_name)), 0)))) {
+#line 182 "src/main.vl"
                 stmt->val_expr->type_name = target_type;
             }
-#line 182 "src/main.vl"
-            if (((stmt->val_expr->kind == EXPR_ARRAY_LIT) && is_fixed_array_type(target_type))) {
-#line 183 "src/main.vl"
-                const char* elem_t = fixed_array_elem_type(target_type);
 #line 184 "src/main.vl"
-                ExprNode* cur_elem = stmt->val_expr->first_arg;
+            if (((stmt->val_expr->kind == EXPR_ARRAY_LIT) && is_fixed_array_type(target_type))) {
 #line 185 "src/main.vl"
-                for (int32_t it = 0; ((cur_elem != NULL)); it++) {
+                const char* elem_t = fixed_array_elem_type(target_type);
 #line 186 "src/main.vl"
-                    try_adapt_int_literal(st, elem_t, cur_elem, cur_elem->line, cur_elem->col);
+                ExprNode* cur_elem = stmt->val_expr->first_arg;
 #line 187 "src/main.vl"
+                for (int32_t it = 0; ((cur_elem != NULL)); it++) {
+#line 188 "src/main.vl"
+                    try_adapt_int_literal(st, elem_t, cur_elem, cur_elem->line, cur_elem->col);
+#line 189 "src/main.vl"
                     cur_elem = cur_elem->next;
                     __loop_cont_296: __attribute__((unused));
                 }
                 __loop_break_296: __attribute__((unused));
             }
-#line 190 "src/main.vl"
-            bool adapt_ok = try_adapt_int_literal(st, target_type, stmt->val_expr, stmt->line, stmt->col);
-#line 191 "src/main.vl"
-            const char* val_type = infer_expr_type(st, stmt->val_expr);
 #line 192 "src/main.vl"
-            check_div_zero_assign(st, stmt);
+            bool adapt_ok = try_adapt_int_literal(st, target_type, stmt->val_expr, stmt->line, stmt->col);
 #line 193 "src/main.vl"
-            int32_t base_op = get_base_assign_op(stmt->op);
+            const char* val_type = infer_expr_type(st, stmt->val_expr);
 #line 194 "src/main.vl"
-            bool is_valid = types_are_compatible(target_type, val_type);
+            check_div_zero_assign(st, stmt);
 #line 195 "src/main.vl"
-            if (((!is_valid) && (base_op != 0))) {
+            int32_t base_op = get_base_assign_op(stmt->op);
 #line 196 "src/main.vl"
+            bool is_valid = types_are_compatible(target_type, val_type);
+#line 197 "src/main.vl"
+            if (((!is_valid) && (base_op != 0))) {
+#line 198 "src/main.vl"
                 FunctionSym* op_fn = find_binary_op(st, base_op, target_type, val_type);
-#line 197 "src/main.vl"
+#line 199 "src/main.vl"
                 if (((op_fn != NULL) && types_are_compatible(target_type, op_fn->return_type))) {
-#line 197 "src/main.vl"
+#line 199 "src/main.vl"
                     is_valid = true;
                 }
             }
-#line 199 "src/main.vl"
+#line 201 "src/main.vl"
             if ((!is_valid)) {
-#line 200 "src/main.vl"
+#line 202 "src/main.vl"
                 if ((!adapt_ok)) {
                 } else
-#line 201 "src/main.vl"
+#line 203 "src/main.vl"
                 if (is_split_retire_pair(target_type, val_type)) {
-#line 201 "src/main.vl"
+#line 203 "src/main.vl"
                     report_error("semantic", stmt->line, stmt->col, split_retire_message(target_type));
-#line 201 "src/main.vl"
+#line 203 "src/main.vl"
                     st->error_count += 1;
                 } else
-#line 202 "src/main.vl"
+#line 204 "src/main.vl"
                 if ((is_int_type(target_type) && is_int_type(val_type))) {
-#line 202 "src/main.vl"
+#line 204 "src/main.vl"
                     report_error("semantic", stmt->line, stmt->col, int_conversion_error_msg(target_type, val_type));
-#line 202 "src/main.vl"
+#line 204 "src/main.vl"
                     st->error_count += 1;
                 } else
-#line 203 "src/main.vl"
+#line 205 "src/main.vl"
                 if ((is_float_type(target_type) && is_float_type(val_type))) {
-#line 203 "src/main.vl"
+#line 205 "src/main.vl"
                     report_error("semantic", stmt->line, stmt->col, float_conversion_error_msg(target_type, val_type));
-#line 203 "src/main.vl"
+#line 205 "src/main.vl"
                     st->error_count += 1;
                 } else {
-#line 204 "src/main.vl"
+#line 206 "src/main.vl"
                     report_error("semantic", stmt->line, stmt->col, "Type mismatch in assignment");
-#line 204 "src/main.vl"
+#line 206 "src/main.vl"
                     st->error_count += 1;
                 }
             }
         }
     } else
-#line 207 "src/main.vl"
-    if ((stmt->kind == STMT_IF)) {
-#line 208 "src/main.vl"
-        require_bool_condition(st, stmt->expr);
 #line 209 "src/main.vl"
-        enter_scope(st);
+    if ((stmt->kind == STMT_IF)) {
 #line 210 "src/main.vl"
-        apply_flow_narrowing(st, stmt->expr, true);
+        require_bool_condition(st, stmt->expr);
 #line 211 "src/main.vl"
-        check_statement(st, expected_ret_type, stmt->body);
+        enter_scope(st);
 #line 212 "src/main.vl"
-        exit_scope(st);
+        apply_flow_narrowing(st, stmt->expr, true);
 #line 213 "src/main.vl"
-        if ((stmt->else_branch != NULL)) {
+        check_statement(st, expected_ret_type, stmt->body);
 #line 214 "src/main.vl"
-            enter_scope(st);
+        exit_scope(st);
 #line 215 "src/main.vl"
-            apply_flow_narrowing(st, stmt->expr, false);
+        if ((stmt->else_branch != NULL)) {
 #line 216 "src/main.vl"
-            check_statement(st, expected_ret_type, stmt->else_branch);
+            enter_scope(st);
 #line 217 "src/main.vl"
+            apply_flow_narrowing(st, stmt->expr, false);
+#line 218 "src/main.vl"
+            check_statement(st, expected_ret_type, stmt->else_branch);
+#line 219 "src/main.vl"
             exit_scope(st);
         }
     } else
-#line 219 "src/main.vl"
-    if ((stmt->kind == STMT_LOOP)) {
 #line 221 "src/main.vl"
-        const char* of_elem = "i32";
-#line 222 "src/main.vl"
-        if (stmt->is_of) {
+    if ((stmt->kind == STMT_LOOP)) {
 #line 223 "src/main.vl"
+        const char* of_elem = "i32";
+#line 224 "src/main.vl"
+        if (stmt->is_of) {
+#line 225 "src/main.vl"
             of_elem = check_map_loop_source(st, stmt);
         } else
-#line 224 "src/main.vl"
+#line 226 "src/main.vl"
         if ((stmt->loop_start != NULL)) {
-#line 225 "src/main.vl"
+#line 227 "src/main.vl"
             of_elem = check_range_loop(st, stmt);
         } else
-#line 226 "src/main.vl"
-        if ((stmt->expr != NULL)) {
-#line 227 "src/main.vl"
-            const char* expr_t = infer_expr_type(st, stmt->expr);
 #line 228 "src/main.vl"
-            if (is_int_type(expr_t)) {
+        if ((stmt->expr != NULL)) {
 #line 229 "src/main.vl"
-                stmt->is_count = true;
+            const char* expr_t = infer_expr_type(st, stmt->expr);
 #line 230 "src/main.vl"
+            if (is_int_type(expr_t)) {
+#line 231 "src/main.vl"
+                stmt->is_count = true;
+#line 232 "src/main.vl"
                 of_elem = expr_t;
             } else
-#line 231 "src/main.vl"
-            if (((expr_t != NULL && "bool" != NULL) ? (strcmp(expr_t, "bool") == 0) : (expr_t == "bool"))) {
-#line 232 "src/main.vl"
-                stmt->is_count = false;
 #line 233 "src/main.vl"
+            if (((expr_t != NULL && "bool" != NULL) ? (strcmp(expr_t, "bool") == 0) : (expr_t == "bool"))) {
+#line 234 "src/main.vl"
+                stmt->is_count = false;
+#line 235 "src/main.vl"
                 of_elem = "i32";
             } else {
-#line 235 "src/main.vl"
-                if ((((expr_t != NULL && "unknown" != NULL) ? (strcmp(expr_t, "unknown") != 0) : (expr_t != "unknown")) || velo_cmp_eq_u_s(st->error_count, 0))) {
-#line 236 "src/main.vl"
-                    StringBuilder msg = create_sb(64);
 #line 237 "src/main.vl"
-                    sb_append_str((&(msg)), "Loop expression must be an integer (count) or 'bool' (condition), got '");
+                if ((((expr_t != NULL && "unknown" != NULL) ? (strcmp(expr_t, "unknown") != 0) : (expr_t != "unknown")) || velo_cmp_eq_u_s(st->error_count, 0))) {
 #line 238 "src/main.vl"
-                    sb_append_str((&(msg)), expr_t);
+                    StringBuilder msg = create_sb(64);
 #line 239 "src/main.vl"
-                    sb_append_char((&(msg)), '\'');
+                    sb_append_str((&(msg)), "Loop expression must be an integer (count) or 'bool' (condition), got '");
 #line 240 "src/main.vl"
-                    report_error("semantic", stmt->line, stmt->col, sb_to_string((&(msg))));
+                    sb_append_str((&(msg)), expr_t);
 #line 241 "src/main.vl"
+                    sb_append_char((&(msg)), '\'');
+#line 242 "src/main.vl"
+                    report_error("semantic", stmt->line, stmt->col, sb_to_string((&(msg))));
+#line 243 "src/main.vl"
                     st->error_count += 1;
                 }
             }
         }
-#line 245 "src/main.vl"
-        stmt->type_name = of_elem;
-#line 246 "src/main.vl"
-        enter_scope(st);
 #line 247 "src/main.vl"
+        stmt->type_name = of_elem;
+#line 248 "src/main.vl"
+        enter_scope(st);
+#line 249 "src/main.vl"
         const char* vname = "it";
-#line 248 "src/main.vl"
+#line 250 "src/main.vl"
         if (((stmt->loop_var != NULL) && velo_cmp_gt_u_s(((usize)strlen(stmt->loop_var)), 0))) {
-#line 248 "src/main.vl"
+#line 250 "src/main.vl"
             vname = stmt->loop_var;
         }
-#line 249 "src/main.vl"
+#line 251 "src/main.vl"
         define_variable(st, vname, of_elem, false, stmt->line, stmt->col);
-#line 250 "src/main.vl"
+#line 252 "src/main.vl"
         if (((stmt->loop_index != NULL) && velo_cmp_gt_u_s(((usize)strlen(stmt->loop_index)), 0))) {
-#line 250 "src/main.vl"
+#line 252 "src/main.vl"
             define_variable(st, stmt->loop_index, "usize", false, stmt->line, stmt->col);
         }
-#line 252 "src/main.vl"
-        st->current_loop_depth += 1;
-#line 253 "src/main.vl"
-        check_statement(st, expected_ret_type, stmt->body);
 #line 254 "src/main.vl"
-        st->current_loop_depth -= 1;
+        st->current_loop_depth += 1;
 #line 255 "src/main.vl"
+        check_statement(st, expected_ret_type, stmt->body);
+#line 256 "src/main.vl"
+        st->current_loop_depth -= 1;
+#line 257 "src/main.vl"
         exit_scope(st);
     } else
-#line 256 "src/main.vl"
-    if ((stmt->kind == STMT_ZONE)) {
-#line 257 "src/main.vl"
-        check_zone_header(st, stmt);
 #line 258 "src/main.vl"
-        st->current_zone_depth += 1;
+    if ((stmt->kind == STMT_ZONE)) {
 #line 259 "src/main.vl"
-        check_statement(st, expected_ret_type, stmt->body);
+        check_zone_header(st, stmt);
 #line 260 "src/main.vl"
+        st->current_zone_depth += 1;
+#line 261 "src/main.vl"
+        check_statement(st, expected_ret_type, stmt->body);
+#line 262 "src/main.vl"
         st->current_zone_depth -= 1;
     } else
-#line 261 "src/main.vl"
+#line 263 "src/main.vl"
     if ((stmt->kind == STMT_DEFER)) {
-#line 265 "src/main.vl"
-        if (defer_body_transfers(stmt->deferred_stmt)) {
-#line 266 "src/main.vl"
-            const char* kw = find_defer_transfer_keyword(stmt->deferred_stmt);
 #line 267 "src/main.vl"
-            report_error("semantic", stmt->line, stmt->col, velo_str_concat("'defer' cannot defer ", velo_str_concat(kw, ": a deferred transfer has no defined target at cleanup time")));
+        if (defer_body_transfers(stmt->deferred_stmt)) {
 #line 268 "src/main.vl"
+            const char* kw = find_defer_transfer_keyword(stmt->deferred_stmt);
+#line 269 "src/main.vl"
+            report_error("semantic", stmt->line, stmt->col, velo_str_concat("'defer' cannot defer ", velo_str_concat(kw, ": a deferred transfer has no defined target at cleanup time")));
+#line 270 "src/main.vl"
             st->error_count += 1;
         }
-#line 270 "src/main.vl"
+#line 272 "src/main.vl"
         check_statement(st, expected_ret_type, stmt->deferred_stmt);
     } else
-#line 271 "src/main.vl"
-    if ((stmt->kind == STMT_RETURN)) {
-#line 272 "src/main.vl"
-        if ((stmt->val_expr != NULL)) {
 #line 273 "src/main.vl"
-            check_escape_return(st, stmt->val_expr, expected_ret_type, stmt->line, stmt->col);
+    if ((stmt->kind == STMT_RETURN)) {
 #line 274 "src/main.vl"
-            pin_empty_shelf_return(st, stmt->val_expr, expected_ret_type);
+        if ((stmt->val_expr != NULL)) {
 #line 275 "src/main.vl"
-            pin_empty_map_return(st, stmt->val_expr, expected_ret_type);
+            check_escape_return(st, stmt->val_expr, expected_ret_type, stmt->line, stmt->col);
 #line 276 "src/main.vl"
-            if (((stmt->val_expr->kind == EXPR_VARIANT) && ((stmt->val_expr->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(stmt->val_expr->type_name)), 0)))) {
+            pin_empty_shelf_return(st, stmt->val_expr, expected_ret_type);
 #line 277 "src/main.vl"
+            pin_empty_map_return(st, stmt->val_expr, expected_ret_type);
+#line 278 "src/main.vl"
+            if (((stmt->val_expr->kind == EXPR_VARIANT) && ((stmt->val_expr->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(stmt->val_expr->type_name)), 0)))) {
+#line 279 "src/main.vl"
                 stmt->val_expr->type_name = expected_ret_type;
             }
-#line 279 "src/main.vl"
+#line 281 "src/main.vl"
             const char* expected = expected_ret_type;
-#line 280 "src/main.vl"
+#line 282 "src/main.vl"
             if (is_or_type(expected_ret_type)) {
-#line 280 "src/main.vl"
+#line 282 "src/main.vl"
                 expected = or_type_success(expected_ret_type);
             }
-#line 281 "src/main.vl"
-            bool adapt_ok = try_adapt_int_literal(st, expected, stmt->val_expr, stmt->line, stmt->col);
-#line 282 "src/main.vl"
-            const char* ret_type = infer_expr_type(st, stmt->val_expr);
 #line 283 "src/main.vl"
-            if (((!types_are_compatible(expected, ret_type)) && (!types_are_compatible(expected_ret_type, ret_type)))) {
+            bool adapt_ok = try_adapt_int_literal(st, expected, stmt->val_expr, stmt->line, stmt->col);
 #line 284 "src/main.vl"
+            const char* ret_type = infer_expr_type(st, stmt->val_expr);
+#line 285 "src/main.vl"
+            if (((!types_are_compatible(expected, ret_type)) && (!types_are_compatible(expected_ret_type, ret_type)))) {
+#line 286 "src/main.vl"
                 if ((!adapt_ok)) {
                 } else
-#line 285 "src/main.vl"
+#line 287 "src/main.vl"
                 if ((is_int_type(expected) && is_int_type(ret_type))) {
-#line 285 "src/main.vl"
+#line 287 "src/main.vl"
                     report_error("semantic", stmt->line, stmt->col, int_conversion_error_msg(expected, ret_type));
-#line 285 "src/main.vl"
+#line 287 "src/main.vl"
                     st->error_count += 1;
                 } else
-#line 286 "src/main.vl"
+#line 288 "src/main.vl"
                 if ((is_float_type(expected) && is_float_type(ret_type))) {
-#line 286 "src/main.vl"
+#line 288 "src/main.vl"
                     report_error("semantic", stmt->line, stmt->col, float_conversion_error_msg(expected, ret_type));
-#line 286 "src/main.vl"
+#line 288 "src/main.vl"
                     st->error_count += 1;
                 } else {
-#line 287 "src/main.vl"
+#line 289 "src/main.vl"
                     report_error("semantic", stmt->line, stmt->col, "Return type mismatch");
-#line 287 "src/main.vl"
+#line 289 "src/main.vl"
                     st->error_count += 1;
                 }
             }
         } else
-#line 289 "src/main.vl"
-        if ((((expected_ret_type != NULL) && ((expected_ret_type != NULL && "void" != NULL) ? (strcmp(expected_ret_type, "void") != 0) : (expected_ret_type != "void"))) && velo_cmp_gt_u_s(((usize)strlen(expected_ret_type)), 0))) {
-#line 290 "src/main.vl"
-            if (((!is_or_type(expected_ret_type)) || velo_str_neq(or_type_success(expected_ret_type), "void"))) {
 #line 291 "src/main.vl"
-                report_error("semantic", stmt->line, stmt->col, "A function returning a value must return an expression");
+        if ((((expected_ret_type != NULL) && ((expected_ret_type != NULL && "void" != NULL) ? (strcmp(expected_ret_type, "void") != 0) : (expected_ret_type != "void"))) && velo_cmp_gt_u_s(((usize)strlen(expected_ret_type)), 0))) {
 #line 292 "src/main.vl"
+            if (((!is_or_type(expected_ret_type)) || velo_str_neq(or_type_success(expected_ret_type), "void"))) {
+#line 293 "src/main.vl"
+                report_error("semantic", stmt->line, stmt->col, "A function returning a value must return an expression");
+#line 294 "src/main.vl"
                 st->error_count += 1;
             }
         }
     } else
-#line 295 "src/main.vl"
-    if ((stmt->kind == STMT_FAIL)) {
-#line 296 "src/main.vl"
-        if ((!is_or_type(expected_ret_type))) {
 #line 297 "src/main.vl"
-            report_error("semantic", stmt->line, stmt->col, "'fail' can only be used in a function returning an 'or' type");
+    if ((stmt->kind == STMT_FAIL)) {
 #line 298 "src/main.vl"
+        if ((!is_or_type(expected_ret_type))) {
+#line 299 "src/main.vl"
+            report_error("semantic", stmt->line, stmt->col, "'fail' can only be used in a function returning an 'or' type");
+#line 300 "src/main.vl"
             st->error_count += 1;
         } else
-#line 299 "src/main.vl"
-        if ((stmt->val_expr != NULL)) {
-#line 300 "src/main.vl"
-            check_escape_fail(st, stmt->val_expr, expected_ret_type, stmt->line, stmt->col);
 #line 301 "src/main.vl"
-            const char* err_t = or_type_error(expected_ret_type);
+        if ((stmt->val_expr != NULL)) {
 #line 302 "src/main.vl"
-            try_adapt_int_literal(st, err_t, stmt->val_expr, stmt->line, stmt->col);
+            check_escape_fail(st, stmt->val_expr, expected_ret_type, stmt->line, stmt->col);
 #line 303 "src/main.vl"
-            const char* val_t = infer_expr_type(st, stmt->val_expr);
+            const char* err_t = or_type_error(expected_ret_type);
 #line 304 "src/main.vl"
+            try_adapt_int_literal(st, err_t, stmt->val_expr, stmt->line, stmt->col);
+#line 305 "src/main.vl"
+            const char* val_t = infer_expr_type(st, stmt->val_expr);
+#line 306 "src/main.vl"
             if ((!types_are_compatible(err_t, val_t))) {
-#line 305 "src/main.vl"
+#line 307 "src/main.vl"
                 if ((is_int_type(err_t) && is_int_type(val_t))) {
-#line 305 "src/main.vl"
+#line 307 "src/main.vl"
                     report_error("semantic", stmt->line, stmt->col, int_conversion_error_msg(err_t, val_t));
-#line 305 "src/main.vl"
+#line 307 "src/main.vl"
                     st->error_count += 1;
                 } else {
-#line 306 "src/main.vl"
+#line 308 "src/main.vl"
                     report_error("semantic", stmt->line, stmt->col, "Fail payload type mismatch");
-#line 306 "src/main.vl"
+#line 308 "src/main.vl"
                     st->error_count += 1;
                 }
             }
         } else {
-#line 309 "src/main.vl"
+#line 311 "src/main.vl"
             report_error("semantic", stmt->line, stmt->col, "'fail' statement requires an error value");
-#line 310 "src/main.vl"
+#line 312 "src/main.vl"
             st->error_count += 1;
         }
     } else
-#line 312 "src/main.vl"
+#line 314 "src/main.vl"
     if (((stmt->kind == STMT_BREAK) || (stmt->kind == STMT_CONTINUE))) {
-#line 316 "src/main.vl"
+#line 318 "src/main.vl"
         if ((st->current_loop_depth <= 0)) {
-#line 317 "src/main.vl"
+#line 319 "src/main.vl"
             if ((stmt->kind == STMT_BREAK)) {
-#line 317 "src/main.vl"
+#line 319 "src/main.vl"
                 report_error("semantic", stmt->line, stmt->col, "break statement not within a loop");
             } else {
-#line 318 "src/main.vl"
+#line 320 "src/main.vl"
                 report_error("semantic", stmt->line, stmt->col, "continue statement not within a loop");
             }
-#line 319 "src/main.vl"
+#line 321 "src/main.vl"
             st->error_count += 1;
         }
-#line 321 "src/main.vl"
+#line 323 "src/main.vl"
         return;
     } else
-#line 322 "src/main.vl"
-    if ((stmt->kind == STMT_MATCH)) {
-#line 323 "src/main.vl"
-        const char* m_type = infer_expr_type(st, stmt->expr);
-#line 323 "src/main.vl"
-        stmt->type_name = m_type;
-#line 323 "src/main.vl"
-        KindSym* k_sym = find_kind(st, m_type);
-#line 323 "src/main.vl"
-        CaseNode* cur_case = stmt->first_case;
 #line 324 "src/main.vl"
-        for (int32_t it = 0; ((cur_case != NULL)); it++) {
+    if ((stmt->kind == STMT_MATCH)) {
 #line 325 "src/main.vl"
-            enter_scope(st);
+        const char* m_type = infer_expr_type(st, stmt->expr);
 #line 325 "src/main.vl"
-            ExprNode* val = cur_case->first_val;
+        stmt->type_name = m_type;
+#line 325 "src/main.vl"
+        KindSym* k_sym = find_kind(st, m_type);
+#line 325 "src/main.vl"
+        CaseNode* cur_case = stmt->first_case;
 #line 326 "src/main.vl"
+        for (int32_t it = 0; ((cur_case != NULL)); it++) {
+#line 327 "src/main.vl"
+            enter_scope(st);
+#line 327 "src/main.vl"
+            ExprNode* val = cur_case->first_val;
+#line 328 "src/main.vl"
             for (int32_t it = 0; ((val != NULL)); it++) {
-#line 327 "src/main.vl"
+#line 329 "src/main.vl"
                 if (((val->kind == EXPR_VARIANT) && ((val->type_name == NULL) || velo_cmp_eq_u_s(((usize)strlen(val->type_name)), 0)))) {
-#line 327 "src/main.vl"
+#line 329 "src/main.vl"
                     val->type_name = m_type;
                 }
-#line 328 "src/main.vl"
-                const char* val_t = infer_expr_type(st, val);
-#line 329 "src/main.vl"
-                if ((((((m_type != NULL && "unknown" != NULL) ? (strcmp(m_type, "unknown") != 0) : (m_type != "unknown")) && ((val_t != NULL && "unknown" != NULL) ? (strcmp(val_t, "unknown") != 0) : (val_t != "unknown"))) && (!types_are_compatible(m_type, val_t))) && (!types_are_compatible(val_t, m_type)))) {
 #line 330 "src/main.vl"
-                    report_error("semantic", val->line, val->col, "Pattern type does not match subject type in 'on' statement");
+                const char* val_t = infer_expr_type(st, val);
 #line 331 "src/main.vl"
+                if ((((((m_type != NULL && "unknown" != NULL) ? (strcmp(m_type, "unknown") != 0) : (m_type != "unknown")) && ((val_t != NULL && "unknown" != NULL) ? (strcmp(val_t, "unknown") != 0) : (val_t != "unknown"))) && (!types_are_compatible(m_type, val_t))) && (!types_are_compatible(val_t, m_type)))) {
+#line 332 "src/main.vl"
+                    report_error("semantic", val->line, val->col, "Pattern type does not match subject type in 'on' statement");
+#line 333 "src/main.vl"
                     st->error_count += 1;
                 }
-#line 333 "src/main.vl"
-                if (((k_sym != NULL) && (val->kind == EXPR_VARIANT))) {
-#line 334 "src/main.vl"
-                    VariantSym* v_sym = find_variant(k_sym, val->member_name);
 #line 335 "src/main.vl"
-                    if ((v_sym != NULL)) {
+                if (((k_sym != NULL) && (val->kind == EXPR_VARIANT))) {
 #line 336 "src/main.vl"
-                        if (velo_cmp_gt_u_s(v_sym->field_count, 0)) {
+                    VariantSym* v_sym = find_variant(k_sym, val->member_name);
 #line 337 "src/main.vl"
-                            ExprNode* cur_b = val->first_arg;
-#line 337 "src/main.vl"
-                            StructFieldSym* cur_f = v_sym->first_field;
+                    if ((v_sym != NULL)) {
 #line 338 "src/main.vl"
+                        if (velo_cmp_gt_u_s(v_sym->field_count, 0)) {
+#line 339 "src/main.vl"
+                            ExprNode* cur_b = val->first_arg;
+#line 339 "src/main.vl"
+                            StructFieldSym* cur_f = v_sym->first_field;
+#line 340 "src/main.vl"
                             for (int32_t it = 0; (((cur_b != NULL) && (cur_f != NULL))); it++) {
-#line 339 "src/main.vl"
+#line 341 "src/main.vl"
                                 if ((cur_b->kind == EXPR_IDENT)) {
-#line 339 "src/main.vl"
+#line 341 "src/main.vl"
                                     define_variable(st, cur_b->str_val, cur_f->type_name, false, cur_b->line, cur_b->col);
                                 }
-#line 340 "src/main.vl"
+#line 342 "src/main.vl"
                                 cur_b = cur_b->next;
-#line 340 "src/main.vl"
+#line 342 "src/main.vl"
                                 cur_f = cur_f->next;
                                 __loop_cont_299: __attribute__((unused));
                             }
                             __loop_break_299: __attribute__((unused));
                         } else
-#line 342 "src/main.vl"
+#line 344 "src/main.vl"
                         if (((v_sym->payload_type != NULL) && (val->first_arg != NULL))) {
-#line 343 "src/main.vl"
+#line 345 "src/main.vl"
                             if ((val->first_arg->kind == EXPR_IDENT)) {
-#line 343 "src/main.vl"
+#line 345 "src/main.vl"
                                 define_variable(st, val->first_arg->str_val, v_sym->payload_type, false, val->first_arg->line, val->first_arg->col);
                             }
                         }
                     }
                 }
-#line 347 "src/main.vl"
+#line 349 "src/main.vl"
                 val = val->next;
                 __loop_cont_298: __attribute__((unused));
             }
             __loop_break_298: __attribute__((unused));
-#line 349 "src/main.vl"
-            if (((((((m_type != NULL && "?string" != NULL) ? (strcmp(m_type, "?string") == 0) : (m_type == "?string")) || is_optional_type(m_type)) && (!cur_case->is_default)) && (cur_case->first_val != NULL)) && (cur_case->first_val->kind != EXPR_NULL))) {
-#line 350 "src/main.vl"
-                if ((stmt->expr->kind == EXPR_IDENT)) {
 #line 351 "src/main.vl"
+            if (((((((m_type != NULL && "?string" != NULL) ? (strcmp(m_type, "?string") == 0) : (m_type == "?string")) || is_optional_type(m_type)) && (!cur_case->is_default)) && (cur_case->first_val != NULL)) && (cur_case->first_val->kind != EXPR_NULL))) {
+#line 352 "src/main.vl"
+                if ((stmt->expr->kind == EXPR_IDENT)) {
+#line 353 "src/main.vl"
                     narrow_variable(st, stmt->expr->str_val, optional_inner_type(m_type), m_type);
                 }
             }
-#line 354 "src/main.vl"
+#line 356 "src/main.vl"
             if ((cur_case->body != NULL)) {
-#line 354 "src/main.vl"
+#line 356 "src/main.vl"
                 check_statement(st, expected_ret_type, cur_case->body);
             }
-#line 355 "src/main.vl"
+#line 357 "src/main.vl"
             exit_scope(st);
-#line 355 "src/main.vl"
+#line 357 "src/main.vl"
             cur_case = cur_case->next;
             __loop_cont_297: __attribute__((unused));
         }
         __loop_break_297: __attribute__((unused));
     } else
-#line 357 "src/main.vl"
-    if ((stmt->kind == STMT_BLOCK)) {
-#line 358 "src/main.vl"
-        st->check_depth += 1;
 #line 359 "src/main.vl"
-        if ((st->check_depth > 128)) {
+    if ((stmt->kind == STMT_BLOCK)) {
 #line 360 "src/main.vl"
-            diag_stage_arg("semantic", "VELO-E0021", stmt->line, stmt->col, "block nesting depth exceeds limit of 128");
+        st->check_depth += 1;
 #line 361 "src/main.vl"
-            st->error_count += 1;
+        if ((st->check_depth > 128)) {
 #line 362 "src/main.vl"
-            st->check_depth -= 1;
+            diag_stage_arg("semantic", "VELO-E0021", stmt->line, stmt->col, "block nesting depth exceeds limit of 128");
 #line 363 "src/main.vl"
+            st->error_count += 1;
+#line 364 "src/main.vl"
+            st->check_depth -= 1;
+#line 365 "src/main.vl"
             return;
         }
-#line 365 "src/main.vl"
-        enter_scope(st);
-#line 365 "src/main.vl"
-        StmtNode* cur = stmt->first_stmt;
-#line 366 "src/main.vl"
-        for (int32_t it = 0; ((cur != NULL)); it++) {
 #line 367 "src/main.vl"
-            check_statement(st, expected_ret_type, cur);
+        enter_scope(st);
+#line 367 "src/main.vl"
+        StmtNode* cur = stmt->first_stmt;
 #line 368 "src/main.vl"
-            if ((((cur->kind == STMT_IF) && (cur->else_branch == NULL)) && stmt_unconditionally_exits(cur->body))) {
+        for (int32_t it = 0; ((cur != NULL)); it++) {
 #line 369 "src/main.vl"
+            check_statement(st, expected_ret_type, cur);
+#line 370 "src/main.vl"
+            if ((((cur->kind == STMT_IF) && (cur->else_branch == NULL)) && stmt_unconditionally_exits(cur->body))) {
+#line 371 "src/main.vl"
                 apply_flow_narrowing(st, cur->expr, false);
             }
-#line 371 "src/main.vl"
+#line 373 "src/main.vl"
             cur = cur->next;
             __loop_cont_300: __attribute__((unused));
         }
         __loop_break_300: __attribute__((unused));
-#line 373 "src/main.vl"
+#line 375 "src/main.vl"
         exit_scope(st);
-#line 374 "src/main.vl"
+#line 376 "src/main.vl"
         st->check_depth -= 1;
     } else
-#line 375 "src/main.vl"
-    if ((stmt->kind == STMT_UNSAFE)) {
-#line 376 "src/main.vl"
-        st->current_unsafe_depth += 1;
 #line 377 "src/main.vl"
-        check_statement(st, expected_ret_type, stmt->body);
+    if ((stmt->kind == STMT_UNSAFE)) {
 #line 378 "src/main.vl"
+        st->current_unsafe_depth += 1;
+#line 379 "src/main.vl"
+        check_statement(st, expected_ret_type, stmt->body);
+#line 380 "src/main.vl"
         st->current_unsafe_depth -= 1;
     } else
-#line 379 "src/main.vl"
+#line 381 "src/main.vl"
     if ((stmt->kind == STMT_ASM)) {
-#line 380 "src/main.vl"
+#line 382 "src/main.vl"
         check_asm_stmt(st, stmt);
     } else
-#line 381 "src/main.vl"
+#line 383 "src/main.vl"
     if ((stmt->kind == STMT_EXPR)) {
-#line 381 "src/main.vl"
-        infer_expr_type(st, stmt->expr);
+#line 384 "src/main.vl"
+        const char* expr_t = infer_expr_type(st, stmt->expr);
+#line 385 "src/main.vl"
+        if (((stmt->expr != NULL) && is_or_type(expr_t))) {
+#line 386 "src/main.vl"
+            if (st->strict_safety) {
+#line 387 "src/main.vl"
+                diag_arg("VELO-E0023", stmt->line, stmt->col, expr_t);
+#line 388 "src/main.vl"
+                st->error_count += 1;
+            } else {
+#line 390 "src/main.vl"
+                report_warning("semantic", stmt->line, stmt->col, velo_str_format("[VELO-E0023] Unused outcome value of type '%s' — handle with 'or return', 'or <fallback>', 'or |err| { ... }', or 'let _ = ...'", (const char*)(expr_t)));
+            }
+        }
     }
 }
 
@@ -49774,780 +49800,796 @@ void emit_c_stmt(StringBuilder* sb, SymbolTable* st, StmtNode* stmt, int32_t ind
 #line 127 "src/main.vl"
     if ((stmt->kind == STMT_VAR_DECL)) {
 #line 128 "src/main.vl"
-        if (is_fixed_array_type(stmt->type_name)) {
-#line 128 "src/main.vl"
-            emit_array_var_decl(sb, st, stmt, indent);
-#line 128 "src/main.vl"
-            return;
-        }
+        if (((stmt->name != NULL && "_" != NULL) ? (strcmp(stmt->name, "_") == 0) : (stmt->name == "_"))) {
 #line 129 "src/main.vl"
-        if (((stmt->val_expr != NULL) && (stmt->val_expr->kind == EXPR_OR_RETURN))) {
+            if ((stmt->val_expr != NULL)) {
 #line 129 "src/main.vl"
-            emit_or_return_var_decl(sb, st, stmt, indent, defers);
+                sb_append_indent(sb, indent);
 #line 129 "src/main.vl"
-            return;
-        }
+                sb_append_str(sb, "(void)(");
+#line 129 "src/main.vl"
+                emit_c_expr(sb, st, stmt->val_expr);
+#line 129 "src/main.vl"
+                sb_append_str(sb, ");\n");
+            }
 #line 130 "src/main.vl"
-        define_variable(st, stmt->name, stmt->type_name, stmt->is_mut, stmt->line, stmt->col);
-#line 131 "src/main.vl"
-        sb_append_indent(sb, indent);
-#line 131 "src/main.vl"
-        emit_type_str_then_space(sb, stmt->type_name);
-#line 131 "src/main.vl"
-        sb_append_str(sb, stmt->name);
+            return;
+        }
 #line 132 "src/main.vl"
-        if ((stmt->val_expr != NULL)) {
+        if (is_fixed_array_type(stmt->type_name)) {
+#line 132 "src/main.vl"
+            emit_array_var_decl(sb, st, stmt, indent);
+#line 132 "src/main.vl"
+            return;
+        }
 #line 133 "src/main.vl"
-            sb_append_str(sb, " = ");
+        if (((stmt->val_expr != NULL) && (stmt->val_expr->kind == EXPR_OR_RETURN))) {
+#line 133 "src/main.vl"
+            emit_or_return_var_decl(sb, st, stmt, indent, defers);
+#line 133 "src/main.vl"
+            return;
+        }
 #line 134 "src/main.vl"
-            if (is_optional_type(stmt->type_name)) {
+        define_variable(st, stmt->name, stmt->type_name, stmt->is_mut, stmt->line, stmt->col);
 #line 135 "src/main.vl"
-                const char* inner = optional_inner_type(stmt->type_name);
+        sb_append_indent(sb, indent);
+#line 135 "src/main.vl"
+        emit_type_str_then_space(sb, stmt->type_name);
+#line 135 "src/main.vl"
+        sb_append_str(sb, stmt->name);
 #line 136 "src/main.vl"
-                if ((velo_cmp_ne_u_s(inner[0], '@') && ((inner != NULL && "string" != NULL) ? (strcmp(inner, "string") != 0) : (inner != "string")))) {
+        if ((stmt->val_expr != NULL)) {
 #line 137 "src/main.vl"
-                    const char* val_t = infer_expr_type(st, stmt->val_expr);
+            sb_append_str(sb, " = ");
 #line 138 "src/main.vl"
-                    const char* opt_c = opt_type_c_name(stmt->type_name);
+            if (is_optional_type(stmt->type_name)) {
 #line 139 "src/main.vl"
+                const char* inner = optional_inner_type(stmt->type_name);
+#line 140 "src/main.vl"
+                if ((velo_cmp_ne_u_s(inner[0], '@') && ((inner != NULL && "string" != NULL) ? (strcmp(inner, "string") != 0) : (inner != "string")))) {
+#line 141 "src/main.vl"
+                    const char* val_t = infer_expr_type(st, stmt->val_expr);
+#line 142 "src/main.vl"
+                    const char* opt_c = opt_type_c_name(stmt->type_name);
+#line 143 "src/main.vl"
                     if ((stmt->val_expr->kind == EXPR_NULL)) {
-#line 140 "src/main.vl"
+#line 144 "src/main.vl"
                         sb_append_char(sb, '(');
-#line 140 "src/main.vl"
+#line 144 "src/main.vl"
                         sb_append_str(sb, opt_c);
-#line 140 "src/main.vl"
+#line 144 "src/main.vl"
                         sb_append_str(sb, "){ .has = false }");
                     } else
-#line 141 "src/main.vl"
+#line 145 "src/main.vl"
                     if ((!is_optional_type(val_t))) {
-#line 142 "src/main.vl"
+#line 146 "src/main.vl"
                         sb_append_char(sb, '(');
-#line 142 "src/main.vl"
+#line 146 "src/main.vl"
                         sb_append_str(sb, opt_c);
-#line 142 "src/main.vl"
+#line 146 "src/main.vl"
                         sb_append_str(sb, "){ .has = true, .val = ");
-#line 142 "src/main.vl"
+#line 146 "src/main.vl"
                         emit_c_expr(sb, st, stmt->val_expr);
-#line 142 "src/main.vl"
+#line 146 "src/main.vl"
                         sb_append_str(sb, " }");
                     } else {
-#line 143 "src/main.vl"
+#line 147 "src/main.vl"
                         emit_c_expr(sb, st, stmt->val_expr);
                     }
                 } else {
-#line 144 "src/main.vl"
+#line 148 "src/main.vl"
                     emit_c_expr(sb, st, stmt->val_expr);
                 }
             } else {
-#line 145 "src/main.vl"
+#line 149 "src/main.vl"
                 emit_c_expr(sb, st, stmt->val_expr);
             }
         }
-#line 147 "src/main.vl"
+#line 151 "src/main.vl"
         sb_append_str(sb, ";\n");
-#line 147 "src/main.vl"
+#line 151 "src/main.vl"
         return;
     }
-#line 151 "src/main.vl"
+#line 155 "src/main.vl"
     if ((stmt->kind == STMT_ASSIGN)) {
-#line 152 "src/main.vl"
+#line 156 "src/main.vl"
         if ((((stmt->expr != NULL) && (stmt->op == TOK_ASSIGN)) && is_fixed_array_type(infer_expr_type(st, stmt->expr)))) {
-#line 153 "src/main.vl"
+#line 157 "src/main.vl"
             emit_array_assign(sb, st, stmt, indent);
-#line 153 "src/main.vl"
+#line 157 "src/main.vl"
             return;
         }
-#line 155 "src/main.vl"
+#line 159 "src/main.vl"
         if (((stmt->val_expr != NULL) && (stmt->val_expr->kind == EXPR_OR_RETURN))) {
-#line 155 "src/main.vl"
+#line 159 "src/main.vl"
             emit_or_return_assign(sb, st, stmt, indent, defers);
-#line 155 "src/main.vl"
+#line 159 "src/main.vl"
             return;
         }
-#line 156 "src/main.vl"
+#line 160 "src/main.vl"
         if (is_simd_assign(st, stmt)) {
-#line 156 "src/main.vl"
+#line 160 "src/main.vl"
             emit_simd_assign(sb, st, stmt, indent);
-#line 156 "src/main.vl"
+#line 160 "src/main.vl"
             return;
-        }
-#line 158 "src/main.vl"
-        if (((stmt->expr != NULL) && (stmt->expr->kind == EXPR_INDEX))) {
-#line 159 "src/main.vl"
-            if (is_map_form(infer_expr_type(st, stmt->expr->target))) {
-#line 159 "src/main.vl"
-                emit_map_set(sb, st, stmt, indent);
-#line 159 "src/main.vl"
-                return;
-            }
-#line 160 "src/main.vl"
-            if (is_shelf_form(infer_expr_type(st, stmt->expr->target))) {
-#line 160 "src/main.vl"
-                emit_shelf_set(sb, st, stmt, indent);
-#line 160 "src/main.vl"
-                return;
-            }
         }
 #line 162 "src/main.vl"
-        int32_t base_op = get_base_assign_op(stmt->op);
+        if (((stmt->expr != NULL) && (stmt->expr->kind == EXPR_INDEX))) {
 #line 163 "src/main.vl"
-        if (((base_op != 0) && st->has_operator_overloads)) {
+            if (is_map_form(infer_expr_type(st, stmt->expr->target))) {
+#line 163 "src/main.vl"
+                emit_map_set(sb, st, stmt, indent);
+#line 163 "src/main.vl"
+                return;
+            }
 #line 164 "src/main.vl"
-            const char* target_t = infer_expr_type(st, stmt->expr);
-#line 165 "src/main.vl"
-            const char* val_t = infer_expr_type(st, stmt->val_expr);
+            if (is_shelf_form(infer_expr_type(st, stmt->expr->target))) {
+#line 164 "src/main.vl"
+                emit_shelf_set(sb, st, stmt, indent);
+#line 164 "src/main.vl"
+                return;
+            }
+        }
 #line 166 "src/main.vl"
-            FunctionSym* op_fn = find_binary_op(st, base_op, target_t, val_t);
+        int32_t base_op = get_base_assign_op(stmt->op);
 #line 167 "src/main.vl"
-            if ((op_fn != NULL)) {
+        if (((base_op != 0) && st->has_operator_overloads)) {
 #line 168 "src/main.vl"
-                sb_append_indent(sb, indent);
+            const char* target_t = infer_expr_type(st, stmt->expr);
 #line 169 "src/main.vl"
-                emit_c_expr(sb, st, stmt->expr);
+            const char* val_t = infer_expr_type(st, stmt->val_expr);
 #line 170 "src/main.vl"
-                sb_append_str(sb, " = ");
+            FunctionSym* op_fn = find_binary_op(st, base_op, target_t, val_t);
 #line 171 "src/main.vl"
-                sb_append_str(sb, op_fn->name);
+            if ((op_fn != NULL)) {
 #line 172 "src/main.vl"
-                sb_append_char(sb, '(');
+                sb_append_indent(sb, indent);
 #line 173 "src/main.vl"
-                ParamSym* p0 = op_fn->first_param;
+                emit_c_expr(sb, st, stmt->expr);
 #line 174 "src/main.vl"
+                sb_append_str(sb, " = ");
+#line 175 "src/main.vl"
+                sb_append_str(sb, op_fn->name);
+#line 176 "src/main.vl"
+                sb_append_char(sb, '(');
+#line 177 "src/main.vl"
+                ParamSym* p0 = op_fn->first_param;
+#line 178 "src/main.vl"
                 ParamSym* p1 = NULL;
-#line 175 "src/main.vl"
+#line 179 "src/main.vl"
                 if ((p0 != NULL)) {
-#line 175 "src/main.vl"
+#line 179 "src/main.vl"
                     p1 = p0->next;
                 }
-#line 176 "src/main.vl"
-                bool p0_ptr = (((p0 != NULL) && velo_cmp_gt_u_s(((usize)strlen(p0->type_name)), 0)) && velo_cmp_eq_u_s(p0->type_name[0], '@'));
-#line 177 "src/main.vl"
-                bool t_ptr = (velo_cmp_gt_u_s(((usize)strlen(target_t)), 0) && velo_cmp_eq_u_s(target_t[0], '@'));
-#line 178 "src/main.vl"
-                if ((p0_ptr && (!t_ptr))) {
-#line 178 "src/main.vl"
-                    sb_append_str(sb, "&(");
-                }
-#line 179 "src/main.vl"
-                if ((t_ptr && (!p0_ptr))) {
-#line 179 "src/main.vl"
-                    sb_append_str(sb, "*(");
-                }
 #line 180 "src/main.vl"
-                emit_c_expr(sb, st, stmt->expr);
+                bool p0_ptr = (((p0 != NULL) && velo_cmp_gt_u_s(((usize)strlen(p0->type_name)), 0)) && velo_cmp_eq_u_s(p0->type_name[0], '@'));
 #line 181 "src/main.vl"
-                if (((p0_ptr && (!t_ptr)) || (t_ptr && (!p0_ptr)))) {
-#line 181 "src/main.vl"
-                    sb_append_char(sb, ')');
-                }
+                bool t_ptr = (velo_cmp_gt_u_s(((usize)strlen(target_t)), 0) && velo_cmp_eq_u_s(target_t[0], '@'));
 #line 182 "src/main.vl"
-                sb_append_str(sb, ", ");
-#line 183 "src/main.vl"
-                bool p1_ptr = (((p1 != NULL) && velo_cmp_gt_u_s(((usize)strlen(p1->type_name)), 0)) && velo_cmp_eq_u_s(p1->type_name[0], '@'));
-#line 184 "src/main.vl"
-                bool v_ptr = (velo_cmp_gt_u_s(((usize)strlen(val_t)), 0) && velo_cmp_eq_u_s(val_t[0], '@'));
-#line 185 "src/main.vl"
-                if ((p1_ptr && (!v_ptr))) {
-#line 185 "src/main.vl"
+                if ((p0_ptr && (!t_ptr))) {
+#line 182 "src/main.vl"
                     sb_append_str(sb, "&(");
                 }
-#line 186 "src/main.vl"
-                if ((v_ptr && (!p1_ptr))) {
-#line 186 "src/main.vl"
+#line 183 "src/main.vl"
+                if ((t_ptr && (!p0_ptr))) {
+#line 183 "src/main.vl"
                     sb_append_str(sb, "*(");
                 }
-#line 187 "src/main.vl"
-                emit_c_expr(sb, st, stmt->val_expr);
-#line 188 "src/main.vl"
-                if (((p1_ptr && (!v_ptr)) || (v_ptr && (!p1_ptr)))) {
-#line 188 "src/main.vl"
+#line 184 "src/main.vl"
+                emit_c_expr(sb, st, stmt->expr);
+#line 185 "src/main.vl"
+                if (((p0_ptr && (!t_ptr)) || (t_ptr && (!p0_ptr)))) {
+#line 185 "src/main.vl"
                     sb_append_char(sb, ')');
                 }
+#line 186 "src/main.vl"
+                sb_append_str(sb, ", ");
+#line 187 "src/main.vl"
+                bool p1_ptr = (((p1 != NULL) && velo_cmp_gt_u_s(((usize)strlen(p1->type_name)), 0)) && velo_cmp_eq_u_s(p1->type_name[0], '@'));
+#line 188 "src/main.vl"
+                bool v_ptr = (velo_cmp_gt_u_s(((usize)strlen(val_t)), 0) && velo_cmp_eq_u_s(val_t[0], '@'));
 #line 189 "src/main.vl"
-                sb_append_str(sb, ");\n");
+                if ((p1_ptr && (!v_ptr))) {
+#line 189 "src/main.vl"
+                    sb_append_str(sb, "&(");
+                }
 #line 190 "src/main.vl"
+                if ((v_ptr && (!p1_ptr))) {
+#line 190 "src/main.vl"
+                    sb_append_str(sb, "*(");
+                }
+#line 191 "src/main.vl"
+                emit_c_expr(sb, st, stmt->val_expr);
+#line 192 "src/main.vl"
+                if (((p1_ptr && (!v_ptr)) || (v_ptr && (!p1_ptr)))) {
+#line 192 "src/main.vl"
+                    sb_append_char(sb, ')');
+                }
+#line 193 "src/main.vl"
+                sb_append_str(sb, ");\n");
+#line 194 "src/main.vl"
                 return;
             }
         }
-#line 193 "src/main.vl"
-        const char* target_t = infer_expr_type(st, stmt->expr);
-#line 194 "src/main.vl"
-        if (((stmt->op == TOK_PLUS_ASSIGN) && ((target_t != NULL && "string" != NULL) ? (strcmp(target_t, "string") == 0) : (target_t == "string")))) {
-#line 195 "src/main.vl"
-            sb_append_indent(sb, indent);
-#line 195 "src/main.vl"
-            emit_c_expr(sb, st, stmt->expr);
-#line 195 "src/main.vl"
-            sb_append_str(sb, " = velo_str_concat(");
-#line 196 "src/main.vl"
-            emit_c_expr(sb, st, stmt->expr);
-#line 196 "src/main.vl"
-            sb_append_str(sb, ", ");
-#line 196 "src/main.vl"
-            emit_c_expr(sb, st, stmt->val_expr);
-#line 196 "src/main.vl"
-            sb_append_str(sb, ");\n");
 #line 197 "src/main.vl"
+        const char* target_t = infer_expr_type(st, stmt->expr);
+#line 198 "src/main.vl"
+        if (((stmt->op == TOK_PLUS_ASSIGN) && ((target_t != NULL && "string" != NULL) ? (strcmp(target_t, "string") == 0) : (target_t == "string")))) {
+#line 199 "src/main.vl"
+            sb_append_indent(sb, indent);
+#line 199 "src/main.vl"
+            emit_c_expr(sb, st, stmt->expr);
+#line 199 "src/main.vl"
+            sb_append_str(sb, " = velo_str_concat(");
+#line 200 "src/main.vl"
+            emit_c_expr(sb, st, stmt->expr);
+#line 200 "src/main.vl"
+            sb_append_str(sb, ", ");
+#line 200 "src/main.vl"
+            emit_c_expr(sb, st, stmt->val_expr);
+#line 200 "src/main.vl"
+            sb_append_str(sb, ");\n");
+#line 201 "src/main.vl"
             return;
         }
-#line 199 "src/main.vl"
-        if (((stmt->op == TOK_EQ) && is_optional_type(target_t))) {
-#line 200 "src/main.vl"
-            const char* inner = optional_inner_type(target_t);
-#line 201 "src/main.vl"
-            if ((velo_cmp_ne_u_s(inner[0], '@') && ((inner != NULL && "string" != NULL) ? (strcmp(inner, "string") != 0) : (inner != "string")))) {
-#line 202 "src/main.vl"
-                const char* val_t = infer_expr_type(st, stmt->val_expr);
 #line 203 "src/main.vl"
-                const char* opt_c = opt_type_c_name(target_t);
+        if (((stmt->op == TOK_EQ) && is_optional_type(target_t))) {
 #line 204 "src/main.vl"
-                sb_append_indent(sb, indent);
+            const char* inner = optional_inner_type(target_t);
 #line 205 "src/main.vl"
-                emit_c_expr(sb, st, stmt->expr);
+            if ((velo_cmp_ne_u_s(inner[0], '@') && ((inner != NULL && "string" != NULL) ? (strcmp(inner, "string") != 0) : (inner != "string")))) {
 #line 206 "src/main.vl"
-                sb_append_str(sb, " = ");
+                const char* val_t = infer_expr_type(st, stmt->val_expr);
 #line 207 "src/main.vl"
+                const char* opt_c = opt_type_c_name(target_t);
+#line 208 "src/main.vl"
+                sb_append_indent(sb, indent);
+#line 209 "src/main.vl"
+                emit_c_expr(sb, st, stmt->expr);
+#line 210 "src/main.vl"
+                sb_append_str(sb, " = ");
+#line 211 "src/main.vl"
                 if ((stmt->val_expr->kind == EXPR_NULL)) {
-#line 208 "src/main.vl"
+#line 212 "src/main.vl"
                     sb_append_char(sb, '(');
-#line 208 "src/main.vl"
+#line 212 "src/main.vl"
                     sb_append_str(sb, opt_c);
-#line 208 "src/main.vl"
+#line 212 "src/main.vl"
                     sb_append_str(sb, "){ .has = false };\n");
                 } else
-#line 209 "src/main.vl"
+#line 213 "src/main.vl"
                 if ((!is_optional_type(val_t))) {
-#line 210 "src/main.vl"
+#line 214 "src/main.vl"
                     sb_append_char(sb, '(');
-#line 210 "src/main.vl"
+#line 214 "src/main.vl"
                     sb_append_str(sb, opt_c);
-#line 210 "src/main.vl"
+#line 214 "src/main.vl"
                     sb_append_str(sb, "){ .has = true, .val = ");
-#line 210 "src/main.vl"
+#line 214 "src/main.vl"
                     emit_c_expr(sb, st, stmt->val_expr);
-#line 210 "src/main.vl"
+#line 214 "src/main.vl"
                     sb_append_str(sb, " };\n");
                 } else {
-#line 212 "src/main.vl"
+#line 216 "src/main.vl"
                     emit_c_expr(sb, st, stmt->val_expr);
-#line 212 "src/main.vl"
+#line 216 "src/main.vl"
                     sb_append_str(sb, ";\n");
                 }
-#line 214 "src/main.vl"
+#line 218 "src/main.vl"
                 return;
             }
         }
-#line 217 "src/main.vl"
+#line 221 "src/main.vl"
         if (emit_div_assign_guard(sb, st, stmt, indent)) {
-#line 217 "src/main.vl"
+#line 221 "src/main.vl"
             return;
         }
-#line 218 "src/main.vl"
+#line 222 "src/main.vl"
         sb_append_indent(sb, indent);
-#line 218 "src/main.vl"
+#line 222 "src/main.vl"
         emit_c_expr(sb, st, stmt->expr);
-#line 218 "src/main.vl"
+#line 222 "src/main.vl"
         sb_append_char(sb, ' ');
-#line 218 "src/main.vl"
+#line 222 "src/main.vl"
         sb_append_str(sb, map_assign_op(stmt->op));
-#line 219 "src/main.vl"
+#line 223 "src/main.vl"
         sb_append_char(sb, ' ');
-#line 219 "src/main.vl"
+#line 223 "src/main.vl"
         emit_c_expr(sb, st, stmt->val_expr);
-#line 219 "src/main.vl"
+#line 223 "src/main.vl"
         sb_append_str(sb, ";\n");
-#line 220 "src/main.vl"
-        return;
-    }
 #line 224 "src/main.vl"
-    if ((stmt->kind == STMT_EXPR)) {
-#line 225 "src/main.vl"
-        if (((stmt->expr != NULL) && (stmt->expr->kind == EXPR_OR_RETURN))) {
-#line 225 "src/main.vl"
-            emit_or_return_expr(sb, st, stmt, indent, defers);
-#line 225 "src/main.vl"
-            return;
-        }
-#line 226 "src/main.vl"
-        sb_append_indent(sb, indent);
-#line 226 "src/main.vl"
-        emit_c_expr(sb, st, stmt->expr);
-#line 226 "src/main.vl"
-        sb_append_str(sb, ";\n");
-#line 226 "src/main.vl"
         return;
     }
-#line 230 "src/main.vl"
-    if ((stmt->kind == STMT_IF)) {
-#line 231 "src/main.vl"
-        const char* cond_t = infer_expr_type(st, stmt->expr);
-#line 232 "src/main.vl"
-        if (((cond_t != NULL && "bool" != NULL) ? (strcmp(cond_t, "bool") != 0) : (cond_t != "bool"))) {
-#line 233 "src/main.vl"
-            report_error("semantic", stmt->line, stmt->col, "Condition in 'if' statement must be of type 'bool'");
-#line 234 "src/main.vl"
-            st->error_count += 1;
-#line 234 "src/main.vl"
+#line 228 "src/main.vl"
+    if ((stmt->kind == STMT_EXPR)) {
+#line 229 "src/main.vl"
+        if (((stmt->expr != NULL) && (stmt->expr->kind == EXPR_OR_RETURN))) {
+#line 229 "src/main.vl"
+            emit_or_return_expr(sb, st, stmt, indent, defers);
+#line 229 "src/main.vl"
             return;
         }
-#line 236 "src/main.vl"
+#line 230 "src/main.vl"
         sb_append_indent(sb, indent);
-#line 236 "src/main.vl"
-        sb_append_str(sb, "if (");
-#line 236 "src/main.vl"
+#line 230 "src/main.vl"
         emit_c_expr(sb, st, stmt->expr);
+#line 230 "src/main.vl"
+        sb_append_str(sb, ";\n");
+#line 230 "src/main.vl"
+        return;
+    }
+#line 234 "src/main.vl"
+    if ((stmt->kind == STMT_IF)) {
+#line 235 "src/main.vl"
+        const char* cond_t = infer_expr_type(st, stmt->expr);
 #line 236 "src/main.vl"
-        sb_append_str(sb, ") {\n");
+        if (((cond_t != NULL && "bool" != NULL) ? (strcmp(cond_t, "bool") != 0) : (cond_t != "bool"))) {
 #line 237 "src/main.vl"
-        enter_scope(st);
-#line 237 "src/main.vl"
-        apply_flow_narrowing(st, stmt->expr, true);
-#line 237 "src/main.vl"
-        emit_c_block_stmts(sb, st, stmt->body, (indent + 1), defers);
-#line 237 "src/main.vl"
-        exit_scope(st);
+            report_error("semantic", stmt->line, stmt->col, "Condition in 'if' statement must be of type 'bool'");
 #line 238 "src/main.vl"
-        sb_append_indent(sb, indent);
+            st->error_count += 1;
 #line 238 "src/main.vl"
-        sb_append_str(sb, "}");
-#line 239 "src/main.vl"
-        if ((stmt->else_branch != NULL)) {
+            return;
+        }
 #line 240 "src/main.vl"
+        sb_append_indent(sb, indent);
+#line 240 "src/main.vl"
+        sb_append_str(sb, "if (");
+#line 240 "src/main.vl"
+        emit_c_expr(sb, st, stmt->expr);
+#line 240 "src/main.vl"
+        sb_append_str(sb, ") {\n");
+#line 241 "src/main.vl"
+        enter_scope(st);
+#line 241 "src/main.vl"
+        apply_flow_narrowing(st, stmt->expr, true);
+#line 241 "src/main.vl"
+        emit_c_block_stmts(sb, st, stmt->body, (indent + 1), defers);
+#line 241 "src/main.vl"
+        exit_scope(st);
+#line 242 "src/main.vl"
+        sb_append_indent(sb, indent);
+#line 242 "src/main.vl"
+        sb_append_str(sb, "}");
+#line 243 "src/main.vl"
+        if ((stmt->else_branch != NULL)) {
+#line 244 "src/main.vl"
             if ((stmt->else_branch->kind == STMT_IF)) {
-#line 241 "src/main.vl"
+#line 245 "src/main.vl"
                 if (((!st->no_line_directives) && (stmt->else_branch->line > 0))) {
-#line 241 "src/main.vl"
+#line 245 "src/main.vl"
                     sb_append_str(sb, " else\n");
                 } else {
-#line 241 "src/main.vl"
+#line 245 "src/main.vl"
                     sb_append_str(sb, " else ");
                 }
-#line 242 "src/main.vl"
+#line 246 "src/main.vl"
                 emit_c_stmt(sb, st, stmt->else_branch, indent, defers);
             } else {
-#line 244 "src/main.vl"
+#line 248 "src/main.vl"
                 sb_append_str(sb, " else {\n");
-#line 245 "src/main.vl"
+#line 249 "src/main.vl"
                 enter_scope(st);
-#line 245 "src/main.vl"
+#line 249 "src/main.vl"
                 apply_flow_narrowing(st, stmt->expr, false);
-#line 245 "src/main.vl"
+#line 249 "src/main.vl"
                 emit_c_block_stmts(sb, st, stmt->else_branch, (indent + 1), defers);
-#line 245 "src/main.vl"
+#line 249 "src/main.vl"
                 exit_scope(st);
-#line 246 "src/main.vl"
+#line 250 "src/main.vl"
                 sb_append_indent(sb, indent);
-#line 246 "src/main.vl"
+#line 250 "src/main.vl"
                 sb_append_str(sb, "}\n");
             }
         } else {
-#line 248 "src/main.vl"
+#line 252 "src/main.vl"
             sb_append_char(sb, '\n');
         }
-#line 249 "src/main.vl"
+#line 253 "src/main.vl"
         return;
     }
-#line 253 "src/main.vl"
+#line 257 "src/main.vl"
     if ((stmt->kind == STMT_LOOP)) {
-#line 254 "src/main.vl"
+#line 258 "src/main.vl"
         st->fresh_counter += 1;
-#line 255 "src/main.vl"
+#line 259 "src/main.vl"
         size_t loop_id = st->fresh_counter;
-#line 256 "src/main.vl"
+#line 260 "src/main.vl"
         const char* vname = "it";
-#line 257 "src/main.vl"
+#line 261 "src/main.vl"
         if (((stmt->loop_var != NULL) && velo_cmp_gt_u_s(((usize)strlen(stmt->loop_var)), 0))) {
-#line 257 "src/main.vl"
+#line 261 "src/main.vl"
             vname = stmt->loop_var;
         }
-#line 259 "src/main.vl"
+#line 263 "src/main.vl"
         if (stmt->is_of) {
-#line 261 "src/main.vl"
+#line 265 "src/main.vl"
             if (is_map_type(infer_expr_type(st, stmt->expr))) {
-#line 261 "src/main.vl"
+#line 265 "src/main.vl"
                 emit_map_loop(sb, st, stmt, indent, defers);
-#line 261 "src/main.vl"
+#line 265 "src/main.vl"
                 return;
             }
-#line 262 "src/main.vl"
+#line 266 "src/main.vl"
             if (is_ring_type(infer_expr_type(st, stmt->expr))) {
-#line 262 "src/main.vl"
+#line 266 "src/main.vl"
                 emit_ring_loop(sb, st, stmt, indent, defers);
-#line 262 "src/main.vl"
+#line 266 "src/main.vl"
                 return;
             }
-#line 263 "src/main.vl"
+#line 267 "src/main.vl"
             emit_shelf_loop(sb, st, stmt, indent, defers);
-#line 263 "src/main.vl"
+#line 267 "src/main.vl"
             return;
         }
-#line 265 "src/main.vl"
-        sb_append_indent(sb, indent);
-#line 266 "src/main.vl"
-        CType c_type = loop_var_c_type(stmt->type_name);
-#line 267 "src/main.vl"
-        if (((stmt->loop_start == NULL) && (stmt->loop_end == NULL))) {
-#line 268 "src/main.vl"
-            if ((stmt->expr != NULL)) {
 #line 269 "src/main.vl"
-                bool is_cnt = stmt->is_count;
+        sb_append_indent(sb, indent);
 #line 270 "src/main.vl"
-                if ((!is_cnt)) {
+        CType c_type = loop_var_c_type(stmt->type_name);
 #line 271 "src/main.vl"
+        if (((stmt->loop_start == NULL) && (stmt->loop_end == NULL))) {
+#line 272 "src/main.vl"
+            if ((stmt->expr != NULL)) {
+#line 273 "src/main.vl"
+                bool is_cnt = stmt->is_count;
+#line 274 "src/main.vl"
+                if ((!is_cnt)) {
+#line 275 "src/main.vl"
                     const char* et = infer_expr_type(st, stmt->expr);
-#line 272 "src/main.vl"
+#line 276 "src/main.vl"
                     if (is_int_type(et)) {
-#line 272 "src/main.vl"
+#line 276 "src/main.vl"
                         is_cnt = true;
                     }
                 }
-#line 274 "src/main.vl"
+#line 278 "src/main.vl"
                 if (is_cnt) {
-#line 275 "src/main.vl"
+#line 279 "src/main.vl"
                     sb_append_str(sb, "for (");
-#line 275 "src/main.vl"
+#line 279 "src/main.vl"
                     emit_type_then_space(sb, c_type);
-#line 275 "src/main.vl"
+#line 279 "src/main.vl"
                     sb_append_str(sb, vname);
-#line 275 "src/main.vl"
+#line 279 "src/main.vl"
                     sb_append_str(sb, " = 0, __cnt = (");
-#line 276 "src/main.vl"
+#line 280 "src/main.vl"
                     emit_c_expr(sb, st, stmt->expr);
-#line 277 "src/main.vl"
+#line 281 "src/main.vl"
                     sb_append_str(sb, "); ");
-#line 277 "src/main.vl"
+#line 281 "src/main.vl"
                     sb_append_str(sb, vname);
-#line 277 "src/main.vl"
+#line 281 "src/main.vl"
                     sb_append_str(sb, " < __cnt; ");
-#line 277 "src/main.vl"
+#line 281 "src/main.vl"
                     sb_append_str(sb, vname);
-#line 277 "src/main.vl"
+#line 281 "src/main.vl"
                     sb_append_str(sb, "++) {\n");
                 } else {
-#line 279 "src/main.vl"
+#line 283 "src/main.vl"
                     const char* cond_t = infer_expr_type(st, stmt->expr);
-#line 280 "src/main.vl"
+#line 284 "src/main.vl"
                     if (((cond_t != NULL && "bool" != NULL) ? (strcmp(cond_t, "bool") != 0) : (cond_t != "bool"))) {
-#line 281 "src/main.vl"
+#line 285 "src/main.vl"
                         report_error("semantic", stmt->line, stmt->col, "Condition in 'loop' statement must be of type 'bool'");
-#line 282 "src/main.vl"
+#line 286 "src/main.vl"
                         st->error_count += 1;
-#line 282 "src/main.vl"
+#line 286 "src/main.vl"
                         return;
                     }
-#line 284 "src/main.vl"
+#line 288 "src/main.vl"
                     sb_append_str(sb, "for (");
-#line 284 "src/main.vl"
+#line 288 "src/main.vl"
                     emit_type_then_space(sb, c_type);
-#line 284 "src/main.vl"
+#line 288 "src/main.vl"
                     sb_append_str(sb, vname);
-#line 284 "src/main.vl"
+#line 288 "src/main.vl"
                     sb_append_str(sb, " = 0; (");
-#line 285 "src/main.vl"
+#line 289 "src/main.vl"
                     emit_c_expr(sb, st, stmt->expr);
-#line 286 "src/main.vl"
+#line 290 "src/main.vl"
                     sb_append_str(sb, "); ");
-#line 286 "src/main.vl"
+#line 290 "src/main.vl"
                     sb_append_str(sb, vname);
-#line 286 "src/main.vl"
+#line 290 "src/main.vl"
                     sb_append_str(sb, "++) {\n");
                 }
             } else {
-#line 289 "src/main.vl"
+#line 293 "src/main.vl"
                 sb_append_str(sb, "for (");
-#line 289 "src/main.vl"
+#line 293 "src/main.vl"
                 emit_type_then_space(sb, c_type);
-#line 289 "src/main.vl"
+#line 293 "src/main.vl"
                 sb_append_str(sb, vname);
-#line 289 "src/main.vl"
+#line 293 "src/main.vl"
                 sb_append_str(sb, " = 0; ; ");
-#line 289 "src/main.vl"
+#line 293 "src/main.vl"
                 sb_append_str(sb, vname);
-#line 289 "src/main.vl"
+#line 293 "src/main.vl"
                 sb_append_str(sb, "++) {\n");
             }
         } else {
-#line 292 "src/main.vl"
+#line 296 "src/main.vl"
             emit_range_loop_header(sb, st, stmt, c_type, vname);
         }
-#line 294 "src/main.vl"
+#line 298 "src/main.vl"
         enter_scope(st);
-#line 295 "src/main.vl"
+#line 299 "src/main.vl"
         const char* loop_var_type = stmt->type_name;
-#line 296 "src/main.vl"
+#line 300 "src/main.vl"
         if (((loop_var_type == NULL) || velo_cmp_eq_u_s(((usize)strlen(loop_var_type)), 0))) {
-#line 296 "src/main.vl"
+#line 300 "src/main.vl"
             loop_var_type = "i32";
         }
-#line 297 "src/main.vl"
+#line 301 "src/main.vl"
         define_variable(st, vname, loop_var_type, false, stmt->line, stmt->col);
-#line 298 "src/main.vl"
-        DeferNode* loop_prev = push_loop_scope(defers, loop_id);
-#line 298 "src/main.vl"
-        emit_range_step_guard(sb, stmt, vname, (indent + 1));
-#line 298 "src/main.vl"
-        emit_c_block_stmts(sb, st, stmt->body, (indent + 1), defers);
-#line 298 "src/main.vl"
-        pop_loop_scope(defers, loop_prev);
-#line 298 "src/main.vl"
-        exit_scope(st);
-#line 299 "src/main.vl"
-        sb_append_indent(sb, (indent + 1));
-#line 299 "src/main.vl"
-        sb_append_str(sb, "__loop_cont_");
-#line 299 "src/main.vl"
-        sb_append_int(sb, ((int32_t)(loop_id)));
-#line 299 "src/main.vl"
-        sb_append_str(sb, ": __attribute__((unused));\n");
 #line 302 "src/main.vl"
-        if ((((stmt->loop_start != NULL) && (stmt->loop_end != NULL)) && stmt->is_inclusive)) {
+        DeferNode* loop_prev = push_loop_scope(defers, loop_id);
+#line 302 "src/main.vl"
+        emit_range_step_guard(sb, stmt, vname, (indent + 1));
+#line 302 "src/main.vl"
+        emit_c_block_stmts(sb, st, stmt->body, (indent + 1), defers);
+#line 302 "src/main.vl"
+        pop_loop_scope(defers, loop_prev);
+#line 302 "src/main.vl"
+        exit_scope(st);
 #line 303 "src/main.vl"
+        sb_append_indent(sb, (indent + 1));
+#line 303 "src/main.vl"
+        sb_append_str(sb, "__loop_cont_");
+#line 303 "src/main.vl"
+        sb_append_int(sb, ((int32_t)(loop_id)));
+#line 303 "src/main.vl"
+        sb_append_str(sb, ": __attribute__((unused));\n");
+#line 306 "src/main.vl"
+        if ((((stmt->loop_start != NULL) && (stmt->loop_end != NULL)) && stmt->is_inclusive)) {
+#line 307 "src/main.vl"
             emit_inclusive_range_terminator(sb, st, stmt, vname, (indent + 1));
         }
-#line 305 "src/main.vl"
+#line 309 "src/main.vl"
         sb_append_indent(sb, indent);
-#line 306 "src/main.vl"
+#line 310 "src/main.vl"
         sb_append_str(sb, "}\n");
-#line 307 "src/main.vl"
+#line 311 "src/main.vl"
         sb_append_indent(sb, indent);
-#line 307 "src/main.vl"
+#line 311 "src/main.vl"
         sb_append_str(sb, "__loop_break_");
-#line 307 "src/main.vl"
+#line 311 "src/main.vl"
         sb_append_int(sb, ((int32_t)(loop_id)));
-#line 307 "src/main.vl"
+#line 311 "src/main.vl"
         sb_append_str(sb, ": __attribute__((unused));\n");
-#line 308 "src/main.vl"
+#line 312 "src/main.vl"
         return;
     }
-#line 312 "src/main.vl"
-    if ((stmt->kind == STMT_ZONE)) {
-#line 313 "src/main.vl"
-        st->zone_counter += 1;
-#line 314 "src/main.vl"
-        size_t zid = st->zone_counter;
-#line 315 "src/main.vl"
-        sb_append_indent(sb, indent);
 #line 316 "src/main.vl"
-        sb_append_str(sb, "{\n");
+    if ((stmt->kind == STMT_ZONE)) {
 #line 317 "src/main.vl"
-        bool is_arena = emit_zone_enter_prologue(sb, st, stmt, zid, (indent + 1));
+        st->zone_counter += 1;
 #line 318 "src/main.vl"
-        sb_append_indent(sb, (indent + 1));
+        size_t zid = st->zone_counter;
 #line 319 "src/main.vl"
-        sb_append_str(sb, "size_t __zone_wm_");
+        sb_append_indent(sb, indent);
 #line 320 "src/main.vl"
-        sb_append_int(sb, ((int32_t)(zid)));
+        sb_append_str(sb, "{\n");
 #line 321 "src/main.vl"
+        bool is_arena = emit_zone_enter_prologue(sb, st, stmt, zid, (indent + 1));
+#line 322 "src/main.vl"
+        sb_append_indent(sb, (indent + 1));
+#line 323 "src/main.vl"
+        sb_append_str(sb, "size_t __zone_wm_");
+#line 324 "src/main.vl"
+        sb_append_int(sb, ((int32_t)(zid)));
+#line 325 "src/main.vl"
         sb_append_str(sb, " = velo_zone_push();\n");
-#line 323 "src/main.vl"
-        DeferNode* zone_df_target = (*(defers));
-#line 323 "src/main.vl"
-        DeferNode* zd = ((DeferNode*)velo_mem_alloc(sizeof(DeferNode), (size_t)(1)));
-#line 324 "src/main.vl"
-        zd->is_zone = true;
-#line 324 "src/main.vl"
-        zd->is_loop = false;
-#line 324 "src/main.vl"
-        zd->is_block = false;
-#line 324 "src/main.vl"
-        zd->zone_id = zid;
-#line 324 "src/main.vl"
-        zd->loop_id = 0;
-#line 325 "src/main.vl"
-        zd->zone_has_expr = (stmt->expr != NULL);
-#line 325 "src/main.vl"
-        zd->zone_is_arena = is_arena;
-#line 325 "src/main.vl"
-        zd->stmt = NULL;
-#line 325 "src/main.vl"
-        zd->next = (*(defers));
-#line 325 "src/main.vl"
-        (*(defers)) = zd;
 #line 327 "src/main.vl"
-        emit_c_block_stmts(sb, st, stmt->body, (indent + 1), defers);
+        DeferNode* zone_df_target = (*(defers));
+#line 327 "src/main.vl"
+        DeferNode* zd = ((DeferNode*)velo_mem_alloc(sizeof(DeferNode), (size_t)(1)));
 #line 328 "src/main.vl"
+        zd->is_zone = true;
+#line 328 "src/main.vl"
+        zd->is_loop = false;
+#line 328 "src/main.vl"
+        zd->is_block = false;
+#line 328 "src/main.vl"
+        zd->zone_id = zid;
+#line 328 "src/main.vl"
+        zd->loop_id = 0;
+#line 329 "src/main.vl"
+        zd->zone_has_expr = (stmt->expr != NULL);
+#line 329 "src/main.vl"
+        zd->zone_is_arena = is_arena;
+#line 329 "src/main.vl"
+        zd->stmt = NULL;
+#line 329 "src/main.vl"
+        zd->next = (*(defers));
+#line 329 "src/main.vl"
+        (*(defers)) = zd;
+#line 331 "src/main.vl"
+        emit_c_block_stmts(sb, st, stmt->body, (indent + 1), defers);
+#line 332 "src/main.vl"
         DeferNode* df_cur = (*(defers));
-#line 329 "src/main.vl"
+#line 333 "src/main.vl"
         for (int32_t it = 0; ((df_cur != zone_df_target)); it++) {
-#line 329 "src/main.vl"
+#line 333 "src/main.vl"
             emit_c_cleanup(sb, st, df_cur, (indent + 1), defers);
-#line 329 "src/main.vl"
+#line 333 "src/main.vl"
             df_cur = df_cur->next;
             __loop_cont_500: __attribute__((unused));
         }
         __loop_break_500: __attribute__((unused));
-#line 330 "src/main.vl"
-        (*(defers)) = zone_df_target;
-#line 330 "src/main.vl"
-        sb_append_indent(sb, indent);
-#line 330 "src/main.vl"
-        sb_append_str(sb, "}\n");
-#line 330 "src/main.vl"
-        return;
-    }
 #line 334 "src/main.vl"
+        (*(defers)) = zone_df_target;
+#line 334 "src/main.vl"
+        sb_append_indent(sb, indent);
+#line 334 "src/main.vl"
+        sb_append_str(sb, "}\n");
+#line 334 "src/main.vl"
+        return;
+    }
+#line 338 "src/main.vl"
     if ((stmt->kind == STMT_DEFER)) {
-#line 335 "src/main.vl"
+#line 339 "src/main.vl"
         DeferNode* d = ((DeferNode*)velo_mem_alloc(sizeof(DeferNode), (size_t)(1)));
-#line 336 "src/main.vl"
+#line 340 "src/main.vl"
         d->is_zone = false;
-#line 336 "src/main.vl"
+#line 340 "src/main.vl"
         d->is_loop = false;
-#line 336 "src/main.vl"
+#line 340 "src/main.vl"
         d->is_block = false;
-#line 336 "src/main.vl"
+#line 340 "src/main.vl"
         d->stmt = stmt->deferred_stmt;
-#line 337 "src/main.vl"
+#line 341 "src/main.vl"
         d->zone_id = 0;
-#line 337 "src/main.vl"
+#line 341 "src/main.vl"
         d->loop_id = 0;
-#line 337 "src/main.vl"
+#line 341 "src/main.vl"
         d->zone_has_expr = false;
-#line 337 "src/main.vl"
+#line 341 "src/main.vl"
         d->zone_is_arena = false;
-#line 337 "src/main.vl"
+#line 341 "src/main.vl"
         d->next = (*(defers));
-#line 337 "src/main.vl"
+#line 341 "src/main.vl"
         (*(defers)) = d;
-#line 337 "src/main.vl"
-        return;
-    }
 #line 341 "src/main.vl"
-    if ((stmt->kind == STMT_RETURN)) {
-#line 341 "src/main.vl"
-        emit_return_stmt(sb, st, stmt, indent, defers);
-#line 341 "src/main.vl"
-        return;
-    }
-#line 342 "src/main.vl"
-    if ((stmt->kind == STMT_FAIL)) {
-#line 342 "src/main.vl"
-        emit_fail_stmt(sb, st, stmt, indent, defers);
-#line 342 "src/main.vl"
         return;
     }
 #line 345 "src/main.vl"
+    if ((stmt->kind == STMT_RETURN)) {
+#line 345 "src/main.vl"
+        emit_return_stmt(sb, st, stmt, indent, defers);
+#line 345 "src/main.vl"
+        return;
+    }
+#line 346 "src/main.vl"
+    if ((stmt->kind == STMT_FAIL)) {
+#line 346 "src/main.vl"
+        emit_fail_stmt(sb, st, stmt, indent, defers);
+#line 346 "src/main.vl"
+        return;
+    }
+#line 349 "src/main.vl"
     if ((stmt->kind == STMT_BREAK)) {
-#line 346 "src/main.vl"
+#line 350 "src/main.vl"
         DeferNode* cur_d = (*(defers));
-#line 346 "src/main.vl"
+#line 350 "src/main.vl"
         size_t target_loop_id = 0;
-#line 347 "src/main.vl"
+#line 351 "src/main.vl"
         for (int32_t it = 0; ((cur_d != NULL)); it++) {
-#line 348 "src/main.vl"
+#line 352 "src/main.vl"
             if (cur_d->is_loop) {
-#line 348 "src/main.vl"
+#line 352 "src/main.vl"
                 target_loop_id = cur_d->loop_id;
-#line 348 "src/main.vl"
+#line 352 "src/main.vl"
                 goto __loop_break_501;
             }
-#line 349 "src/main.vl"
+#line 353 "src/main.vl"
             emit_c_cleanup(sb, st, cur_d, indent, defers);
-#line 349 "src/main.vl"
+#line 353 "src/main.vl"
             cur_d = cur_d->next;
             __loop_cont_501: __attribute__((unused));
         }
         __loop_break_501: __attribute__((unused));
-#line 354 "src/main.vl"
+#line 358 "src/main.vl"
         if (velo_cmp_eq_u_s(target_loop_id, 0)) {
-#line 354 "src/main.vl"
+#line 358 "src/main.vl"
             report_error("internal", stmt->line, stmt->col, "internal compiler error: unbound break reached codegen");
-#line 354 "src/main.vl"
+#line 358 "src/main.vl"
             st->error_count += 1;
-#line 354 "src/main.vl"
+#line 358 "src/main.vl"
             return;
         }
-#line 355 "src/main.vl"
+#line 359 "src/main.vl"
         sb_append_indent(sb, indent);
-#line 355 "src/main.vl"
+#line 359 "src/main.vl"
         sb_append_str(sb, "goto __loop_break_");
-#line 355 "src/main.vl"
+#line 359 "src/main.vl"
         sb_append_int(sb, ((int32_t)(target_loop_id)));
-#line 355 "src/main.vl"
+#line 359 "src/main.vl"
         sb_append_str(sb, ";\n");
-#line 355 "src/main.vl"
+#line 359 "src/main.vl"
         return;
     }
-#line 359 "src/main.vl"
+#line 363 "src/main.vl"
     if ((stmt->kind == STMT_CONTINUE)) {
-#line 360 "src/main.vl"
+#line 364 "src/main.vl"
         DeferNode* cur_d = (*(defers));
-#line 360 "src/main.vl"
+#line 364 "src/main.vl"
         size_t target_loop_id = 0;
-#line 361 "src/main.vl"
+#line 365 "src/main.vl"
         for (int32_t it = 0; ((cur_d != NULL)); it++) {
-#line 362 "src/main.vl"
+#line 366 "src/main.vl"
             if (cur_d->is_loop) {
-#line 362 "src/main.vl"
+#line 366 "src/main.vl"
                 target_loop_id = cur_d->loop_id;
-#line 362 "src/main.vl"
+#line 366 "src/main.vl"
                 goto __loop_break_502;
             }
-#line 363 "src/main.vl"
+#line 367 "src/main.vl"
             emit_c_cleanup(sb, st, cur_d, indent, defers);
-#line 363 "src/main.vl"
+#line 367 "src/main.vl"
             cur_d = cur_d->next;
             __loop_cont_502: __attribute__((unused));
         }
         __loop_break_502: __attribute__((unused));
-#line 365 "src/main.vl"
+#line 369 "src/main.vl"
         if (velo_cmp_eq_u_s(target_loop_id, 0)) {
-#line 365 "src/main.vl"
+#line 369 "src/main.vl"
             report_error("internal", stmt->line, stmt->col, "internal compiler error: unbound continue reached codegen");
-#line 365 "src/main.vl"
+#line 369 "src/main.vl"
             st->error_count += 1;
-#line 365 "src/main.vl"
+#line 369 "src/main.vl"
             return;
         }
-#line 366 "src/main.vl"
-        sb_append_indent(sb, indent);
-#line 366 "src/main.vl"
-        sb_append_str(sb, "goto __loop_cont_");
-#line 366 "src/main.vl"
-        sb_append_int(sb, ((int32_t)(target_loop_id)));
-#line 366 "src/main.vl"
-        sb_append_str(sb, ";\n");
-#line 366 "src/main.vl"
-        return;
-    }
 #line 370 "src/main.vl"
-    if ((stmt->kind == STMT_UNSAFE)) {
-#line 371 "src/main.vl"
-        st->current_unsafe_depth += 1;
-#line 371 "src/main.vl"
-        emit_c_stmt(sb, st, stmt->body, indent, defers);
-#line 371 "src/main.vl"
-        st->current_unsafe_depth -= 1;
-#line 371 "src/main.vl"
-        return;
-    }
-#line 373 "src/main.vl"
-    if ((stmt->kind == STMT_ASM)) {
-#line 373 "src/main.vl"
-        emit_asm_stmt(sb, st, stmt, indent);
-#line 373 "src/main.vl"
+        sb_append_indent(sb, indent);
+#line 370 "src/main.vl"
+        sb_append_str(sb, "goto __loop_cont_");
+#line 370 "src/main.vl"
+        sb_append_int(sb, ((int32_t)(target_loop_id)));
+#line 370 "src/main.vl"
+        sb_append_str(sb, ";\n");
+#line 370 "src/main.vl"
         return;
     }
 #line 374 "src/main.vl"
-    if ((stmt->kind == STMT_BLOCK)) {
+    if ((stmt->kind == STMT_UNSAFE)) {
 #line 375 "src/main.vl"
-        sb_append_indent(sb, indent);
+        st->current_unsafe_depth += 1;
 #line 375 "src/main.vl"
-        sb_append_str(sb, "{\n");
-#line 376 "src/main.vl"
-        emit_c_block_stmts(sb, st, stmt, (indent + 1), defers);
+        emit_c_stmt(sb, st, stmt->body, indent, defers);
+#line 375 "src/main.vl"
+        st->current_unsafe_depth -= 1;
+#line 375 "src/main.vl"
+        return;
+    }
 #line 377 "src/main.vl"
-        sb_append_indent(sb, indent);
+    if ((stmt->kind == STMT_ASM)) {
 #line 377 "src/main.vl"
-        sb_append_str(sb, "}\n");
+        emit_asm_stmt(sb, st, stmt, indent);
 #line 377 "src/main.vl"
         return;
     }
+#line 378 "src/main.vl"
+    if ((stmt->kind == STMT_BLOCK)) {
+#line 379 "src/main.vl"
+        sb_append_indent(sb, indent);
+#line 379 "src/main.vl"
+        sb_append_str(sb, "{\n");
+#line 380 "src/main.vl"
+        emit_c_block_stmts(sb, st, stmt, (indent + 1), defers);
 #line 381 "src/main.vl"
+        sb_append_indent(sb, indent);
+#line 381 "src/main.vl"
+        sb_append_str(sb, "}\n");
+#line 381 "src/main.vl"
+        return;
+    }
+#line 385 "src/main.vl"
     if ((stmt->kind == STMT_MATCH)) {
-#line 381 "src/main.vl"
+#line 385 "src/main.vl"
         emit_match_stmt(sb, st, stmt, indent, defers);
-#line 381 "src/main.vl"
+#line 385 "src/main.vl"
         return;
     }
 }

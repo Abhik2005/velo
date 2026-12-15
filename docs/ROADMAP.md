@@ -16,7 +16,7 @@
 
 - **Current Baseline:** Self-hosted native compiler (`2.0.0-pre`, Stage 2 canonical).
 - **Phase Completion:** **18/19 Phases Closed** (95%).
-- **Task Execution:** **112/112 Tasks Delivered** (100%).
+- **Task Execution:** **114/114 Tasks Delivered** (100%).
 - **Open / Active Phases:** 1 (Phase 88).
 
 ---
@@ -59,7 +59,7 @@
 | **85** | Recorded Residual Limitations | `P2` | ✅ **Closed** | 4/4 | 100% |
 | **86** | Freestanding & Bare-Metal Kernel Target | `P1` | ✅ **Closed** | 7/7 | 100% |
 | **87** | Package CLI Workflow & Static Registry | `P1` | ✅ **Closed** | 2/2 | 100% |
-| **88** | Mature Error Handling & Compiler Diagnostics | `P1` | ⏳ **Open** | 2/2 | 100% |
+| **88** | Mature Error Handling & Compiler Diagnostics | `P1` | ⏳ **Open** | 4/4 | 100% |
 
 ---
 
@@ -79,6 +79,8 @@
 **Deliverable Tasks:**
 - [x] **Task 88.1:** Fix lazy short-circuiting and outcome chaining for `expr or <fallback>` (support `T or E` chaining `a or b or default`, tuple targets, zero-evaluation of `<fallback>` on `.ok`, and integer literal adaptation on the fallback expression). ✅ (Delivered)
 - [x] **Task 88.2:** Add inline catch/transform blocks (`expr or |err| { ... ✅ (Delivered)
+- [x] **Task 88.3:** Add unused `T or E` outcome detection (`VELO-E0023`): emit a compiler warning by default on bare statement calls returning `T or E`, reject as a hard error under `--strict-safety`, allow explicit `let _ = expr` suppression, and register `VELO-E0023` in `diagnostics.vl` + `docs/ERRORS.md`. ✅ (Delivered)
+- [x] **Task 88.4:** Create `std.error` providing rich composable `Error` values (error code, message, context wrapping, `@cause` chaining, formatting, and `ErrorKind` helpers) without breaking existing `std/*` signatures. ✅ (Delivered)
 
 **Phase Exit Criteria:**
 - [ ] `expr or <fallback>` short-circuits lazily, outcome chaining (`a or b or fallback`) and `expr or |err| { ... }` work across scalars, structs, tuples, generics, and `defer` scopes.

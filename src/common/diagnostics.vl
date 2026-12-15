@@ -170,6 +170,7 @@ act error_code_message(code: string) -> string {
     if code == "VELO-E0020" { return "Raw pointer dereference requires an 'unsafe { ... }' block when compiling with --strict-safety." }
     if code == "VELO-E0021" { return "Recursion depth limit exceeded" }
     if code == "VELO-E0022" { return "Resource limit exceeded" }
+    if code == "VELO-E0023" { return "Unused outcome value of type 'T or E'" }
     return "Unknown compiler diagnostic"
 }
 
@@ -225,6 +226,7 @@ act error_code_explain(code: string) -> string {
     if norm == "VELO-E0020" { return "VELO-E0020: Raw pointer dereference requires an 'unsafe { ... }' block\nWith --strict-safety, raw pointer dereferences must be enclosed in unsafe blocks." }
     if norm == "VELO-E0021" { return "VELO-E0021: Recursion depth limit exceeded\nThe compiler encountered nesting (in lexer tokens, parser AST, or type checker analysis) that exceeded the maximum recursion depth limit." }
     if norm == "VELO-E0022" { return "VELO-E0022: Resource limit exceeded\nThe input exceeded resource ceilings (source file size > 16 MB, token count > 500,000, AST depth > 256, or error count > 50)." }
+    if norm == "VELO-E0023" { return "VELO-E0023: Unused outcome value\nAn expression returning 'T or E' was evaluated as a statement without handling or propagating the error (handle with 'or return', 'or <fallback>', 'or |err| { ... }', or 'let _ = ...')." }
     return "Unknown error code. See docs/ERRORS.md for the full error registry."
 }
 

@@ -17,6 +17,7 @@ VELO_EXE = velo_exe()
 
 def _base_env():
     env = os.environ.copy()
+    env["VELO_STD"] = str(REPO_ROOT / "std")
     cdir = cc_dir()
     if cdir and cdir not in env.get("PATH", ""):
         env["PATH"] = cdir + os.pathsep + env.get("PATH", "")
@@ -249,3 +250,101 @@ act bad_catch_fallthrough() -> i32 {
     assert "Chained 'or' outcome success types are incompatible" in out
     assert "'or |err|' requires an outcome type expression" in out
     assert "Catch block in 'or |err| { ... }' must fail, return, break/continue, or yield 'i32'" in out
+
+
+def test_unused_outcome_warning_strict_error_and_discard(tmp_path):
+    ignored_src = tmp_path / "ignored.vl"
+    ignored_src.write_text(
+        """act risk() -> i32 or string {
+    fail "oops"
+}
+
+act main() {
+    risk()
+}
+""",
+        encoding="utf-8",
+    )
+
+    # Default mode: emits VELO-E0023 warning, still succeeds
+    warn_res = _run_velo(["check", ignored_src], tmp_path)
+    assert warn_res.returncode == 0, warn_res.stdout + warn_res.stderr
+    assert "[Velo Warning]" in warn_res.stdout and "VELO-E0023" in warn_res.stdout
+
+    # Strict safety mode: VELO-E0023 promoted to hard compile error
+    strict_res = _run_velo(["check", "--strict-safety", ignored_src], tmp_path)
+    assert strict_res.returncode != 0
+    assert "VELO-E0023" in strict_res.stdout + strict_res.stderr
+
+    # Explicit `let _ = ...` (multiple times in same scope) suppresses cleanly
+    discard_src = tmp_path / "discard.vl"
+    discard_src.write_text(
+        """use std.io
+
+act risk(v: i32) -> i32 or string {
+    return v
+}
+
+act main() {
+    let _ = risk(1)
+    let _ = risk(2)
+    println_str("discard ok")
+}
+""",
+        encoding="utf-8",
+    )
+    ok_res = _run_velo(["run", "--strict-safety", discard_src], tmp_path)
+    assert ok_res.returncode == 0, ok_res.stdout + ok_res.stderr
+    assert "VELO-E0023" not in ok_res.stdout
+    assert "discard ok" in ok_res.stdout
+
+    # `velo explain VELO-E0023` works cleanly
+    exp = _run_velo(["explain", "VELO-E0023"], tmp_path)
+    assert exp.returncode == 0 and "VELO-E0023" in exp.stdout
+
+
+def test_std_error_composable_and_chained(tmp_path):
+    src = tmp_path / "std_err_demo.vl"
+    src.write_text(
+        """use std.io
+use std.mem
+use std.error
+
+act open_cfg(path: string) -> i32 or Error {
+    if path == "" {
+        fail error_with_kind(ErrorKind.NotFound, 404, "missing file")
+    }
+    return 1
+}
+
+act load_app() -> i32 or Error {
+    let v = open_cfg("") or |e| {
+        fail error_with_context(e, "loading config")
+    }
+    return v
+}
+
+act main() {
+    let r = load_app()
+    mut formatted = ""
+    if not r.ok {
+        formatted = error_format(r.err)
+    }
+
+    mut arena = arena_init(4096)
+    defer arena_free(@arena)
+    let root = error_alloc(@arena, ErrorKind.Io, 5, "EIO")
+    let mid = error_wrap(@arena, root, "reading header")
+    let top = error_wrap(@arena, mid, "opening archive")
+    let deep = error_root(top)
+    let clen = error_chain_len(top)
+    let chain_str = error_format_chain(top)
+
+    println_str("{formatted}|len={clen}|root={deep.code}|{chain_str}")
+}
+""",
+        encoding="utf-8",
+    )
+    res = _run_velo(["run", src], tmp_path)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "[NotFound] loading config: missing file|len=3|root=5|[Io] opening archive <- [Io] reading header <- [Io] EIO" in res.stdout
