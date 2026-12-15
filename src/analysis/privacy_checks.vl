@@ -8,29 +8,34 @@ use "../ast/stmt.vl"
 use "symbol_table.vl"
 use "literal_check.vl"
 
+act privacy_basename_start(p: string) -> usize {
+    if p == null { return 0 }
+    mut idx = str.len(p)
+    loop idx > 0 {
+        idx -= 1
+        if p[idx] == '/' or p[idx] == '\\' { return idx + 1 }
+    }
+    return 0
+}
+
 // Returns the basename of a file path (e.g. "path/to/mod.vl" -> "mod.vl").
 act privacy_path_basename(p: string) -> string {
     if p == null { return "" }
-    let plen = str.len(p)
-    mut idx = plen
-    loop idx > 0 {
-        idx -= 1
-        if p[idx] == '/' or p[idx] == '\\' {
-            let start = idx + 1
-            let blen = plen - start
-            return copy_slice_to_string(p, start, blen)
-        }
-    }
-    return p
+    let start = privacy_basename_start(p)
+    if start == 0 { return p }
+    return copy_slice_to_string(p, start, str.len(p) - start)
 }
 
-// Returns true if path1 and path2 refer to the same file or module.
+// Returns true if path1 and path2 refer to the same file or module (zero-alloc).
 act match_file_path(p1: string, p2: string) -> bool {
     if p1 == null or p2 == null { return false }
     if p1 == p2 { return true }
-    let b1 = privacy_path_basename(p1)
-    let b2 = privacy_path_basename(p2)
-    return b1 == b2
+    let s1 = privacy_basename_start(p1); let s2 = privacy_basename_start(p2)
+    let l1 = str.len(p1) - s1; let l2 = str.len(p2) - s2
+    if l1 != l2 { return false }
+    mut i: usize = 0
+    loop i < l1 { if p1[s1 + i] != p2[s2 + i] { return false }; i += 1 }
+    return true
 }
 
 // Finds the import declaration in importer_file that imported target_file.
@@ -71,7 +76,7 @@ act resolve_import_rename(st: @SymbolTable, importer: string, local_name: string
     if st == null or importer == null or local_name == null { return local_name }
     mut cur = st.first_use
     loop cur != null {
-        if match_file_path(cur.file_path, importer) and cur.first_import != null {
+        if cur.first_import != null and match_file_path(cur.file_path, importer) {
             mut item = cur.first_import
             loop item != null {
                 if item.local_name == local_name {

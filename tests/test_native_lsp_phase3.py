@@ -412,3 +412,62 @@ def test_native_lsp_code_action_auto_import():
         send_lsp_msg(proc, {"jsonrpc": "2.0", "method": "exit"})
         proc.wait(timeout=2)
 
+
+def test_native_lsp_error_code_span_and_quick_fixes():
+    """Verify VELO-E#### diagnostic code, token-width ranges, and diagnostic quick-fixes."""
+    proc = spawn_native_lsp()
+    uri = "file:///c:/projects/easylang/test_err_fixes.vl"
+    code = (
+        "use std.error\n"
+        "act risky() -> i32 or Error {\n"
+        "    return 1\n"
+        "}\n"
+        "act main() -> i32 or Error {\n"
+        "    let count_items: i32 = 10\n"
+        "    let x = count_itms\n"
+        "    risky()\n"
+        "    return x\n"
+        "}\n"
+    )
+    try:
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"processId": 1234, "capabilities": {}}
+        })
+        recv_lsp_msg(proc)
+
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {"uri": uri, "text": code, "version": 1}}
+        })
+        diag_msg = recv_lsp_msg(proc)
+        assert diag_msg is not None
+        diags = diag_msg["params"]["diagnostics"]
+        e01 = next((d for d in diags if d.get("code") == "VELO-E0001"), None)
+        e23 = next((d for d in diags if d.get("code") == "VELO-E0023"), None)
+        assert e01 is not None, f"expected VELO-E0001 diagnostic, got {diags}"
+        assert e23 is not None, f"expected VELO-E0023 diagnostic, got {diags}"
+        # Token-width range for `count_itms` (10 chars) must be wider than 1 char
+        assert e01["range"]["end"]["character"] - e01["range"]["start"]["character"] == 10
+
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0", "id": 50, "method": "textDocument/codeAction",
+            "params": {
+                "textDocument": {"uri": uri},
+                "range": e01["range"],
+                "context": {"diagnostics": [e01, e23]}
+            }
+        })
+        act_res = recv_lsp_msg(proc)
+        assert act_res is not None
+        actions = act_res["result"]
+        titles = [a["title"] for a in actions]
+        assert "Replace with 'count_items'" in titles, f"missing typo fix in {titles}"
+        assert "Propagate error with ' or return'" in titles, f"missing VELO-E0023 fix in {titles}"
+        assert "Ignore outcome with 'let _ = ...'" in titles, f"missing VELO-E0023 discard fix in {titles}"
+    finally:
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 99, "method": "shutdown"})
+        recv_lsp_msg(proc)
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "method": "exit"})
+        proc.wait(timeout=2)
+

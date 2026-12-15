@@ -40,10 +40,82 @@ function activate(context) {
     const setting = (name, fallback) =>
         vscode.workspace.getConfiguration("velo").get(name, fallback);
 
+    const extractVeloCode = (message, rawCode) => {
+        if (typeof rawCode === "string" && /^VELO-E\d{4}$/.test(rawCode)) {
+            return rawCode;
+        }
+        if (typeof message === "string") {
+            const m = message.match(/^\[(VELO-E\d{4})\]/);
+            if (m) return m[1];
+        }
+        return null;
+    };
+
+    const tokenSpanAt = (lineText, col0) => {
+        if (typeof lineText !== "string" || col0 < 0 || col0 >= lineText.length) {
+            return 1;
+        }
+        const ch = lineText[col0];
+        if (/[A-Za-z_]/.test(ch)) {
+            let end = col0 + 1;
+            while (end < lineText.length && /[A-Za-z0-9_]/.test(lineText[end])) end++;
+            return end - col0;
+        }
+        if (/[0-9]/.test(ch)) {
+            let end = col0 + 1;
+            while (end < lineText.length && (/[A-Za-z0-9_]/.test(lineText[end]) || (lineText[end] === "." && /[0-9]/.test(lineText[end + 1] || "")))) {
+                end++;
+            }
+            return end - col0;
+        }
+        if (ch === "\"") {
+            let end = col0 + 1;
+            while (end < lineText.length) {
+                if (lineText[end] === "\\" && end + 1 < lineText.length) {
+                    end += 2;
+                } else if (lineText[end] === "\"") {
+                    end += 1;
+                    break;
+                } else {
+                    end++;
+                }
+            }
+            return Math.max(1, end - col0);
+        }
+        const two = lineText.slice(col0, col0 + 2);
+        if (/^(==|!=|<=|>=|=>|->|<<|>>|\?\?|:>|\.\.)$/.test(two)) {
+            return 2;
+        }
+        return 1;
+    };
+
+    const lineTextAt = (doc, line0) => {
+        if (!doc || line0 < 0) return null;
+        if (typeof doc.lineAt === "function") {
+            if (typeof doc.lineCount === "number" && line0 >= doc.lineCount) return null;
+            try { return doc.lineAt(line0).text; } catch (_) { return null; }
+        }
+        if (typeof doc.getText === "function") {
+            const lines = doc.getText().split(/\r?\n/);
+            return line0 < lines.length ? lines[line0] : null;
+        }
+        return null;
+    };
+
+    const enrichDiagnostic = (diag, rawCode, message) => {
+        diag.source = "velo";
+        const code = extractVeloCode(message, rawCode);
+        if (code) {
+            diag.code = code;
+        }
+        return diag;
+    };
+
     const isEligible = (doc) =>
         doc && doc.languageId === "velo" && doc.uri && doc.uri.scheme === "file";
 
     let modeSwitch = null; // {dispose()} teardown of the active mode's machinery
+    let activeLspClient = null;
 
     function relaunch() {
         if (modeSwitch) {
@@ -65,18 +137,51 @@ function activate(context) {
     function startCheckMode() {
         const timers = new Map(); // doc key -> debounce timer
         const runs = new Map();   // doc key -> in-flight run token
+        const docPublishedUris = new Map(); // doc key -> Map<uriStr, vscode.Uri>
 
         const cwdFor = (uri) => {
             const folder = vscode.workspace.getWorkspaceFolder(uri);
             return folder ? folder.uri.fsPath : path.dirname(uri.fsPath);
         };
 
+        const normFsPath = (p) => String(p || "").replace(/\\/g, "/").toLowerCase();
+
+        const resolveDiagUri = (doc, reportFile, rawFile) => {
+            if (!rawFile || rawFile === reportFile || rawFile === "semantic" || rawFile === "parser" || rawFile === "parse" || rawFile === "lexer") {
+                return doc.uri;
+            }
+            const baseDir = path.dirname(doc.uri.fsPath || "");
+            const absPath = path.isAbsolute(rawFile) ? rawFile : path.resolve(baseDir, rawFile);
+            if (normFsPath(absPath) === normFsPath(doc.uri.fsPath)) {
+                return doc.uri;
+            }
+            if (vscode.Uri && typeof vscode.Uri.file === "function") {
+                return vscode.Uri.file(absPath);
+            }
+            return doc.uri;
+        };
+
         // Compiler positions are 1-based; VS Code ranges are 0-based. Unpositioned
         // diagnostics (line 0) land as a one-character range on the first line.
-        const rangeFor = (line, col) => {
+        const rangeFor = (targetDoc, line, col) => {
             const l = Math.max(0, (line | 0) - 1);
             const c = Math.max(0, (col | 0) - 1);
-            return new vscode.Range(l, c, l, c + 1);
+            const lt = (line | 0) > 0 ? lineTextAt(targetDoc, l) : null;
+            const span = lt ? tokenSpanAt(lt, c) : 1;
+            return new vscode.Range(l, c, l, c + span);
+        };
+
+        const clearTrackedUris = (key, docUri) => {
+            const prev = docPublishedUris.get(key);
+            if (prev) {
+                for (const [uStr, uObj] of prev.entries()) {
+                    if (uStr !== docUri.toString()) {
+                        collection.delete(uObj);
+                    }
+                }
+                docPublishedUris.delete(key);
+            }
+            collection.delete(docUri);
         };
 
         const clearDoc = (doc) => {
@@ -85,7 +190,7 @@ function activate(context) {
                 clearTimeout(timers.get(key));
                 timers.delete(key);
             }
-            collection.delete(doc.uri);
+            clearTrackedUris(key, doc.uri);
         };
 
         const runCheckNow = (doc) => {
@@ -94,9 +199,12 @@ function activate(context) {
             runs.set(key, myRun);
 
             const args = setting("compilerArgs", []).slice();
-            // CLI contract: `velo check <file> [--json]` — file first, flag last
-            // (docs/SPECIFICATION.md §9). The compiler binds argv[2] to the file.
-            args.push("check", doc.uri.fsPath, "--json");
+            // CLI contract: `velo check <file> [--strict-safety] [--json]`.
+            args.push("check", doc.uri.fsPath);
+            if (setting("strictSafety", false)) {
+                args.push("--strict-safety");
+            }
+            args.push("--json");
 
             child_process.execFile(
                 setting("compilerPath", "velo"),
@@ -119,26 +227,57 @@ function activate(context) {
                         channel.appendLine(
                             `check unavailable (${reason}) for ${path.basename(doc.uri.fsPath)}; no diagnostics shown`
                         );
-                        collection.delete(doc.uri);
+                        clearTrackedUris(key, doc.uri);
                         return;
                     }
 
-                    const diags = [];
+                    const byUri = new Map();
+                    const uriObjs = new Map();
+                    const openDocs = vscode.workspace.textDocuments || [];
                     for (const d of report.diagnostics) {
                         if (!d || typeof d.message !== "string" || !d.message) {
                             continue;
                         }
-                        const diag = new vscode.Diagnostic(
-                            rangeFor(d.line, d.col),
-                            d.message,
-                            d.severity === "warning" ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error
+                        const targetUri = resolveDiagUri(doc, report.file, d.file);
+                        const uKey = targetUri.toString();
+                        const matchDoc = (uKey === key)
+                            ? doc
+                            : openDocs.find((od) => od && od.uri && od.uri.toString() === uKey);
+                        const diag = enrichDiagnostic(
+                            new vscode.Diagnostic(
+                                rangeFor(matchDoc, d.line, d.col),
+                                d.message,
+                                d.severity === "warning" ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error
+                            ),
+                            d.code,
+                            d.message
                         );
-                        diag.source = "velo";
-                        diags.push(diag);
+                        if (!byUri.has(uKey)) {
+                            byUri.set(uKey, []);
+                            uriObjs.set(uKey, targetUri);
+                        }
+                        byUri.get(uKey).push(diag);
                     }
-                    if (diags.length > 0) {
-                        collection.set(doc.uri, diags);
+
+                    const prev = docPublishedUris.get(key);
+                    if (prev) {
+                        for (const [oldStr, oldObj] of prev.entries()) {
+                            if (!byUri.has(oldStr)) {
+                                collection.delete(oldObj);
+                            }
+                        }
+                    }
+
+                    if (byUri.size > 0) {
+                        for (const [uKey, list] of byUri.entries()) {
+                            collection.set(uriObjs.get(uKey), list);
+                        }
+                        if (!byUri.has(key)) {
+                            collection.delete(doc.uri);
+                        }
+                        docPublishedUris.set(key, uriObjs);
                     } else {
+                        docPublishedUris.delete(key);
                         collection.delete(doc.uri);
                     }
                 }
@@ -263,6 +402,7 @@ function activate(context) {
             LspClient.start(startOpts).then((ready) => {
                 if (closed) { ready.dispose(); return; }
                 client = ready;
+                activeLspClient = ready;
                 client.onPublish = (payload) => {
                     const uri = vscode.Uri.parse(payload.uri);
                     if (!payload.diagnostics || payload.diagnostics.length === 0) {
@@ -274,11 +414,14 @@ function activate(context) {
                         if (!d || typeof d.message !== "string" || !d.message || !d.range) {
                             continue;
                         }
-                        const diag = new vscode.Diagnostic(
-                            toVscodeRange(d.range), d.message,
-                            d.severity === 2 ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error
+                        const diag = enrichDiagnostic(
+                            new vscode.Diagnostic(
+                                toVscodeRange(d.range), d.message,
+                                d.severity === 2 ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error
+                            ),
+                            d.code,
+                            d.message
                         );
-                        diag.source = "velo";
                         mapped.push(diag);
                     }
                     if (mapped.length > 0) {
@@ -430,6 +573,7 @@ function activate(context) {
                 for (const t of timers.values()) clearTimeout(t);
                 timers.clear();
                 if (client) {
+                    if (activeLspClient === client) activeLspClient = null;
                     try { client.dispose(); } catch (_) { /* already gone */ }
                     client = null;
                 }
@@ -449,13 +593,166 @@ function activate(context) {
     );
 
     // -------------------------------------------------------------------
+    // Diagnostics Quick Fixes + Explain Integration (active in check & lsp)
+    // -------------------------------------------------------------------
+    if (vscode.languages && typeof vscode.languages.registerCodeActionProvider === "function") {
+        const quickFixKind = (vscode.CodeActionKind && vscode.CodeActionKind.QuickFix) ? vscode.CodeActionKind.QuickFix : "quickfix";
+        const buildQuickFixes = (doc, contextArg) => {
+            const actions = [];
+            const diags = (contextArg && contextArg.diagnostics) ? contextArg.diagnostics : [];
+            const makeRange = (sl, sc, el, ec) =>
+                (vscode.Position && vscode.Range.length < 4)
+                    ? new vscode.Range(new vscode.Position(sl, sc), new vscode.Position(el, ec))
+                    : new vscode.Range(sl, sc, el, ec);
+            const createEditAction = (title, isPreferred, diag, edits) => {
+                const act = vscode.CodeAction ? new vscode.CodeAction(title, quickFixKind) : { title, kind: quickFixKind };
+                act.isPreferred = isPreferred;
+                act.diagnostics = [diag];
+                if (vscode.WorkspaceEdit) {
+                    const we = new vscode.WorkspaceEdit();
+                    for (const e of edits) {
+                        we.replace(doc.uri, e.range, e.newText);
+                    }
+                    act.edit = we;
+                } else {
+                    act.edit = { changes: { [doc.uri.toString()]: edits } };
+                }
+                return act;
+            };
+
+            const lineBounds = (line0) => {
+                const raw = lineTextAt(doc, line0);
+                if (typeof raw !== "string") return null;
+                let end = raw.length;
+                let inStr = false;
+                for (let i = 0; i < raw.length; i++) {
+                    const ch = raw[i];
+                    if (ch === "\\" && inStr && i + 1 < raw.length) { i++; continue; }
+                    if (ch === "\"") inStr = !inStr;
+                    if (!inStr && ch === "/" && raw[i + 1] === "/") { end = i; break; }
+                }
+                let first = 0;
+                while (first < end && (raw[first] === " " || raw[first] === "\t")) first++;
+                let trimEnd = end;
+                while (trimEnd > first && (raw[trimEnd - 1] === " " || raw[trimEnd - 1] === "\t")) trimEnd--;
+                if (trimEnd <= first) return null;
+                return { first, trimEnd, trimmed: raw.slice(first, trimEnd) };
+            };
+
+            const seenExplain = new Set();
+            for (const diag of diags) {
+                if (!diag || (diag.source && diag.source !== "velo")) continue;
+                const msg = String(diag.message || "");
+                const code = extractVeloCode(msg, diag.code);
+
+                const dym = msg.match(/did you mean '([^']+)'\?/);
+                if (dym) {
+                    actions.push(createEditAction(
+                        `Replace with '${dym[1]}'`, true, diag,
+                        [{ range: diag.range, newText: dym[1] }]
+                    ));
+                }
+
+                const sLine = diag.range && diag.range.start ? diag.range.start.line : 0;
+                const bounds = lineBounds(sLine);
+                if (code === "VELO-E0023" && bounds) {
+                    actions.push(createEditAction(
+                        "Propagate error with ' or return'", true, diag,
+                        [{ range: makeRange(sLine, bounds.trimEnd, sLine, bounds.trimEnd), newText: " or return" }]
+                    ));
+                    actions.push(createEditAction(
+                        "Wrap error context with ' or wrap'", false, diag,
+                        [{ range: makeRange(sLine, bounds.trimEnd, sLine, bounds.trimEnd), newText: " or wrap \"operation failed\"" }]
+                    ));
+                    actions.push(createEditAction(
+                        "Ignore outcome with 'let _ = ...'", false, diag,
+                        [{ range: makeRange(sLine, bounds.first, sLine, bounds.first), newText: "let _ = " }]
+                    ));
+                } else if ((code === "VELO-E0020" || code === "VELO-E0042") && bounds) {
+                    actions.push(createEditAction(
+                        "Wrap statement in 'unsafe { ... }'", true, diag,
+                        [{ range: makeRange(sLine, bounds.first, sLine, bounds.trimEnd), newText: `unsafe { ${bounds.trimmed} }` }]
+                    ));
+                }
+
+                if (code && !seenExplain.has(code)) {
+                    seenExplain.add(code);
+                    const act = vscode.CodeAction ? new vscode.CodeAction(`Explain Error ${code}`, quickFixKind) : { title: `Explain Error ${code}`, kind: quickFixKind };
+                    act.diagnostics = [diag];
+                    act.command = { command: "velo.explain", title: `Explain ${code}`, arguments: [code] };
+                    actions.push(act);
+                }
+            }
+            return actions;
+        };
+
+        context.subscriptions.push(
+            vscode.languages.registerCodeActionProvider("velo", {
+                provideCodeActions(doc, range, ctxArg) {
+                    const localActions = buildQuickFixes(doc, ctxArg);
+                    if (!activeLspClient || !isEligible(doc)) {
+                        return localActions;
+                    }
+                    const serverParams = {
+                        textDocument: { uri: doc.uri.toString() },
+                        range: {
+                            start: { line: range.start.line, character: range.start.character },
+                            end: { line: range.end.line, character: range.end.character },
+                        },
+                        context: {
+                            diagnostics: ((ctxArg && ctxArg.diagnostics) || []).map((d) => ({
+                                range: {
+                                    start: { line: d.range.start.line, character: d.range.start.character },
+                                    end: { line: d.range.end.line, character: d.range.end.character },
+                                },
+                                severity: d.severity === vscode.DiagnosticSeverity.Warning ? 2 : 1,
+                                ...(d.code ? { code: String(d.code) } : {}),
+                                message: d.message,
+                            })),
+                        },
+                    };
+                    return activeLspClient.request("textDocument/codeAction", serverParams).then((srv) => {
+                        const seen = new Set(localActions.map((a) => a.title));
+                        const merged = localActions.slice();
+                        for (const item of srv || []) {
+                            if (!item || !item.title || seen.has(item.title)) continue;
+                            seen.add(item.title);
+                            const act = vscode.CodeAction ? new vscode.CodeAction(item.title, item.kind || quickFixKind) : { title: item.title, kind: item.kind || quickFixKind };
+                            if (typeof item.isPreferred === "boolean") act.isPreferred = item.isPreferred;
+                            if (item.edit && item.edit.changes && vscode.WorkspaceEdit) {
+                                const we = new vscode.WorkspaceEdit();
+                                for (const [uStr, edits] of Object.entries(item.edit.changes)) {
+                                    const targetUri = vscode.Uri && vscode.Uri.parse ? vscode.Uri.parse(uStr) : doc.uri;
+                                    for (const e of edits || []) {
+                                        const r = vscode.Position
+                                            ? new vscode.Range(
+                                                new vscode.Position(e.range.start.line, e.range.start.character),
+                                                new vscode.Position(e.range.end.line, e.range.end.character)
+                                            )
+                                            : new vscode.Range(e.range.start.line, e.range.start.character, e.range.end.line, e.range.end.character);
+                                        we.replace(targetUri, r, e.newText || "");
+                                    }
+                                }
+                                act.edit = we;
+                            }
+                            merged.push(act);
+                        }
+                        return merged;
+                    }).catch(() => localActions);
+                },
+            })
+        );
+    }
+
+    // -------------------------------------------------------------------
     // Command Palette integration
     // -------------------------------------------------------------------
     if (vscode.commands && typeof vscode.commands.registerCommand === "function") {
         const getCompiler = () => {
             const compilerPath = setting("compilerPath", "velo");
             const compilerArgs = setting("compilerArgs", []) || [];
-            return { compilerPath, compilerArgs };
+            const strictSafety = !!setting("strictSafety", false);
+            return { compilerPath, compilerArgs, strictSafety };
         };
 
         const runTerminal = (cmdStr, cwd) => {
@@ -495,8 +792,8 @@ function activate(context) {
                     if (vscode.window.showWarningMessage) vscode.window.showWarningMessage("No active Velo file to run.");
                     return;
                 }
-                const { compilerPath, compilerArgs } = getCompiler();
-                const cmdParts = [compilerPath, ...compilerArgs, "run", `"${file}"`];
+                const { compilerPath, compilerArgs, strictSafety } = getCompiler();
+                const cmdParts = [compilerPath, ...compilerArgs, "run", ...(strictSafety ? ["--strict-safety"] : []), `"${file}"`];
                 runTerminal(cmdParts.join(" "), getCwd());
             })
         );
@@ -508,8 +805,8 @@ function activate(context) {
                     if (vscode.window.showWarningMessage) vscode.window.showWarningMessage("No active Velo file to build.");
                     return;
                 }
-                const { compilerPath, compilerArgs } = getCompiler();
-                const cmdParts = [compilerPath, ...compilerArgs, "build", `"${file}"`];
+                const { compilerPath, compilerArgs, strictSafety } = getCompiler();
+                const cmdParts = [compilerPath, ...compilerArgs, "build", ...(strictSafety ? ["--strict-safety"] : []), `"${file}"`];
                 runTerminal(cmdParts.join(" "), getCwd());
             })
         );
@@ -521,9 +818,41 @@ function activate(context) {
                     if (vscode.window.showWarningMessage) vscode.window.showWarningMessage("No active Velo file to test.");
                     return;
                 }
-                const { compilerPath, compilerArgs } = getCompiler();
-                const cmdParts = [compilerPath, ...compilerArgs, "test", `"${file}"`];
+                const { compilerPath, compilerArgs, strictSafety } = getCompiler();
+                const cmdParts = [compilerPath, ...compilerArgs, "test", ...(strictSafety ? ["--strict-safety"] : []), `"${file}"`];
                 runTerminal(cmdParts.join(" "), getCwd());
+            })
+        );
+
+        context.subscriptions.push(
+            vscode.commands.registerCommand("velo.explain", async (codeArg) => {
+                let code = typeof codeArg === "string" ? codeArg.trim() : "";
+                if (!code && vscode.window.showInputBox) {
+                    const entered = await vscode.window.showInputBox({
+                        prompt: "Enter Velo error code to explain (e.g. VELO-E0023 or E23)",
+                        placeHolder: "VELO-E0023",
+                    });
+                    if (!entered) return;
+                    code = entered.trim();
+                }
+                if (!code) return;
+                const { compilerPath, compilerArgs } = getCompiler();
+                const args = [...compilerArgs, "explain", code];
+                child_process.execFile(
+                    compilerPath,
+                    args,
+                    { cwd: getCwd(), timeout: CHECK_TIMEOUT_MS },
+                    (err, stdout, stderr) => {
+                        const text = String(stdout || stderr || (err && err.message) || "").trim();
+                        if (text) {
+                            channel.appendLine(`--- ${code} ---`);
+                            for (const ln of text.split(/\r?\n/)) {
+                                channel.appendLine(ln);
+                            }
+                            if (channel.show) channel.show(true);
+                        }
+                    }
+                );
             })
         );
 

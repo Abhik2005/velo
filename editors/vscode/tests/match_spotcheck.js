@@ -96,6 +96,11 @@ const CASES = [
     ["view storage modifier highlighted", "view act add(a: i32) -> i32", "storage.modifier.view.velo", true],
     ["pact contract type highlighted", "pact Printable { act print() }", "storage.type.contract.pact.velo", true],
     ["unsafe control block highlighted", "unsafe { let p = 0 }", "keyword.control.unsafe.velo", true],
+    ["std.error use-root highlighted", "use std.error", "support.class.module.velo", true],
+    ["or wrap contextual keyword highlighted", 'let cfg = fs_try_read_file(p) or wrap "load"', "keyword.control.error.wrap.velo", true],
+    ["outcome combinator unwrap_or highlighted", "let x = res.unwrap_or(0)", "support.function.outcome.velo", true],
+    ["error_with_kind std function highlighted", 'fail error_with_kind(ErrorKind.NotFound, 404, "missing")', "support.function.std.velo", true],
+    ["fs_try_read_file std function highlighted", 'let t = fs_try_read_file("a.txt") or return', "support.function.std.velo", true],
 ];
 
 for (const [name, line, expected, wantPresent] of CASES) {

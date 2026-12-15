@@ -18,7 +18,9 @@ const state = {
     listeners: { save: [], open: [], close: [], config: [] },
     collections: [],
     commands: new Map(),
-    config: { mode: "check", compilerPath: "node", compilerArgs: [] },
+    codeActionProviders: [],
+    execCalls: [],
+    config: { mode: "check", compilerPath: "node", compilerArgs: [], strictSafety: false },
 };
 
 const fakeVscode = {
@@ -34,6 +36,25 @@ const fakeVscode = {
             state.collections.push(col);
             return col;
         },
+        registerCodeActionProvider(language, provider) {
+            state.codeActionProviders.push({ language, provider });
+            return { dispose() {} };
+        },
+    },
+    Uri: {
+        file: (p) => ({ scheme: "file", fsPath: p, toString: () => "file:///" + p.replace(/\\/g, "/") }),
+        parse: (s) => ({ scheme: "file", toString: () => s, fsPath: decodeURIComponent(s.replace(/^file:\/\/\//, "")).replace(/\//g, "\\") }),
+    },
+    CodeActionKind: { QuickFix: "quickfix" },
+    CodeAction: class FakeCodeAction {
+        constructor(title, kind) { this.title = title; this.kind = kind; }
+    },
+    WorkspaceEdit: class FakeWorkspaceEdit {
+        constructor() { this.edits = []; }
+        replace(uri, range, newText) { this.edits.push({ uri: uri.toString(), range, newText }); }
+    },
+    Position: class FakePosition {
+        constructor(l, c) { this.line = l; this.character = c; }
     },
     window: {
         createOutputChannel() {
@@ -78,6 +99,12 @@ const origLoad = Module._load;
 Module._load = function (request, parent, isMain) {
     if (request === "vscode") return fakeVscode;
     return origLoad.apply(this, arguments);
+};
+const cp = require("child_process");
+const realExecFile = cp.execFile;
+cp.execFile = function (cmd, args, opts, cb) {
+    state.execCalls.push({ cmd, args: args.slice() });
+    return realExecFile.call(cp, cmd, args, opts, cb);
 };
 const ext = require(path.join(EXT_DIR, "js", "extension.js"));
 
@@ -173,12 +200,75 @@ function setMode(mode) {
     assert(state.diagnostics.size === 0, "fresh activation starts clean");
     ok("restart-safe: fresh session re-derives diagnostics");
 
-    // Test 8: All 6 Velo commands registered
-    const requiredCommands = ["velo.run", "velo.build", "velo.test", "velo.pkg.run", "velo.pkg.build", "velo.pkg.check"];
+    // Test 8: All 7 Velo commands registered (including velo.explain)
+    const requiredCommands = ["velo.run", "velo.build", "velo.test", "velo.explain", "velo.pkg.run", "velo.pkg.build", "velo.pkg.check"];
     for (const cmd of requiredCommands) {
         assert(state.commands.has(cmd), `command ${cmd} not registered`);
     }
-    ok("all 6 Velo commands registered in VS Code");
+    ok("all 7 Velo commands registered in VS Code");
+
+    // Test 9: Error code extraction, token span width, multi-file URIs, strictSafety, and Quick Fixes
+    assert(state.codeActionProviders.length >= 1, "CodeActionProvider registered");
+    const cap = state.codeActionProviders[state.codeActionProviders.length - 1].provider;
+
+    const sibFile = path.join(SIM_DIR, "helper.vl");
+    const COMP_V2 = writeFakeCompiler(
+        "fake_v2.js",
+        `process.stdout.write(JSON.stringify({file:'v',ok:false,diagnostics:[` +
+        `{file:'v',line:2,col:11,severity:'error',message:"[VELO-E0001] Undeclared identifier 'scroe' — did you mean 'score'?"},` +
+        `{file:'helper.vl',line:1,col:5,severity:'error',message:'[VELO-E0023] Unused outcome value'}]}))`
+    );
+    setMode("check");
+    state.config.compilerPath = "node";
+    state.config.compilerArgs = [COMP_V2];
+    state.config.strictSafety = true;
+    state.execCalls = [];
+
+    const richLines = ["let score = 10", "let bad = scroe + 1", "risky_call()"];
+    const richDoc = {
+        languageId: "velo",
+        uri: { scheme: "file", fsPath: path.join(SIM_DIR, "rich.vl"), toString: () => "file:///" + path.join(SIM_DIR, "rich.vl").replace(/\\/g, "/") },
+        lineCount: richLines.length,
+        lineAt(l) { return { text: richLines[l] }; },
+    };
+    save(richDoc);
+    await pause(600);
+    assert(state.execCalls.some(c => c.args.includes("--strict-safety")), "--strict-safety forwarded when strictSafety=true");
+    const richDiags = state.diagnostics.get(richDoc.uri.toString());
+    assert(Array.isArray(richDiags) && richDiags.length === 1, "primary file receives its own diagnostic");
+    assert(richDiags[0].code === "VELO-E0001", "error code VELO-E0001 extracted onto diag.code");
+    assert(richDiags[0].range.start.character === 10 && richDiags[0].range.end.character === 15, "token span covers entire identifier 'scroe' (len 5)");
+
+    const sibUriStr = "file:///" + sibFile.replace(/\\/g, "/");
+    const sibDiags = state.diagnostics.get(sibUriStr);
+    assert(Array.isArray(sibDiags) && sibDiags.length === 1 && sibDiags[0].code === "VELO-E0023", "sibling file diagnostic routed to sibling URI");
+    ok("error codes, token spans, multi-file routing, and --strict-safety work");
+
+    // Quick fixes for typo + VELO-E0023 + Explain command
+    const e23DocLines = ["    risky_call() // side note"];
+    const e23Doc = {
+        languageId: "velo",
+        uri: richDoc.uri,
+        lineCount: 1,
+        lineAt() { return { text: e23DocLines[0] }; },
+    };
+    const e23Diag = new fakeVscode.Diagnostic(new fakeVscode.Range(0, 4, 0, 14), "[VELO-E0023] Unused outcome value", 0);
+    e23Diag.source = "velo";
+    e23Diag.code = "VELO-E0023";
+    const acts = cap.provideCodeActions(richDoc, richDiags[0].range, { diagnostics: [richDiags[0]] });
+    assert(acts.some(a => a.title === "Replace with 'score'"), "typo quickfix generated");
+    assert(acts.some(a => a.title === "Explain Error VELO-E0001"), "Explain quickfix generated");
+    const e23Acts = cap.provideCodeActions(e23Doc, e23Diag.range, { diagnostics: [e23Diag] });
+    const propAct = e23Acts.find(a => a.title === "Propagate error with ' or return'");
+    assert(propAct && propAct.edit.edits[0].range.start.character === 16 && propAct.edit.edits[0].newText === " or return", "VELO-E0023 inserts before inline comment");
+    assert(e23Acts.some(a => a.title === "Ignore outcome with 'let _ = ...'"), "VELO-E0023 ignore quickfix generated");
+
+    const COMP_EXPLAIN = writeFakeCompiler("fake_explain.js", "console.log('VELO-E0023 explanation ok')");
+    state.config.compilerArgs = [COMP_EXPLAIN];
+    await state.commands.get("velo.explain")("VELO-E0023");
+    await pause(300);
+    assert(state.logs.some(l => l.includes("VELO-E0023 explanation ok")), "velo.explain logs compiler explanation");
+    ok("quick fixes (typo, VELO-E0023, explain) verified");
 
     console.log(`\nALL ${passed} SIMULATIONS PASSED`);
     process.exit(0);

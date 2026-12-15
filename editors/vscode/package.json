@@ -1,8 +1,8 @@
 {
   "name": "velo-lang",
   "displayName": "Velo Language Support",
-  "description": "Syntax highlighting, code suggestions, and on-save compiler diagnostics for the Velo programming language (.vl)",
-  "version": "0.6.0",
+  "description": "Syntax highlighting, error quick-fixes, live LSP, and compiler diagnostics (VELO-E0001..E0045) for the Velo programming language (.vl)",
+  "version": "0.7.0",
   "publisher": "velo",
   "icon": "icon.png",
   "repository": {
@@ -140,6 +140,11 @@
           },
           "default": [],
           "description": "Extra arguments placed before the `check` verb (e.g. [\"C:/projects/easylang/velo.py\"] when compilerPath is \"python\")."
+        },
+        "velo.strictSafety": {
+          "type": "boolean",
+          "default": false,
+          "description": "Pass --strict-safety to check, run, build, and test (enforces VELO-E0020 raw pointer dereference and VELO-E0042 unsafe FFI checks)."
         }
       }
     },
@@ -157,6 +162,11 @@
       {
         "command": "velo.test",
         "title": "Run Current File Tests",
+        "category": "Velo"
+      },
+      {
+        "command": "velo.explain",
+        "title": "Explain Error Code",
         "category": "Velo"
       },
       {

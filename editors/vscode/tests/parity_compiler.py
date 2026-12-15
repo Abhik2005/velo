@@ -199,8 +199,8 @@ def main() -> int:
           roots == expected_roots,
           f"grammar roots: {sorted(roots)} — sys.str must stay a member surface (gaps 6.7 (10))")
     std_roots = grammar_std_use_roots(grammar)
-    expected_std_roots = {"io", "fs", "mem", "path", "os", "str", "time", "math", "json", "fmt", "coll"}
-    check("use-roots: grammar std rule covers 11 modules",
+    expected_std_roots = {"io", "fs", "mem", "path", "os", "str", "time", "math", "json", "fmt", "coll", "error"}
+    check("use-roots: grammar std rule covers 12 modules",
           std_roots == expected_std_roots,
           f"grammar std roots: {sorted(std_roots)}")
     source = (VS_DIR / "_server" / "velo_analysis.py").read_text(encoding="utf-8")

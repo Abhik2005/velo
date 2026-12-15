@@ -562,5 +562,70 @@
       "$0"
     ],
     "description": "Create a heap-backed standalone arena with automatic defer cleanup"
+  },
+  "Propagate Error (or return)": {
+    "prefix": [
+      "orret",
+      "or return"
+    ],
+    "body": [
+      "let ${1:val} = ${2:expr} or return",
+      "$0"
+    ],
+    "description": "Propagate an outcome error to the enclosing action"
+  },
+  "Wrap Error Context (or wrap)": {
+    "prefix": [
+      "orwrap",
+      "wrap"
+    ],
+    "body": [
+      "let ${1:val} = ${2:expr} or wrap \"${3:failed to perform operation}\"",
+      "$0"
+    ],
+    "description": "Propagate an outcome error while attaching trace context"
+  },
+  "Error Handler Block (or |err|)": {
+    "prefix": [
+      "orerr",
+      "catch"
+    ],
+    "body": [
+      "let ${1:val} = ${2:expr} or |${3:err}| {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Handle an outcome error with a typed binding block"
+  },
+  "Outcome Fallback Value": {
+    "prefix": "orval",
+    "body": [
+      "let ${1:val} = ${2:expr} or ${3:fallback}"
+    ],
+    "description": "Unwrap an outcome with a lazy fallback expression"
+  },
+  "Outcome Expect": {
+    "prefix": "expect",
+    "body": [
+      "${1:expr}.expect(\"${2:unexpected failure}\")"
+    ],
+    "description": "Unwrap an outcome or panic with a custom message"
+  },
+  "Outcome Unwrap Or": {
+    "prefix": "unwrap_or",
+    "body": [
+      "${1:expr}.unwrap_or(${2:default_value})"
+    ],
+    "description": "Extract outcome value or evaluate default"
+  },
+  "Import std.error": {
+    "prefix": [
+      "useerror",
+      "stderror"
+    ],
+    "body": [
+      "use std.error"
+    ],
+    "description": "Import structured Error, ErrorKind, and error trace helpers"
   }
 }

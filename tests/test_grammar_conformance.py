@@ -363,7 +363,7 @@ def test_run_editor_spotchecks():
         errors="replace"
     )
     assert proc.returncode == 0, f"match_spotcheck.js failed:\n{proc.stdout}\n{proc.stderr}"
-    assert "ALL 31 GRAMMAR SPOT-CHECKS PASSED" in proc.stdout
+    assert "ALL 36 GRAMMAR SPOT-CHECKS PASSED" in proc.stdout
 
 
 if __name__ == "__main__":

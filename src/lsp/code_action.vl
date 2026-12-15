@@ -97,7 +97,180 @@ act lsp_check_std_module(sb: @StringBuilder, text: string, uri_str: string, mod:
     }
 }
 
-// Dispatches 'textDocument/codeAction' to propose missing module import quick-fixes.
+// Finds first index of substring `needle` inside `hay`, or -1.
+act lsp_find_substr(hay: string, needle: string) -> i64 {
+    if hay == null or needle == null { return -1 }
+    let hlen = str.len(hay)
+    let nlen = str.len(needle)
+    if nlen == 0 or nlen > hlen { return -1 }
+    mut i: usize = 0
+    loop i + nlen <= hlen {
+        mut match = true
+        mut k: usize = 0
+        loop k < nlen {
+            if hay[i + k] != needle[k] {
+                match = false
+                break
+            }
+            k += 1
+        }
+        if match { return i as i64 }
+        i += 1
+    }
+    return -1
+}
+
+// Extracts 0-based byte bounds of `target_line` inside `text` (zone-free).
+act lsp_line_bounds(text: string, target_line: i32, out_line_start: @usize, out_first_col: @usize, out_trim_col: @usize) -> bool {
+    if text == null or target_line < 0 { return false }
+    let tlen = str.len(text)
+    mut line_idx: i32 = 0
+    mut line_start: usize = 0
+    mut i: usize = 0
+    loop i < tlen and line_idx < target_line {
+        if text[i] == '\n' as u8 {
+            line_idx += 1
+            line_start = i + 1
+        }
+        i += 1
+    }
+    if line_idx != target_line or line_start > tlen { return false }
+
+    mut line_end = line_start
+    mut in_str = false
+    loop line_end < tlen and text[line_end] != '\n' as u8 and text[line_end] != '\r' as u8 {
+        let ch = text[line_end]
+        if ch == '\\' as u8 and in_str and line_end + 1 < tlen {
+            line_end += 2
+            continue
+        }
+        if ch == '"' as u8 { in_str = !in_str }
+        if !in_str and ch == '/' as u8 and line_end + 1 < tlen and text[line_end + 1] == '/' as u8 {
+            break
+        }
+        line_end += 1
+    }
+
+    mut first_nonws = line_start
+    loop first_nonws < line_end and is_whitespace(text[first_nonws]) {
+        first_nonws += 1
+    }
+    mut trim_end = line_end
+    loop trim_end > first_nonws and is_whitespace(text[trim_end - 1]) {
+        trim_end -= 1
+    }
+    out_line_start.@ = line_start
+    out_first_col.@ = first_nonws - line_start
+    out_trim_col.@ = trim_end - line_start
+    return trim_end > first_nonws
+}
+
+// Appends a single QuickFix WorkspaceEdit CodeAction object to `sb`.
+act lsp_append_quickfix_edit(sb: @StringBuilder, is_first: @bool, title: string, is_preferred: bool, uri_str: string, s_line: i64, s_char: i64, e_line: i64, e_char: i64, new_text: string) {
+    if !is_first.@ { sb_append_char(sb, ',') }
+    is_first.@ = false
+    sb_append_str(sb, "{\"title\":\"")
+    lsp_json_escape(sb, title)
+    sb_append_str(sb, "\",\"kind\":\"quickfix\",\"isPreferred\":")
+    if is_preferred { sb_append_str(sb, "true") } else { sb_append_str(sb, "false") }
+    sb_append_str(sb, ",\"edit\":{\"changes\":{\"")
+    lsp_json_escape(sb, uri_str)
+    sb_append_str(sb, "\":[{\"range\":{\"start\":{\"line\":")
+    sb_append_int(sb, s_line as i32)
+    sb_append_str(sb, ",\"character\":")
+    sb_append_int(sb, s_char as i32)
+    sb_append_str(sb, "},\"end\":{\"line\":")
+    sb_append_int(sb, e_line as i32)
+    sb_append_str(sb, ",\"character\":")
+    sb_append_int(sb, e_char as i32)
+    sb_append_str(sb, "}},\"newText\":\"")
+    lsp_json_escape(sb, new_text)
+    sb_append_str(sb, "\"}]}}}")
+}
+
+// Emits diagnostic-driven quick fixes (typos, VELO-E0023 outcome handling, VELO-E0020/E0042 unsafe).
+act lsp_collect_diag_actions(sb: @StringBuilder, text: string, uri_str: string, params: @JsonValue, is_first: @bool) {
+    let ctx = json_obj_get_str(params, "context")
+    if ctx == null or ctx.kind != JSON_OBJECT { return }
+    let diags = json_obj_get_str(ctx, "diagnostics")
+    if diags == null or diags.kind != JSON_ARRAY { return }
+
+    let dcount = json_array_len(diags)
+    mut idx: usize = 0
+    loop idx < dcount {
+        let d = json_array_get(diags, idx)
+        if d != null and d.kind == JSON_OBJECT {
+            let msg_node = json_obj_get_str(d, "message")
+            let range_node = json_obj_get_str(d, "range")
+            if msg_node != null and msg_node.kind == JSON_STRING and range_node != null and range_node.kind == JSON_OBJECT {
+                let msg = copy_slice_to_string(msg_node.str_val.ptr as string, 0, msg_node.str_val.len)
+                let start_node = json_obj_get_str(range_node, "start")
+                let end_node = json_obj_get_str(range_node, "end")
+                if start_node != null and end_node != null {
+                    let s_line = json_obj_get_int(start_node, "line", 0)
+                    let s_char = json_obj_get_int(start_node, "character", 0)
+                    let e_line = json_obj_get_int(end_node, "line", s_line)
+                    let e_char = json_obj_get_int(end_node, "character", s_char + 1)
+
+                    // 1. Typo suggestion: "did you mean 'X'?"
+                    let dym = lsp_find_substr(msg, "did you mean '")
+                    if dym >= 0 {
+                        let start_q = (dym as usize) + 14
+                        let mlen = str.len(msg)
+                        mut end_q = start_q
+                        loop end_q < mlen and msg[end_q] != '\'' as u8 {
+                            end_q += 1
+                        }
+                        if end_q > start_q and end_q < mlen {
+                            let sug = copy_slice_to_string(msg, start_q, end_q - start_q)
+                            lsp_append_quickfix_edit(sb, is_first, "Replace with '{sug}'", true, uri_str, s_line, s_char, e_line, e_char, sug)
+                        }
+                    }
+
+                    // 2. Code-specific fixes (from diag.code or [VELO-E####] prefix)
+                    mut code = ""
+                    let code_node = json_obj_get_str(d, "code")
+                    if code_node != null and code_node.kind == JSON_STRING {
+                        code = copy_slice_to_string(code_node.str_val.ptr as string, 0, code_node.str_val.len)
+                    } else if str.len(msg) >= 12 and lsp_find_substr(msg, "[VELO-E") == 0 and msg[11] == ']' as u8 {
+                        code = copy_slice_to_string(msg, 1, 10)
+                    }
+
+                    mut lstart: usize = 0
+                    mut first_col: usize = 0
+                    mut trim_col: usize = 0
+                    if (code == "VELO-E0023" or code == "VELO-E0020" or code == "VELO-E0042") and lsp_line_bounds(text, s_line as i32, @lstart, @first_col, @trim_col) {
+                        if code == "VELO-E0023" {
+                            lsp_append_quickfix_edit(sb, is_first, "Propagate error with ' or return'", true, uri_str, s_line, trim_col as i64, s_line, trim_col as i64, " or return")
+                            lsp_append_quickfix_edit(sb, is_first, "Wrap error context with ' or wrap'", false, uri_str, s_line, trim_col as i64, s_line, trim_col as i64, " or wrap \"operation failed\"")
+                            lsp_append_quickfix_edit(sb, is_first, "Ignore outcome with 'let _ = ...'", false, uri_str, s_line, first_col as i64, s_line, first_col as i64, "let _ = ")
+                        } else {
+                            let trimmed = copy_slice_to_string(text, lstart + first_col, trim_col - first_col)
+                            mut u_sb = create_sb(str.len(trimmed) + 16)
+                            sb_append_str(@u_sb, "unsafe ")
+                            sb_append_char(@u_sb, '{')
+                            sb_append_char(@u_sb, ' ')
+                            sb_append_str(@u_sb, trimmed)
+                            sb_append_char(@u_sb, ' ')
+                            sb_append_char(@u_sb, '}')
+                            let wrapped = sb_to_string(@u_sb)
+                            mut t_sb = create_sb(40)
+                            sb_append_str(@t_sb, "Wrap statement in 'unsafe ")
+                            sb_append_char(@t_sb, '{')
+                            sb_append_str(@t_sb, " ... ")
+                            sb_append_char(@t_sb, '}')
+                            sb_append_char(@t_sb, '\'')
+                            lsp_append_quickfix_edit(sb, is_first, sb_to_string(@t_sb), true, uri_str, s_line, first_col as i64, s_line, trim_col as i64, wrapped)
+                        }
+                    }
+                }
+            }
+        }
+        idx += 1
+    }
+}
+
+// Dispatches 'textDocument/codeAction' to propose missing module import & diagnostic quick-fixes.
 act lsp_handle_code_action(state: @LspServerState, id_node: @JsonValue, params: @JsonValue) {
     if params == null or params.kind != JSON_OBJECT {
         lsp_send_empty_code_action(id_node); return
@@ -114,34 +287,37 @@ act lsp_handle_code_action(state: @LspServerState, id_node: @JsonValue, params: 
         lsp_send_empty_code_action(id_node); return
     }
 
-    mut sb = create_sb(1024)
-    sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
-    lsp_append_id(@sb, id_node)
-    sb_append_str(@sb, ",\"result\":[")
+    zone {
+        mut sb = create_sb(1024)
+        sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"id\":")
+        lsp_append_id(@sb, id_node)
+        sb_append_str(@sb, ",\"result\":[")
 
-    mut is_first = true
-    lsp_check_std_module(@sb, text, uri_str, "io", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "mem", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "fs", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "math", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "str", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "time", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "os", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "simd", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "json", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "net", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "http", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "uuid", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "url", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "path", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "rand", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "validate", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "timer", @is_first)
-    lsp_check_std_module(@sb, text, uri_str, "async", @is_first)
+        mut is_first = true
+        lsp_collect_diag_actions(@sb, text, uri_str, params, @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "io", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "mem", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "fs", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "math", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "str", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "time", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "os", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "simd", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "json", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "net", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "http", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "uuid", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "url", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "path", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "rand", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "validate", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "timer", @is_first)
+        lsp_check_std_module(@sb, text, uri_str, "async", @is_first)
 
-    sb_append_str(@sb, "]}")
-    let payload = sb_to_string(@sb)
-    lsp_send_payload(payload)
+        sb_append_str(@sb, "]}")
+        let payload = sb_to_string(@sb)
+        lsp_send_payload(payload)
+    }
 
     if needs_free {
         mem.free(text as @u8)

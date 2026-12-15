@@ -49,61 +49,83 @@ act lsp_publish_empty_diagnostics(uri: string) {
     lsp_send_payload(payload)
 }
 
-// Publishes all collected in-memory diagnostics for the given document URI.
-act lsp_publish_collected_diagnostics(uri: string, version: i32) {
-    let doc_path = lsp_uri_to_path(uri)
-    mut sb = create_sb(512)
-    sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"")
-    lsp_json_escape(@sb, uri)
-    sb_append_str(@sb, "\",\"version\":")
-    sb_append_int(@sb, version)
-    sb_append_str(@sb, ",\"diagnostics\":[")
-
-    mut cur = g_diag_head
-    mut count: i32 = 0
-    loop cur != null {
-        mut match_doc = false
-        if cur.filename == null or str.len(cur.filename) == 0 {
-            match_doc = true
-        } else if cur.filename == doc_path or cur.filename == "semantic" or cur.filename == "parser" or cur.filename == "parse" or cur.filename == "lexer" {
-            match_doc = true
-        } else if str.len(doc_path) > 0 and str_contains(slice_from_str(doc_path), slice_from_str(cur.filename)) {
-            match_doc = true
-        }
-
-        if match_doc {
-            if count > 0 {
-                sb_append_char(@sb, ',')
-            }
-            count += 1
-
-            mut s_line: i32 = 0
-            if cur.line > 0 { s_line = cur.line - 1 }
-            mut s_col: i32 = 0
-            if cur.col > 0 { s_col = cur.col - 1 }
-            let e_line = s_line
-            let e_col = s_col + 1
-
-            sb_append_str(@sb, "{\"range\":{\"start\":{\"line\":")
-            sb_append_int(@sb, s_line)
-            sb_append_str(@sb, ",\"character\":")
-            sb_append_int(@sb, s_col)
-            sb_append_str(@sb, "},\"end\":{\"line\":")
-            sb_append_int(@sb, e_line)
-            sb_append_str(@sb, ",\"character\":")
-            sb_append_int(@sb, e_col)
-            sb_append_str(@sb, "}},\"severity\":")
-            sb_append_int(@sb, cur.severity)
-            sb_append_str(@sb, ",\"source\":\"velo\",\"message\":\"")
-            lsp_json_escape(@sb, cur.message)
-            sb_append_str(@sb, "\"}")
-        }
-        cur = cur.next
+// Extracts "[VELO-E####]" code prefix (e.g. "VELO-E0023") if present.
+act lsp_extract_error_code(msg: string) -> string {
+    if msg == null or str.len(msg) < 12 { return "" }
+    if diag_starts_with(msg, "[VELO-E") and msg[11] == ']' as u8 {
+        return copy_slice_to_string(msg, 1, 10)
     }
+    return ""
+}
 
-    sb_append_str(@sb, "]}}")
-    let payload = sb_to_string(@sb)
-    lsp_send_payload(payload)
+// Publishes all collected in-memory diagnostics for the given document URI.
+act lsp_publish_collected_diagnostics(uri: string, version: i32, text: string) {
+    zone {
+        let doc_path = lsp_uri_to_path(uri)
+        mut sb = create_sb(512)
+        sb_append_str(@sb, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"")
+        lsp_json_escape(@sb, uri)
+        sb_append_str(@sb, "\",\"version\":")
+        sb_append_int(@sb, version)
+        sb_append_str(@sb, ",\"diagnostics\":[")
+
+        mut cur = g_diag_head
+        mut count: i32 = 0
+        loop cur != null {
+            mut match_doc = false
+            if cur.filename == null or str.len(cur.filename) == 0 {
+                match_doc = true
+            } else if cur.filename == doc_path or cur.filename == "semantic" or cur.filename == "parser" or cur.filename == "parse" or cur.filename == "lexer" {
+                match_doc = true
+            } else if str.len(doc_path) > 0 and str_contains(slice_from_str(doc_path), slice_from_str(cur.filename)) {
+                match_doc = true
+            }
+
+            if match_doc {
+                if count > 0 {
+                    sb_append_char(@sb, ',')
+                }
+                count += 1
+
+                mut s_line: i32 = 0
+                if cur.line > 0 { s_line = cur.line - 1 }
+                mut s_col: i32 = 0
+                if cur.col > 0 { s_col = cur.col - 1 }
+                let e_line = s_line
+                mut span_len: usize = 1
+                if text != null and cur.line > 0 and cur.col > 0 {
+                    span_len = diag_span_len_at(text, cur.line, cur.col)
+                    if span_len < 1 { span_len = 1 }
+                }
+                let e_col = s_col + (span_len as i32)
+
+                sb_append_str(@sb, "{\"range\":{\"start\":{\"line\":")
+                sb_append_int(@sb, s_line)
+                sb_append_str(@sb, ",\"character\":")
+                sb_append_int(@sb, s_col)
+                sb_append_str(@sb, "},\"end\":{\"line\":")
+                sb_append_int(@sb, e_line)
+                sb_append_str(@sb, ",\"character\":")
+                sb_append_int(@sb, e_col)
+                sb_append_str(@sb, "}},\"severity\":")
+                sb_append_int(@sb, cur.severity)
+                let err_code = lsp_extract_error_code(cur.message)
+                if str.len(err_code) > 0 {
+                    sb_append_str(@sb, ",\"code\":\"")
+                    lsp_json_escape(@sb, err_code)
+                    sb_append_char(@sb, '"')
+                }
+                sb_append_str(@sb, ",\"source\":\"velo\",\"message\":\"")
+                lsp_json_escape(@sb, cur.message)
+                sb_append_str(@sb, "\"}")
+            }
+            cur = cur.next
+        }
+
+        sb_append_str(@sb, "]}}")
+        let payload = sb_to_string(@sb)
+        lsp_send_payload(payload)
+    }
 
     diag_collector_clear()
 }
@@ -196,5 +218,5 @@ act lsp_analyze_document(uri: string, text: string, version: i32) {
 
     diag_collector_stop()
 
-    lsp_publish_collected_diagnostics(uri, version)
+    lsp_publish_collected_diagnostics(uri, version, text)
 }
