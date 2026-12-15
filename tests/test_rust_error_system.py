@@ -295,3 +295,44 @@ act main() -> i32 {
     assert f"{src.as_posix()}:5:14: error: [VELO-E0001]" in out
     assert "std/io/print.vl" not in out
     assert "Semantic analysis failed with 1 errors." in out
+
+
+def test_colorful_diagnostics_across_commands_and_env(tmp_path):
+    """Rust-style rich ANSI colors work across check/build/run with --color=always
+    and FORCE_COLOR=1, stay off in pipes by default, and respect NO_COLOR."""
+    src = tmp_path / "color_demo.vl"
+    src.write_text(
+        """act main() -> i32 {
+    let counter = 10
+    counter = 20
+    return conuter
+}
+""",
+        encoding="utf-8",
+    )
+    for cmd in ["check", "build", "run"]:
+        res = _run([cmd, str(src), "--color=always"], cwd=tmp_path)
+        assert res.returncode != 0
+        out = res.stdout + res.stderr
+        assert "\x1b[31merror\x1b[0m:" in out
+        assert "\x1b[1;34m" in out  # blue line-number gutter
+        assert "\x1b[36m: did you mean 'counter'?" in out
+        assert "\x1b[32mhelp\x1b[0m:" in out
+
+    # FORCE_COLOR activates auto mode even when piped; NO_COLOR disables it
+    env_fc = _env()
+    env_fc["FORCE_COLOR"] = "1"
+    fc_res = subprocess.run(
+        [str(VELO_EXE), "check", str(src)],
+        cwd=str(tmp_path), capture_output=True, text=True, encoding="utf-8", errors="replace", env=env_fc
+    )
+    assert "\x1b[1;34m" in (fc_res.stdout + fc_res.stderr)
+
+    env_nc = _env()
+    env_nc["FORCE_COLOR"] = "1"
+    env_nc["NO_COLOR"] = "1"
+    nc_res = subprocess.run(
+        [str(VELO_EXE), "check", str(src)],
+        cwd=str(tmp_path), capture_output=True, text=True, encoding="utf-8", errors="replace", env=env_nc
+    )
+    assert "\x1b[" not in (nc_res.stdout + nc_res.stderr)

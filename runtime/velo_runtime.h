@@ -3964,4 +3964,37 @@ static inline void velo_panic_outcome_i64(const char* file, int line, int col, c
     exit(1);
 }
 
+static inline void velo_enable_vt_color(void) {
+#if defined(_WIN32) && !defined(ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+    __declspec(dllimport) int __stdcall GetConsoleMode(void* hConsoleHandle, unsigned long* lpMode);
+    __declspec(dllimport) int __stdcall SetConsoleMode(void* hConsoleHandle, unsigned long dwMode);
+    intptr_t h = _get_osfhandle(VELO_FILENO_(stdout));
+    if (h != -1 && h != -2) {
+        unsigned long mode = 0;
+        if (GetConsoleMode((void*)h, &mode)) {
+            SetConsoleMode((void*)h, mode | 0x0004UL);
+        }
+    }
+#endif
+}
+
+static inline int velo_diag_should_color(void) {
+    const char* nc = getenv("NO_COLOR");
+    if (nc && nc[0] != '\0') return 0;
+    const char* fc = getenv("FORCE_COLOR");
+    if (fc && fc[0] != '\0' && fc[0] != '0') {
+        velo_enable_vt_color();
+        return 1;
+    }
+#ifdef _WIN32
+    if (_isatty(VELO_FILENO_(stdout))) {
+        velo_enable_vt_color();
+        return 1;
+    }
+    return 0;
+#else
+    return isatty(VELO_FILENO_(stdout)) ? 1 : 0;
+#endif
+}
+
 #endif // VELO_RUNTIME_H

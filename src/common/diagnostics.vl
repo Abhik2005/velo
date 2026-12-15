@@ -5,6 +5,9 @@ use "string_builder.vl"
 use "diag_context.vl"
 use "error_codes_ext.vl"
 
+extern act velo_diag_should_color() -> i32
+extern act velo_enable_vt_color()
+
 // In-memory diagnostic record for LSP and language tooling.
 data InMemDiag {
     filename: string,
@@ -114,7 +117,7 @@ act report_error(filename: string, line: i32, col: i32, message: string) {
             let help_msg = diag_help_for_message(message)
             if str.len(help_msg) > 0 {
                 if g_pretty_color {
-                    println_str("  = \x1b[32mhelp\x1b[0m: {help_msg}")
+                    println_str("  \x1b[1;34m=\x1b[0m \x1b[32mhelp\x1b[0m: \x1b[32m{help_msg}\x1b[0m")
                 } else {
                     println_str("  = help: {help_msg}")
                 }
@@ -297,7 +300,18 @@ act diag_stage_arg(stage: string, code: string, line: i32, col: i32, arg: string
 mut g_pretty_color: bool = false
 
 act pretty_set_color(enabled: bool) {
+    if enabled { velo_enable_vt_color() }
     g_pretty_color = enabled
+}
+
+act pretty_init_color(mode: i32) {
+    if mode == 1 {
+        pretty_set_color(true)
+    } else if mode == 2 {
+        g_pretty_color = false
+    } else {
+        g_pretty_color = velo_diag_should_color() != 0
+    }
 }
 
 act pretty_get_color() -> bool {
@@ -312,34 +326,42 @@ act pretty_render_block(file: string, line: i32, col: i32, length: usize, messag
         return
     }
     if g_pretty_color {
+        let cmsg = diag_colorize_message(message, sev)
         if sev == "error" {
-            println_str("{file}:{line}:{col}: \x1b[31merror\x1b[0m: {message}")
+            println_str("\x1b[1m{file}:{line}:{col}\x1b[0m: \x1b[31merror\x1b[0m: {cmsg}")
         } else if sev == "warning" {
-            println_str("{file}:{line}:{col}: \x1b[33mwarning\x1b[0m: {message}")
+            println_str("\x1b[1m{file}:{line}:{col}\x1b[0m: \x1b[33mwarning\x1b[0m: {cmsg}")
         } else if sev == "note" {
-            println_str("{file}:{line}:{col}: \x1b[36mnote\x1b[0m: {message}")
+            println_str("\x1b[1m{file}:{line}:{col}\x1b[0m: \x1b[36mnote\x1b[0m: {cmsg}")
         } else {
-            println_str("{file}:{line}:{col}: {sev}: {message}")
+            println_str("\x1b[1m{file}:{line}:{col}\x1b[0m: {sev}: {cmsg}")
         }
     } else {
         println_str("{file}:{line}:{col}: {sev}: {message}")
     }
     let src_line = pretty_line_text(source, line)
-    println_str("{line} | {src_line}")
+    if g_pretty_color {
+        println_str("\x1b[1;34m{line} |\x1b[0m {src_line}")
+    } else {
+        println_str("{line} | {src_line}")
+    }
     let w = pretty_digit_count(line)
     mut span_len: usize = 1
     if length > 1 {
         span_len = length
     }
-    mut pad = create_sb(w + (col as usize) + span_len + 16)
+    mut pad = create_sb(w + (col as usize) + span_len + 32)
     pretty_pad_spaces(@pad, w + 1)
-    sb_append_str(@pad, "| ")
+    if g_pretty_color { sb_append_str(@pad, "\x1b[1;34m| \x1b[0m") } else { sb_append_str(@pad, "| ") }
     mut caret_pad: usize = 0
     if col > 1 {
         caret_pad = (col - 1) as usize
     }
     pretty_pad_spaces(@pad, caret_pad)
     if g_pretty_color {
+        if sev == "warning" { sb_append_str(@pad, "\x1b[33m") }
+        else if sev == "note" { sb_append_str(@pad, "\x1b[36m") }
+        else { sb_append_str(@pad, "\x1b[31m") }
         sb_append_str(@pad, "\x1b[1m")
     }
     mut s: usize = 0

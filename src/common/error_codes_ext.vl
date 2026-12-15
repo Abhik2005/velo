@@ -1,4 +1,5 @@
-// Extended registered error codes (VELO-E0024 through VELO-E0035).
+// Extended registered error codes (VELO-E0024 through VELO-E0045) & ANSI message styling.
+use "string_builder.vl"
 
 act error_code_message_ext(code: string) -> string {
     if code == "VELO-E0024" { return "Type mismatch in variable declaration" }
@@ -94,4 +95,63 @@ act error_code_explain_ext(norm: string) -> string {
         return "VELO-E0045: Invalid 'or |err|' catch handler\nCatch handlers require a 'T or E' operand and must diverge or yield a value compatible with 'T'."
     }
     return ""
+}
+
+act diag_is_did_you_mean_at(msg: string, s: usize, n: usize) -> bool {
+    if s + 13 > n { return false }
+    if msg[s] != ':' and msg[s] != ';' { return false }
+    if msg[s + 1] != ' ' { return false }
+    if msg[s + 2] != 'd' or msg[s + 3] != 'i' or msg[s + 4] != 'd' { return false }
+    if msg[s + 5] != ' ' or msg[s + 6] != 'y' or msg[s + 7] != 'o' or msg[s + 8] != 'u' { return false }
+    return true
+}
+
+// Formats diagnostic message body with ANSI color highlights on [VELO-E####] codes and hints.
+act diag_colorize_message(msg: string, sev: string) -> string {
+    if msg == null { return "" }
+    let n = str.len(msg)
+    if n == 0 { return "" }
+    mut sb = create_sb(n + 48)
+    mut idx: usize = 0
+
+    if n >= 12 and msg[0] == '[' and msg[1] == 'V' and msg[2] == 'E' and msg[3] == 'L' and msg[4] == 'O' and msg[5] == '-' and msg[11] == ']' {
+        if sev == "warning" { sb_append_str(@sb, "\x1b[1;33m") }
+        else { sb_append_str(@sb, "\x1b[1;31m") }
+        mut k: usize = 0
+        loop k < 12 {
+            sb_append_char(@sb, msg[k])
+            k += 1
+        }
+        sb_append_str(@sb, "\x1b[0m")
+        idx = 12
+    }
+
+    mut hint_pos: usize = n
+    mut s = idx
+    loop s + 13 <= n {
+        if diag_is_did_you_mean_at(msg, s, n) {
+            hint_pos = s
+            break
+        }
+        s += 1
+    }
+
+    sb_append_str(@sb, "\x1b[1m")
+    mut p = idx
+    loop p < hint_pos {
+        sb_append_char(@sb, msg[p])
+        p += 1
+    }
+    sb_append_str(@sb, "\x1b[0m")
+
+    if hint_pos < n {
+        sb_append_str(@sb, "\x1b[36m")
+        mut hp = hint_pos
+        loop hp < n {
+            sb_append_char(@sb, msg[hp])
+            hp += 1
+        }
+        sb_append_str(@sb, "\x1b[0m")
+    }
+    return sb_to_string(@sb)
 }
