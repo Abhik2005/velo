@@ -61,6 +61,21 @@
           "light": "./icons/velo.svg",
           "dark": "./icons/velo.svg"
         }
+      },
+      {
+        "id": "velo-lock",
+        "aliases": [
+          "Velo Lockfile",
+          "velo-lock"
+        ],
+        "filenames": [
+          "velo.lock"
+        ],
+        "configuration": "./pkg-language-configuration.json",
+        "icon": {
+          "light": "./icons/velo-lock.svg",
+          "dark": "./icons/velo-lock.svg"
+        }
       }
     ],
     "grammars": [

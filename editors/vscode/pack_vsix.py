@@ -26,6 +26,7 @@ PAYLOAD = [
     ("pkg-language-configuration.json", "extension/pkg-language-configuration.json"),
     ("icon.png", "extension/icon.png"),
     ("icons/velo.svg", "extension/icons/velo.svg"),
+    ("icons/velo-lock.svg", "extension/icons/velo-lock.svg"),
     ("js/extension.js", "extension/js/extension.js"),
     ("js/lsp_client.js", "extension/js/lsp_client.js"),
     ("js/debug_adapter.js", "extension/js/debug_adapter.js"),

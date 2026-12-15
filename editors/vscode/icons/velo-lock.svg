@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="veloLockCompactTitle">
+  <title id="veloLockCompactTitle">Velo Lockfile Compact Icon (16px-32px Pixel-Aligned)</title>
+  <g id="velo-lock-compact">
+    <!-- Pixel-grid snapped shackle (multiple of 32 units = 1px @ 16px) -->
+    <path fill="#38BDF8" fill-rule="evenodd" d="M 128,192 L 128,96 L 192,32 L 320,32 L 384,96 L 384,192 L 320,192 L 320,128 L 288,96 L 224,96 L 192,128 L 192,192 Z"/>
+    <!-- Pixel-aligned chamfered Cobalt vault rim (x=64..448, y=192..480) -->
+    <path fill="#2563EB" d="M 96,192 L 416,192 L 448,224 L 448,448 L 416,480 L 96,480 L 64,448 L 64,224 Z"/>
+    <!-- Crisp 32-unit inset Slate vault cavity (x=96..416, y=224..448) -->
+    <path fill="#0B0F17" d="M 116,224 L 396,224 L 416,244 L 416,428 L 396,448 L 116,448 L 96,428 L 96,244 Z"/>
+    <!-- High-contrast Velo twin-blade keyway -->
+    <path fill="#3B82F6" d="M 136,264 L 206,264 L 248,362 L 228,424 L 200,424 L 136,308 Z"/>
+    <path fill="#00F0FF" d="M 262,330 L 308,244 L 376,244 L 272,432 L 244,432 L 254,376 Z"/>
+  </g>
+</svg>

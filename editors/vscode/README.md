@@ -1,6 +1,6 @@
 # Velo Language Support for VS Code (v1.0.0)
 
-Full IDE support for the **Velo** systems programming language (`.vl`) and `velo.pkg` manifests — zero-GC systems code with native C99/machine-code compilation.
+Full IDE support for the **Velo** systems programming language (`.vl`), `velo.pkg` manifests, and `velo.lock` lockfiles — zero-GC systems code with native C99/machine-code compilation.
 
 This extension is **100% dependency-free** (no npm or pip packages required): it pairs a TextMate grammar and 59 snippets with Velo's **self-hosted native LSP server** (`velo lsp`), structured **`velo check --json` diagnostics** (`VELO-E0001`–`E0045`), a **built-in GDB/MI Debug Adapter**, **Test/Run CodeLens**, and **Quick Fixes**.
 
