@@ -1,0 +1,9 @@
+use "../src/lib.vl"
+
+test "slug_fmt slugifies and pads strings" {
+    assert(to_slug("Hello, Velo World! v2") == "hello-velo-world-v2")
+    assert(to_slug("  ---Already--Clean--- ") == "already-clean")
+    assert(to_slug("") == "")
+    assert(pad_left("42", 5, '0') == "00042")
+    assert(pad_left("abcdef", 3, '0') == "abcdef")
+}

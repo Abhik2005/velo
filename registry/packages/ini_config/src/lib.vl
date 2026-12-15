@@ -1,0 +1,71 @@
+// Lightweight INI / CFG section and key-value lookup parser.
+use std.mem
+use std.str
+
+act ini_copy_slice(src: string, start: usize, len: usize) -> string {
+    mut buf: @u8 = mem.alloc(@u8, len + 1)
+    mut i: usize = 0
+    loop i < len {
+        buf[i] = src[start + i]
+        i += 1
+    }
+    buf[len] = 0 as u8
+    return buf as string
+}
+
+act ini_is_ws(b: u8) -> bool {
+    return b == ' ' or b == '\t' or b == '\r'
+}
+
+// Looks up `key` inside `[section]` (pass "" for top-level keys before any section).
+// Returns `fallback` when the section or key is not present.
+view act ini_get(src: string, section: string, key: string, fallback: string) -> string {
+    if src == null or key == null { return fallback }
+    let n = str.len(src)
+    mut cur_section = ""
+    mut pos: usize = 0
+
+    loop pos < n {
+        mut end = pos
+        loop end < n and src[end] != '\n' { end += 1 }
+        let raw_line = str.trim(ini_copy_slice(src, pos, end - pos))
+        let rlen = str.len(raw_line)
+        pos = if end < n { end + 1 } else { end }
+
+        if rlen == 0 or raw_line[0] == '#' or raw_line[0] == ';' {
+            continue
+        }
+        if raw_line[0] == '[' and raw_line[rlen - 1] == ']' {
+            cur_section = str.trim(ini_copy_slice(raw_line, 1, rlen - 2))
+            continue
+        }
+        if cur_section != section {
+            continue
+        }
+
+        mut eq: usize = 0
+        mut found_eq = false
+        loop eq < rlen {
+            if raw_line[eq] == '=' { found_eq = true; break }
+            eq += 1
+        }
+        if not found_eq { continue }
+
+        let k = str.trim(ini_copy_slice(raw_line, 0, eq))
+        if k == key {
+            mut v = str.trim(ini_copy_slice(raw_line, eq + 1, rlen - (eq + 1)))
+            let vlen = str.len(v)
+            if vlen >= 2 and ((v[0] == '"' and v[vlen - 1] == '"') or (v[0] == '\'' and v[vlen - 1] == '\'')) {
+                v = ini_copy_slice(v, 1, vlen - 2)
+            }
+            return v
+        }
+    }
+    return fallback
+}
+
+// Returns true when `key` exists inside `[section]`.
+view act ini_has(src: string, section: string, key: string) -> bool {
+    let sentinel = "__VELO_INI_MISSING_9F2A__"
+    return ini_get(src, section, key, sentinel) != sentinel
+}

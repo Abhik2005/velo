@@ -1,0 +1,35 @@
+// Terminal ANSI SGR styling helpers.
+use std.str
+
+// Wraps `text` with ANSI SGR `code` and trailing reset sequence.
+view act ansi_wrap(text: string, code: string) -> string {
+    return "\u001b[" + code + "m" + text + "\u001b[0m"
+}
+
+view act ansi_red(text: string) -> string { return ansi_wrap(text, "31") }
+view act ansi_green(text: string) -> string { return ansi_wrap(text, "32") }
+view act ansi_yellow(text: string) -> string { return ansi_wrap(text, "33") }
+view act ansi_cyan(text: string) -> string { return ansi_wrap(text, "36") }
+view act ansi_bold(text: string) -> string { return ansi_wrap(text, "1") }
+view act ansi_dim(text: string) -> string { return ansi_wrap(text, "2") }
+
+// Returns visible character count excluding ANSI CSI escape sequences.
+view act ansi_visible_len(text: string) -> usize {
+    if text == null { return 0 }
+    let n = str.len(text)
+    mut i: usize = 0
+    mut count: usize = 0
+    loop i < n {
+        if text[i] == (27 as u8) and i + 1 < n and text[i + 1] == '[' {
+            i += 2
+            loop i < n and not (text[i] >= 64 and text[i] <= 126) {
+                i += 1
+            }
+            if i < n { i += 1 }
+        } else {
+            count += 1
+            i += 1
+        }
+    }
+    return count
+}

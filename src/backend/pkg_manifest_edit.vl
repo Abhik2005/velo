@@ -1,0 +1,184 @@
+// Manifest identifier validation and safe 'deps { ... }' rewriting helpers.
+use "../common/string_builder.vl"
+use "../common/utils.vl"
+
+// Returns true when `name` is a valid Velo package identifier (`[a-zA-Z_][a-zA-Z0-9_]*`).
+act pkg_is_valid_ident(name: string) -> bool {
+    if name == null or str.len(name) == 0 { return false }
+    if not is_ident_start(name[0]) { return false }
+    mut i: usize = 1
+    let n = str.len(name)
+    loop i < n {
+        if not is_ident_part(name[i]) { return false }
+        i += 1
+    }
+    return true
+}
+
+// Sanitizes a directory stem (e.g. "my-app") into a valid Velo identifier.
+act pkg_sanitize_name(raw: string) -> string {
+    if raw == null or str.len(raw) == 0 { return "velo_app" }
+    let n = str.len(raw)
+    mut sb = create_sb(n + 4)
+    if is_digit(raw[0]) { sb_append_char(@sb, '_') }
+    mut i: usize = 0
+    loop i < n {
+        let ch = raw[i]
+        if is_ident_part(ch) { sb_append_char(@sb, ch) }
+        else { sb_append_char(@sb, '_') }
+        i += 1
+    }
+    let out = sb_to_string(@sb)
+    if not pkg_is_valid_ident(out) { return "velo_app" }
+    return out
+}
+
+// Normalizes backslashes to forward slashes for manifest quoted strings.
+act pkg_slash_escape(raw: string) -> string {
+    if raw == null { return "" }
+    let n = str.len(raw)
+    mut sb = create_sb(n + 8)
+    mut i: usize = 0
+    loop i < n {
+        if raw[i] == '\\' { sb_append_char(@sb, '/') }
+        else { sb_append_char(@sb, raw[i]) }
+        i += 1
+    }
+    return sb_to_string(@sb)
+}
+
+// Locates the outer `{` and matching `}` byte offsets of the `deps { ... }` block in `src`.
+act pkg_find_deps_block(src: string, out_open: @usize, out_close: @usize) -> bool {
+    let n = str.len(src)
+    mut i: usize = 0
+    mut depth: i32 = 0
+    loop i < n {
+        let ch = src[i]
+        if ch == '#' or (ch == '/' and i + 1 < n and src[i + 1] == '/') {
+            loop i < n and src[i] != '\n' { i += 1 }
+            continue
+        }
+        if ch == '"' {
+            i += 1
+            loop i < n and src[i] != '"' {
+                if src[i] == '\\' and i + 1 < n { i += 2 } else { i += 1 }
+            }
+            if i < n { i += 1 }
+            continue
+        }
+        if ch == '{' { depth += 1; i += 1; continue }
+        if ch == '}' { depth -= 1; i += 1; continue }
+        if depth == 0 and is_ident_start(ch) {
+            let start = i
+            loop i < n and is_ident_part(src[i]) { i += 1 }
+            let word = copy_slice_to_string(src, start, i - start)
+            if word == "deps" {
+                mut j = i
+                loop j < n and is_whitespace(src[j]) { j += 1 }
+                if j < n and src[j] == '{' {
+                    out_open[0] = j
+                    mut k = j + 1
+                    mut d: i32 = 1
+                    loop k < n and d > 0 {
+                        let c = src[k]
+                        if c == '#' or (c == '/' and k + 1 < n and src[k + 1] == '/') {
+                            loop k < n and src[k] != '\n' { k += 1 }; continue
+                        }
+                        if c == '"' {
+                            k += 1
+                            loop k < n and src[k] != '"' {
+                                if src[k] == '\\' and k + 1 < n { k += 2 } else { k += 1 }
+                            }
+                            if k < n { k += 1 }
+                            continue
+                        }
+                        if c == '{' { d += 1 }
+                        else if c == '}' { d -= 1; if d == 0 { out_close[0] = k; return true } }
+                        k += 1
+                    }
+                    return false
+                }
+            }
+            continue
+        }
+        i += 1
+    }
+    return false
+}
+
+// Checks whether a manifest line defines dependency `dep_name` (`<ws><dep_name><ws>:`).
+act pkg_line_matches_dep(line: string, dep_name: string) -> bool {
+    let n = str.len(line)
+    mut i: usize = 0
+    loop i < n and (line[i] == ' ' or line[i] == '\t') { i += 1 }
+    let dlen = str.len(dep_name)
+    if i + dlen > n { return false }
+    mut j: usize = 0
+    loop j < dlen {
+        if line[i + j] != dep_name[j] { return false }
+        j += 1
+    }
+    mut k = i + dlen
+    loop k < n and (line[k] == ' ' or line[k] == '\t') { k += 1 }
+    return k < n and line[k] == ':'
+}
+
+// Upserts or removes `dep_name` inside `src` returning the updated `velo.pkg` text.
+act pkg_rewrite_deps_text(src: string, dep_name: string, new_line: string, is_remove: bool) -> string {
+    mut open_pos: usize = 0
+    mut close_pos: usize = 0
+    if not pkg_find_deps_block(src, @open_pos, @close_pos) {
+        if is_remove { return src }
+        mut sb = create_sb(str.len(src) + str.len(new_line) + 32)
+        sb_append_str(@sb, str.trim(src))
+        sb_append_str(@sb, "\n\ndeps "); sb_append_char(@sb, '{'); sb_append_str(@sb, "\n    ")
+        sb_append_str(@sb, new_line)
+        sb_append_str(@sb, "\n"); sb_append_char(@sb, '}'); sb_append_str(@sb, "\n")
+        return sb_to_string(@sb)
+    }
+
+    let prefix = copy_slice_to_string(src, 0, open_pos + 1)
+    let inner = copy_slice_to_string(src, open_pos + 1, close_pos - (open_pos + 1))
+    let suffix = copy_slice_to_string(src, close_pos, str.len(src) - close_pos)
+
+    mut mid_sb = create_sb(str.len(inner) + str.len(new_line) + 32)
+    let ilen = str.len(inner)
+    mut pos: usize = 0
+    mut replaced = false
+    loop pos < ilen {
+        mut end = pos
+        loop end < ilen and inner[end] != '\n' { end += 1 }
+        let has_nl = end < ilen and inner[end] == '\n'
+        mut line_len = end - pos
+        let has_cr = line_len > 0 and inner[pos + line_len - 1] == '\r'
+        if has_cr { line_len -= 1 }
+        let line = copy_slice_to_string(inner, pos, line_len)
+
+        if pkg_line_matches_dep(line, dep_name) {
+            replaced = true
+            if not is_remove {
+                sb_append_str(@mid_sb, "    ")
+                sb_append_str(@mid_sb, new_line)
+                if has_nl { sb_append_char(@mid_sb, '\n') }
+            }
+        } else {
+            sb_append_str(@mid_sb, line)
+            if has_cr { sb_append_char(@mid_sb, '\r') }
+            if has_nl { sb_append_char(@mid_sb, '\n') }
+        }
+        pos = if has_nl { end + 1 } else { end }
+    }
+
+    if not is_remove and not replaced {
+        let cur_mid = sb_to_string(@mid_sb)
+        let mlen = str.len(cur_mid)
+        if mlen == 0 or cur_mid[mlen - 1] != '\n' {
+            sb_append_char(@mid_sb, '\n')
+        }
+        sb_append_str(@mid_sb, "    ")
+        sb_append_str(@mid_sb, new_line)
+        sb_append_char(@mid_sb, '\n')
+    }
+
+    return prefix + sb_to_string(@mid_sb) + suffix
+}

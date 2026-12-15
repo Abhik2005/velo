@@ -1,0 +1,10 @@
+pkg {
+    name: "ansi_term"
+    version: "0.1.0"
+    entry: "src/lib.vl"
+    description: "Terminal ANSI SGR color and text-styling helpers for Velo CLIs"
+    license: "MIT"
+}
+
+deps {
+}

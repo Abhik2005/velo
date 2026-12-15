@@ -1,0 +1,229 @@
+// Package scaffolding and manifest dependency editing:
+// 'velo pkg init', 'velo pkg add', and 'velo pkg remove'.
+extern act velo_host_getenv(key: string) -> string
+
+use std.io
+use std.fs
+use std.path
+use "../common/string_builder.vl"
+use "../common/utils.vl"
+use "../common/manifest.vl"
+use "../common/semver.vl"
+use "pkg_commands.vl"
+use "pkg_manifest_edit.vl"
+
+// Handles `velo pkg init [path] [--name <pkg>] [--lib]`.
+act pkg_init_run(argc: i32, argv: @string) -> i32 {
+    mut target_dir = ""
+    mut explicit_name = ""
+    mut is_lib = false
+
+    mut i: i32 = 3
+    loop i < argc {
+        let arg = argv[i]
+        if arg == "--lib" { is_lib = true }
+        else if arg == "--name" and i + 1 < argc { explicit_name = argv[i + 1]; i += 1 }
+        else if str.starts_with(arg, "--name=") { explicit_name = copy_slice_to_string(arg, 7, str.len(arg) - 7) }
+        else if str.len(target_dir) == 0 and not str.starts_with(arg, "-") { target_dir = arg }
+        else { println_str("[Velo Error] Unknown argument '{arg}' in 'pkg init'."); return 1 }
+        i += 1
+    }
+
+    if str.len(target_dir) == 0 { target_dir = "." }
+    mut pkg_name = explicit_name
+    if str.len(pkg_name) > 0 {
+        if not pkg_is_valid_ident(pkg_name) {
+            println_str("[Velo Error] Invalid package name '{pkg_name}': must match [a-zA-Z_][a-zA-Z0-9_]*."); return 1
+        }
+    } else {
+        mut raw_stem = if target_dir == "." { "" } else { path_stem_to_str(target_dir) }
+        if str.len(raw_stem) == 0 or raw_stem == "." {
+            let pwd = velo_host_getenv("PWD")
+            if pwd != null and str.len(pwd) > 0 { raw_stem = path_stem_to_str(pwd) }
+        }
+        pkg_name = pkg_sanitize_name(raw_stem)
+    }
+
+    let manifest_path = path_join_str(target_dir, "velo.pkg")
+    if fs_exists(manifest_path) {
+        println_str("[Velo Error] Package manifest already exists: {manifest_path}")
+        return 1
+    }
+
+    let src_dir = path_join_str(target_dir, "src")
+    let tests_dir = path_join_str(target_dir, "tests")
+    fs_create_dir_all(src_dir)
+    fs_create_dir_all(tests_dir)
+
+    let entry_rel = if is_lib { "src/lib.vl" } else { "src/main.vl" }
+    mut msb = create_sb(256)
+    sb_append_str(@msb, "pkg "); sb_append_char(@msb, '{')
+    sb_append_str(@msb, "\n    name: \""); sb_append_str(@msb, pkg_name)
+    sb_append_str(@msb, "\"\n    version: \"0.1.0\"\n    entry: \""); sb_append_str(@msb, entry_rel)
+    sb_append_str(@msb, "\"\n    description: \"A Velo package\"\n    license: \"MIT\"\n"); sb_append_char(@msb, '}')
+    sb_append_str(@msb, "\n\ndeps "); sb_append_char(@msb, '{'); sb_append_str(@msb, "\n"); sb_append_char(@msb, '}'); sb_append_str(@msb, "\n")
+    if not fs_write_str(manifest_path, sb_to_string(@msb)) {
+        println_str("[Velo Error] Failed to write {manifest_path}")
+        return 1
+    }
+
+    let entry_file = path_join_str(target_dir, entry_rel)
+    mut esb = create_sb(160)
+    if is_lib {
+        sb_append_str(@esb, "view act "); sb_append_str(@esb, pkg_name); sb_append_str(@esb, "_greeting() -> string ")
+        sb_append_char(@esb, '{'); sb_append_str(@esb, "\n    return \"hello from "); sb_append_str(@esb, pkg_name); sb_append_str(@esb, "\"\n"); sb_append_char(@esb, '}'); sb_append_str(@esb, "\n")
+    } else {
+        sb_append_str(@esb, "use std.io\n\nact main() ")
+        sb_append_char(@esb, '{'); sb_append_str(@esb, "\n    println_str(\"Hello from "); sb_append_str(@esb, pkg_name); sb_append_str(@esb, "!\")\n"); sb_append_char(@esb, '}'); sb_append_str(@esb, "\n")
+    }
+    fs_write_str(entry_file, sb_to_string(@esb))
+
+    let test_file = path_join_str(tests_dir, pkg_name + "_test.vl")
+    mut tsb = create_sb(160)
+    if is_lib {
+        sb_append_str(@tsb, "use \"../src/lib.vl\"\n\ntest \""); sb_append_str(@tsb, pkg_name); sb_append_str(@tsb, " greeting\" ")
+        sb_append_char(@tsb, '{'); sb_append_str(@tsb, "\n    assert("); sb_append_str(@tsb, pkg_name); sb_append_str(@tsb, "_greeting() == \"hello from "); sb_append_str(@tsb, pkg_name); sb_append_str(@tsb, "\")\n"); sb_append_char(@tsb, '}'); sb_append_str(@tsb, "\n")
+    } else {
+        sb_append_str(@tsb, "test \""); sb_append_str(@tsb, pkg_name); sb_append_str(@tsb, " smoke\" ")
+        sb_append_char(@tsb, '{'); sb_append_str(@tsb, "\n    assert(1 + 1 == 2)\n"); sb_append_char(@tsb, '}'); sb_append_str(@tsb, "\n")
+    }
+    fs_write_str(test_file, sb_to_string(@tsb))
+
+    let kind_label = if is_lib { "library" } else { "application" }
+    println_str("[Velo] Initialized {kind_label} package '{pkg_name}' in {target_dir}")
+    return 0
+}
+
+// Handles `velo pkg add <pkg[@ver]> [<ver>] [--local <p>|--path <p>] [--git <url> [--tag <t>]] [--registry <url>] [--insecure] [-m <manifest>]`.
+act pkg_add_run(argc: i32, argv: @string) -> i32 {
+    mut spec = ""
+    mut ver_arg = ""
+    mut manifest_arg = ""
+    mut local_path = ""
+    mut git_url = ""
+    mut git_tag = ""
+    mut reg_override = ""
+    mut insecure = false
+
+    mut i: i32 = 3
+    loop i < argc {
+        let arg = argv[i]
+        if (arg == "--local" or arg == "--path") and i + 1 < argc { local_path = argv[i + 1]; i += 1 }
+        else if arg == "--git" and i + 1 < argc { git_url = argv[i + 1]; i += 1 }
+        else if arg == "--tag" and i + 1 < argc { git_tag = argv[i + 1]; i += 1 }
+        else if (arg == "-m" or arg == "--manifest" or arg == "--dir") and i + 1 < argc { manifest_arg = argv[i + 1]; i += 1 }
+        else if arg == "--registry" and i + 1 < argc { reg_override = argv[i + 1]; i += 1 }
+        else if str.starts_with(arg, "--registry=") { reg_override = copy_slice_to_string(arg, 11, str.len(arg) - 11) }
+        else if arg == "--insecure" { insecure = true }
+        else if str.starts_with(arg, "-") { println_str("[Velo Error] Unknown flag '{arg}' in 'pkg add'."); return 1 }
+        else if str.len(spec) == 0 { spec = arg }
+        else if str.len(ver_arg) == 0 and str.len(local_path) == 0 and str.len(git_url) == 0 and not str.ends_with(arg, ".pkg") and not fs_is_dir(arg) {
+            ver_arg = arg
+        } else if str.len(manifest_arg) == 0 {
+            manifest_arg = arg
+        } else {
+            println_str("[Velo Error] Unexpected argument '{arg}' in 'pkg add'."); return 1
+        }
+        i += 1
+    }
+
+    if str.len(spec) == 0 {
+        println_str("[Velo Error] 'pkg add' requires a package name.")
+        return 1
+    }
+
+    mut dep_name = spec
+    let slen = str.len(spec)
+    mut at_idx: usize = 0
+    mut has_at = false
+    loop at_idx < slen {
+        if spec[at_idx] == '@' { has_at = true; break }
+        at_idx += 1
+    }
+    if has_at {
+        dep_name = copy_slice_to_string(spec, 0, at_idx)
+        let spec_ver = copy_slice_to_string(spec, at_idx + 1, slen - (at_idx + 1))
+        if str.len(ver_arg) == 0 { ver_arg = spec_ver }
+    }
+
+    if not pkg_is_valid_ident(dep_name) {
+        println_str("[Velo Error] Invalid dependency name '{dep_name}': must match [a-zA-Z_][a-zA-Z0-9_]*."); return 1
+    }
+    if str.len(local_path) > 0 and str.len(git_url) > 0 {
+        println_str("[Velo Error] Cannot combine --local/--path with --git."); return 1
+    }
+
+    let manifest_path = resolve_manifest_path(if str.len(manifest_arg) == 0 { "velo.pkg" } else { manifest_arg })
+    let m = manifest_load(manifest_path)
+    if m.has_error { println_str(m.error_msg); return 1 }
+
+    mut dep_line = ""
+    if str.len(local_path) > 0 {
+        dep_line = dep_name + ": local \"" + pkg_slash_escape(local_path) + "\""
+    } else if str.len(git_url) > 0 {
+        dep_line = dep_name + ": git \"" + git_url + "\""
+        if str.len(git_tag) > 0 { dep_line = dep_line + " @ \"" + git_tag + "\"" }
+    } else {
+        mut req_str = ver_arg
+        if str.len(req_str) == 0 {
+            let reg_url = pkg_resolve_registry_url(reg_override)
+            let idx_url = reg_url + "/" + dep_name + "/index.json"
+            mut err_msg = ""
+            let idx_body = pkg_fetch_url_to_str(idx_url, insecure, @err_msg)
+            if str.len(idx_body) == 0 { println_str(err_msg); return 1 }
+            let latest = pkg_pick_latest_version_from_json(idx_body)
+            if str.len(latest) == 0 {
+                println_str("[Velo Error] No valid versions found for package '{dep_name}' at '{idx_url}'.")
+                return 1
+            }
+            req_str = "^" + latest
+        } else {
+            let req = semver_parse_req(req_str)
+            if not req.is_valid {
+                println_str("[Velo Error] Invalid semver requirement '{req_str}': " + req.error_msg)
+                return 1
+            }
+        }
+        dep_line = dep_name + ": \"" + req_str + "\""
+    }
+
+    let orig_src = fs_read_to_str(manifest_path)
+    if orig_src == null { println_str("[Velo Error] Failed to read {manifest_path}"); return 1 }
+    let updated_src = pkg_rewrite_deps_text(orig_src, dep_name, dep_line, false)
+    let verify_m = manifest_parse(updated_src, manifest_path)
+    if verify_m.has_error { println_str(verify_m.error_msg); return 1 }
+    if not fs_write_str(manifest_path, updated_src) {
+        println_str("[Velo Error] Failed to update {manifest_path}"); return 1
+    }
+    println_str("[Velo] Added dependency '{dep_line}' to {manifest_path}")
+    return 0
+}
+
+// Handles `velo pkg remove <name> [path]`.
+act pkg_remove_run(argc: i32, argv: @string) -> i32 {
+    if argc < 4 {
+        println_str("[Velo Error] 'pkg remove' requires a dependency name.")
+        return 1
+    }
+    let dep_name = argv[3]
+    mut m_path = "velo.pkg"
+    if argc > 4 { m_path = argv[4] }
+    m_path = resolve_manifest_path(m_path)
+
+    let m = manifest_load(m_path)
+    if m.has_error { println_str(m.error_msg); return 1 }
+    if manifest_find_dep(@m, dep_name) == null {
+        println_str("[Velo Error] Dependency '{dep_name}' is not listed in {m_path}.")
+        return 1
+    }
+    let orig_src = fs_read_to_str(m_path)
+    if orig_src == null { println_str("[Velo Error] Failed to read {m_path}"); return 1 }
+    let updated_src = pkg_rewrite_deps_text(orig_src, dep_name, "", true)
+    let verify_m = manifest_parse(updated_src, m_path)
+    if verify_m.has_error { println_str(verify_m.error_msg); return 1 }
+    if not fs_write_str(m_path, updated_src) {
+        println_str("[Velo Error] Failed to write {m_path}"); return 1
+    }
+    println_str("[Velo] Removed dependency '{dep_name}' from {m_path}.")
+    return 0
+}

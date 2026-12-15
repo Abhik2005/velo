@@ -1,0 +1,60 @@
+// URL slugification and string padding utilities.
+use std.mem
+use std.str
+
+act slug_is_alnum(b: u8) -> bool {
+    return (b >= 'a' and b <= 'z') or (b >= 'A' and b <= 'Z') or (b >= '0' and b <= '9')
+}
+
+act slug_lower(b: u8) -> u8 {
+    if b >= 'A' and b <= 'Z' { return b + 32 }
+    return b
+}
+
+// Converts arbitrary text (e.g. "Hello, Velo World! v2") into a clean hyphenated URL slug.
+view act to_slug(text: string) -> string {
+    if text == null { return "" }
+    let n = str.len(text)
+    mut buf: @u8 = mem.alloc(@u8, n + 1)
+    mut count: usize = 0
+    mut prev_dash = true
+    mut i: usize = 0
+    loop i < n {
+        let ch = text[i]
+        if slug_is_alnum(ch) {
+            buf[count] = slug_lower(ch)
+            count += 1
+            prev_dash = false
+        } else if not prev_dash {
+            buf[count] = '-'
+            count += 1
+            prev_dash = true
+        }
+        i += 1
+    }
+    if count > 0 and buf[count - 1] == '-' {
+        count -= 1
+    }
+    buf[count] = 0 as u8
+    return buf as string
+}
+
+// Left-pads `text` with `pad_ch` up to `width` bytes.
+view act pad_left(text: string, width: usize, pad_ch: u8) -> string {
+    let slen = if text == null { 0 as usize } else { str.len(text) }
+    if slen >= width { return if text == null { "" } else { text } }
+    let pad = width - slen
+    mut buf: @u8 = mem.alloc(@u8, width + 1)
+    mut i: usize = 0
+    loop i < pad {
+        buf[i] = pad_ch
+        i += 1
+    }
+    mut j: usize = 0
+    loop j < slen {
+        buf[pad + j] = text[j]
+        j += 1
+    }
+    buf[width] = 0 as u8
+    return buf as string
+}

@@ -1,0 +1,10 @@
+{
+  "name": "ini_config",
+  "description": "Lightweight INI/CFG section and key-value lookup parser",
+  "versions": {
+    "0.1.0": {
+      "url": "https://velo-compiler.github.io/velo/registry/tarballs/ini_config-0.1.0.tar.gz",
+      "sha256": "3dcfb5d345231b2f79d34ba6a3222a63a99cea902c032e09a68e32b17170a5f4"
+    }
+  }
+}

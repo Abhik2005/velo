@@ -1,0 +1,10 @@
+pkg {
+    name: "slug_fmt"
+    version: "0.1.0"
+    entry: "src/lib.vl"
+    description: "URL slugifier and human-readable string formatting utilities"
+    license: "MIT"
+}
+
+deps {
+}

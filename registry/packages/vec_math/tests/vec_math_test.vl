@@ -1,0 +1,17 @@
+use "../src/lib.vl"
+
+test "vec_math 2D/3D vector operations" {
+    let a = vec2_make(3.0, 4.0)
+    let b = vec2_make(1.0, 2.0)
+    let sum = vec2_add(a, b)
+    assert(sum.x == 4.0 and sum.y == 6.0)
+    assert(vec2_len(a) == 5.0)
+    assert(vec2_dot(a, b) == 11.0)
+
+    let x = vec3_make(1.0, 0.0, 0.0)
+    let y = vec3_make(0.0, 1.0, 0.0)
+    let z = vec3_cross(x, y)
+    assert(z.x == 0.0 and z.y == 0.0 and z.z == 1.0)
+    let m = vec2_lerp(vec2_make(10.0, 20.0), vec2_make(20.0, 40.0), 0.25)
+    assert(m.x == 12.5 and m.y == 25.0)
+}

@@ -10,6 +10,8 @@ use "pkg_lock.vl"
 use "pkg_install.vl"
 use "pkg_inspect.vl"
 use "pkg_publish.vl"
+use "pkg_commands.vl"
+use "pkg_scaffold.vl"
 
 // Parses common package command arguments (manifest path, --insecure, --registry).
 act parse_pkg_args(argc: i32, argv: @string, out_insecure: @bool, out_reg: @string) -> string {
@@ -35,38 +37,6 @@ act parse_pkg_args(argc: i32, argv: @string, out_insecure: @bool, out_reg: @stri
     return resolve_manifest_path(m_path)
 }
 
-// Appends manifest link items (libs or flags) to linker StringBuilder.
-act append_pkg_linker_items(sb: @StringBuilder, first: @ManifestStringItem, is_lib: bool) {
-    mut cur = first
-    loop cur != null {
-        if sb.len > 0 { sb_append_char(sb, ' ') }
-        let val = cur.value
-        let vlen = str.len(val)
-        if is_lib {
-            if vlen > 2 and val[0] == '-' and val[1] == 'l' {
-                sb_append_str(sb, val)
-            } else {
-                sb_append_str(sb, "-l")
-                sb_append_str(sb, val)
-            }
-        } else {
-            sb_append_str(sb, val)
-        }
-        cur = cur.next
-    }
-}
-
-// Resolves a directory or file path to a manifest path (defaults to velo.pkg).
-act resolve_manifest_path(input_path: string) -> string {
-    if input_path == null or str.len(input_path) == 0 {
-        return "velo.pkg"
-    }
-    if fs_is_dir(input_path) {
-        return path_join_str(input_path, "velo.pkg")
-    }
-    return input_path
-}
-
 // Resolves default output binary path (bin/<pkg_name>.exe if bin/ exists, else <pkg_name>.exe).
 act resolve_default_output_exe(m_dir: string, pkg_name: string) -> string {
     let bin_dir = path_join_str(m_dir, "bin")
@@ -88,17 +58,28 @@ act handle_pkg_command(argc: i32, argv: @string, unsafe_index: bool) -> i32 {
     }
 
     if sub_cmd == "help" or sub_cmd == "--help" or sub_cmd == "-h" {
-        println_str("Usage:")
-        println_str("  velo pkg check [path]              Validate a velo.pkg manifest and verify velo.lock")
-        println_str("  velo pkg lock [path]               Generate or update velo.lock with dependency hashes")
-        println_str("  velo pkg install [path]            Install and verify dependencies against velo.lock")
-        println_str("  velo pkg update [path]             Update dependencies and regenerate velo.lock")
-        println_str("  velo pkg tree [path]               Display dependency tree")
-        println_str("  velo pkg verify [path]             Verify dependencies and report drift (read-only)")
-        println_str("  velo pkg publish [path]            Package and generate registry index entry to paste")
-        println_str("  velo pkg build [path] [-o <bin>]   Build project defined by velo.pkg")
-        println_str("  velo pkg run [path] [-- args...]   Build and run project defined by velo.pkg")
+        pkg_print_usage()
         return 0
+    }
+
+    if sub_cmd == "init" {
+        return pkg_init_run(argc, argv)
+    }
+
+    if sub_cmd == "add" {
+        return pkg_add_run(argc, argv)
+    }
+
+    if sub_cmd == "remove" {
+        return pkg_remove_run(argc, argv)
+    }
+
+    if sub_cmd == "search" {
+        return pkg_search_run(argc, argv)
+    }
+
+    if sub_cmd == "test" {
+        return pkg_test_run(argc, argv, unsafe_index)
     }
 
     if sub_cmd == "check" {

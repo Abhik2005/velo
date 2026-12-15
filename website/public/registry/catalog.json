@@ -1,0 +1,29 @@
+{
+  "registry": "https://velo-compiler.github.io/velo/registry",
+  "packages": [
+    {
+      "name": "ansi_term",
+      "version": "0.1.0",
+      "description": "Terminal ANSI SGR color and text-styling helpers for Velo CLIs",
+      "license": "MIT"
+    },
+    {
+      "name": "ini_config",
+      "version": "0.1.0",
+      "description": "Lightweight INI/CFG section and key-value lookup parser",
+      "license": "MIT"
+    },
+    {
+      "name": "slug_fmt",
+      "version": "0.1.0",
+      "description": "URL slugifier and human-readable string formatting utilities",
+      "license": "MIT"
+    },
+    {
+      "name": "vec_math",
+      "version": "0.1.0",
+      "description": "Pure-Velo 2D and 3D vector arithmetic and interpolation utilities",
+      "license": "MIT"
+    }
+  ]
+}

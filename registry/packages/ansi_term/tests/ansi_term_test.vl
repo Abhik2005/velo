@@ -1,0 +1,8 @@
+use "../src/lib.vl"
+
+test "ansi_term styles text and computes visible width" {
+    let green = ansi_green("OK")
+    assert(ansi_visible_len(green) == 2)
+    let bold_cyan = ansi_bold(ansi_cyan("velo"))
+    assert(ansi_visible_len(bold_cyan) == 4)
+}

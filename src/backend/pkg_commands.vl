@@ -1,0 +1,376 @@
+// Additional 'velo pkg' commands: help, search, test, shared registry & linker helpers.
+extern act system(cmd: string) -> i32
+extern act velo_host_getenv(key: string) -> string
+extern act velo_host_getpid() -> u32
+
+use std.io
+use std.fs
+use std.json
+use "../common/string_builder.vl"
+use "../common/utils.vl"
+use "../common/manifest.vl"
+use "../common/manifest_resolve.vl"
+use "../common/semver.vl"
+use "driver_cc.vl"
+use "driver_run.vl"
+use "pkg_lock.vl"
+
+// Prints CLI usage manual for `velo pkg`.
+act pkg_print_usage() {
+    println_str("Usage:")
+    println_str("  velo pkg init [path] [--name <p>] [--lib]  Scaffold a new Velo package")
+    println_str("  velo pkg add <pkg> [<ver>] [opts...]       Add a dependency to velo.pkg")
+    println_str("  velo pkg remove <pkg> [path]               Remove a dependency from velo.pkg")
+    println_str("  velo pkg check [path]                      Validate a velo.pkg manifest and verify velo.lock")
+    println_str("  velo pkg lock [path]                       Generate or update velo.lock with dependency hashes")
+    println_str("  velo pkg install [path]                    Install and verify dependencies against velo.lock")
+    println_str("  velo pkg update [path]                     Update dependencies and regenerate velo.lock")
+    println_str("  velo pkg tree [path]                       Display dependency tree")
+    println_str("  velo pkg verify [path]                     Verify dependencies and report drift (read-only)")
+    println_str("  velo pkg publish [path]                    Package and generate registry index entry to paste")
+    println_str("  velo pkg search [query] [opts...]          Search a package registry catalog")
+    println_str("  velo pkg build [path] [-o <bin>]           Build project defined by velo.pkg")
+    println_str("  velo pkg run [path] [-- args...]           Build and run project defined by velo.pkg")
+    println_str("  velo pkg test [path] [--filter <p>]        Run package tests defined under tests/")
+}
+
+// Resolves a directory or file path to a manifest path (defaults to velo.pkg).
+act resolve_manifest_path(input_path: string) -> string {
+    if input_path == null or str.len(input_path) == 0 {
+        return "velo.pkg"
+    }
+    if fs_is_dir(input_path) {
+        return path_join_str(input_path, "velo.pkg")
+    }
+    return input_path
+}
+
+// Appends manifest link items (libs or flags) to linker StringBuilder.
+act append_pkg_linker_items(sb: @StringBuilder, first: @ManifestStringItem, is_lib: bool) {
+    mut cur = first
+    loop cur != null {
+        if sb.len > 0 { sb_append_char(sb, ' ') }
+        let val = cur.value
+        let vlen = str.len(val)
+        if is_lib {
+            if vlen > 2 and val[0] == '-' and val[1] == 'l' {
+                sb_append_str(sb, val)
+            } else {
+                sb_append_str(sb, "-l")
+                sb_append_str(sb, val)
+            }
+        } else {
+            sb_append_str(sb, val)
+        }
+        cur = cur.next
+    }
+}
+
+// Resolves registry base URL (`override` -> `VELO_REGISTRY` -> `"https://pkg.velolang.org"`), trimming trailing '/'.
+act pkg_resolve_registry_url(reg_override: string) -> string {
+    mut reg_url = reg_override
+    if reg_url == null or str.len(reg_url) == 0 {
+        reg_url = velo_host_getenv("VELO_REGISTRY")
+    }
+    if reg_url == null or str.len(reg_url) == 0 {
+        reg_url = "https://pkg.velolang.org"
+    }
+    let n = str.len(reg_url)
+    if n > 0 and reg_url[n - 1] == '/' {
+        return copy_slice_to_string(reg_url, 0, n - 1)
+    }
+    return reg_url
+}
+
+// Fetches text content from an HTTP(S) registry URL via curl, enforcing TLS rules unless `--insecure`.
+act pkg_fetch_url_to_str(url: string, insecure: bool, out_err: @string) -> string {
+    out_err[0] = ""
+    let is_http = str.starts_with(url, "http://")
+    let is_https = str.starts_with(url, "https://")
+    if is_http and not insecure {
+        out_err[0] = "[Velo Error] Plaintext HTTP registry URL '" + url + "' is disallowed without explicit --insecure flag."
+        return ""
+    }
+    if is_http and insecure {
+        println_str("[Velo Warning] Insecure connection to '" + url + "': cleartext HTTP used.")
+    }
+    if is_https and insecure {
+        println_str("[Velo Warning] TLS certificate verification disabled via --insecure for registry '" + url + "'.")
+    }
+
+    if not fs_exists(".velo_cache") { fs_create_dir_all(".velo_cache") }
+    let pid = velo_host_getpid()
+    mut tmp_sb = create_sb(96); sb_append_str(@tmp_sb, ".velo_cache/_pkg_http_"); sb_append_int(@tmp_sb, pid as i32); sb_append_str(@tmp_sb, ".tmp")
+    mut err_sb = create_sb(96); sb_append_str(@err_sb, ".velo_cache/_pkg_herr_"); sb_append_int(@err_sb, pid as i32); sb_append_str(@err_sb, ".tmp")
+    let tmp_file = sb_to_string(@tmp_sb)
+    let err_file = sb_to_string(@err_sb)
+
+    mut cmd_sb = create_sb(512)
+    sb_append_str(@cmd_sb, "curl -sSf -L")
+    if insecure { sb_append_str(@cmd_sb, " -k") }
+    sb_append_char(@cmd_sb, ' ')
+    sb_append_str(@cmd_sb, quote_path(url))
+    sb_append_str(@cmd_sb, " -o ")
+    sb_append_str(@cmd_sb, quote_path(tmp_file))
+    sb_append_str(@cmd_sb, " 2> ")
+    sb_append_str(@cmd_sb, quote_path(err_file))
+    let rc = system(sb_to_string(@cmd_sb))
+
+    mut curl_err = ""
+    if fs_exists(err_file) {
+        let e = fs_read_to_str(err_file)
+        if e != null { curl_err = str.trim(e) }
+        fs_remove_file_str(err_file)
+    }
+    if rc != 0 or not fs_exists(tmp_file) {
+        if fs_exists(tmp_file) { fs_remove_file_str(tmp_file) }
+        out_err[0] = "[Velo Error] Failed to fetch '" + url + "'"
+        if str.len(curl_err) > 0 { out_err[0] = out_err[0] + ": " + curl_err }
+        return ""
+    }
+    let body = fs_read_to_str(tmp_file)
+    fs_remove_file_str(tmp_file)
+    if body == null {
+        out_err[0] = "[Velo Error] Empty response received from '" + url + "'"
+        return ""
+    }
+    return body
+}
+
+// ASCII lowercase byte conversion for case-insensitive matching.
+act ascii_lower_byte(b: u8) -> u8 {
+    if b >= 65 and b <= 90 { return b + 32 }
+    return b
+}
+
+// Case-insensitive substring test.
+act pkg_contains_ci(haystack: string, needle: string) -> bool {
+    if needle == null or str.len(needle) == 0 { return true }
+    if haystack == null { return false }
+    let hlen = str.len(haystack)
+    let nlen = str.len(needle)
+    if nlen > hlen { return false }
+    mut i: usize = 0
+    loop i <= hlen - nlen {
+        mut j: usize = 0
+        mut match_ok = true
+        loop j < nlen {
+            if ascii_lower_byte(haystack[i + j]) != ascii_lower_byte(needle[j]) {
+                match_ok = false
+                break
+            }
+            j += 1
+        }
+        if match_ok { return true }
+        i += 1
+    }
+    return false
+}
+
+// Picks the highest valid semver key from `<reg>/<name>/index.json`.
+act pkg_pick_latest_version_from_json(index_body: string) -> string {
+    mut doc = json_parse_doc_str(index_body, 65536)
+    if doc.root == null or doc.root.kind != JSON_OBJECT {
+        json_doc_free(@doc)
+        return ""
+    }
+    mut versions_obj: @JsonValue = json_obj_get_str(doc.root, "versions")
+    if versions_obj == null or versions_obj.kind != JSON_OBJECT {
+        versions_obj = doc.root
+    }
+    mut best_ver = SemVer{ major: -1, minor: -1, patch: -1, is_valid: false }
+    mut best_key = ""
+    mut cur = versions_obj.first_child
+    loop cur != null {
+        let ver_key = json_slice_to_str(cur.key)
+        if str.len(ver_key) > 0 and cur.kind == JSON_OBJECT {
+            let parsed = semver_parse(ver_key)
+            if parsed.is_valid {
+                if not best_ver.is_valid or semver_cmp(@parsed, @best_ver) > 0 {
+                    best_ver = parsed
+                    best_key = ver_key
+                }
+            }
+        }
+        cur = cur.next
+    }
+    json_doc_free(@doc)
+    return best_key
+}
+
+// Appends one JSON object item `{name, version, description}` for `pkg search --json`.
+act pkg_append_search_json_item(sb: @StringBuilder, pname: string, pver: string, pdesc: string) {
+    sb_append_char(sb, '{')
+    sb_append_str(sb, "\"name\":\""); sb_append_str(sb, pname)
+    sb_append_str(sb, "\",\"version\":\""); sb_append_str(sb, pver)
+    sb_append_str(sb, "\",\"description\":\""); sb_append_str(sb, pdesc)
+    sb_append_str(sb, "\"")
+    sb_append_char(sb, '}')
+}
+
+// Handles `velo pkg search [query] [--registry <url>] [--insecure] [--json]`.
+act pkg_search_run(argc: i32, argv: @string) -> i32 {
+    mut query = ""
+    mut reg_override = ""
+    mut insecure = false
+    mut json_out = false
+
+    mut i: i32 = 3
+    loop i < argc {
+        let arg = argv[i]
+        if arg == "--insecure" { insecure = true }
+        else if arg == "--json" { json_out = true }
+        else if arg == "--registry" and i + 1 < argc { reg_override = argv[i + 1]; i += 1 }
+        else if str.starts_with(arg, "--registry=") { reg_override = copy_slice_to_string(arg, 11, str.len(arg) - 11) }
+        else if str.len(query) == 0 and not str.starts_with(arg, "-") { query = arg }
+        else { println_str("[Velo Error] Unknown or unexpected argument '{arg}' in 'pkg search'."); return 1 }
+        i += 1
+    }
+
+    let reg_url = pkg_resolve_registry_url(reg_override)
+    let catalog_url = reg_url + "/catalog.json"
+    mut err_msg = ""
+    let catalog_body = pkg_fetch_url_to_str(catalog_url, insecure, @err_msg)
+
+    if str.len(catalog_body) == 0 {
+        if str.starts_with(catalog_url, "http://") and not insecure {
+            println_str(err_msg)
+            return 1
+        }
+        // Fallback: probe <reg>/<query>/index.json for direct single-package static registries
+        if str.len(query) > 0 and not str.contains(query, "/") and not str.contains(query, "\\") and not str.contains(query, "..") {
+            let idx_url = reg_url + "/" + query + "/index.json"
+            mut idx_err = ""
+            let idx_body = pkg_fetch_url_to_str(idx_url, insecure, @idx_err)
+            if str.len(idx_body) > 0 {
+                let latest = pkg_pick_latest_version_from_json(idx_body)
+                if str.len(latest) > 0 {
+                    mut d2 = json_parse_doc_str(idx_body, 65536)
+                    let desc = if d2.root != null { json_slice_to_str(json_obj_get_str_val(d2.root, "description", "")) } else { "" }
+                    if d2.root != null { json_doc_free(@d2) }
+                    if json_out {
+                        mut single_sb = create_sb(128)
+                        sb_append_char(@single_sb, '[')
+                        pkg_append_search_json_item(@single_sb, query, latest, desc)
+                        sb_append_char(@single_sb, ']')
+                        println_str(sb_to_string(@single_sb))
+                    } else {
+                        println_str("{query}  v{latest}  {desc}")
+                    }
+                    return 0
+                }
+            }
+        }
+        println_str(err_msg)
+        return 1
+    }
+
+    mut doc = json_parse_doc_str(catalog_body, 65536)
+    if doc.root == null {
+        json_doc_free(@doc)
+        println_str("[Velo Error] Invalid JSON in registry catalog from '" + catalog_url + "'")
+        return 1
+    }
+    mut arr: @JsonValue = doc.root
+    if doc.root.kind == JSON_OBJECT {
+        arr = json_obj_get_str(doc.root, "packages")
+    }
+    if arr == null or arr.kind != JSON_ARRAY {
+        json_doc_free(@doc)
+        println_str("[Velo Error] Registry catalog missing 'packages' array.")
+        return 1
+    }
+
+    mut matches: usize = 0
+    mut j_sb = create_sb(256)
+    sb_append_char(@j_sb, '[')
+    mut cur = arr.first_child
+    loop cur != null {
+        if cur.kind == JSON_OBJECT {
+            let pname = json_slice_to_str(json_obj_get_str_val(cur, "name", ""))
+            let pver = json_slice_to_str(json_obj_get_str_val(cur, "version", ""))
+            let pdesc = json_slice_to_str(json_obj_get_str_val(cur, "description", ""))
+            if str.len(pname) > 0 and (pkg_contains_ci(pname, query) or pkg_contains_ci(pdesc, query)) {
+                if json_out {
+                    if matches > 0 { sb_append_char(@j_sb, ',') }
+                    pkg_append_search_json_item(@j_sb, pname, pver, pdesc)
+                } else {
+                    if str.len(pdesc) > 0 { println_str("{pname}  v{pver}  - {pdesc}") }
+                    else { println_str("{pname}  v{pver}") }
+                }
+                matches += 1
+            }
+        }
+        cur = cur.next
+    }
+    json_doc_free(@doc)
+    if json_out {
+        sb_append_char(@j_sb, ']')
+        println_str(sb_to_string(@j_sb))
+    } else if matches == 0 {
+        println_str("No packages matching '{query}' found in registry.")
+    }
+    return 0
+}
+
+// Handles `velo pkg test [path] [--filter|-k <pat>] [--cc <cc>] [--debug|--release]`.
+act pkg_test_run(argc: i32, argv: @string, unsafe_index: bool) -> i32 {
+    mut manifest_arg = ""
+    mut filter_arg = ""
+    mut cc = "gcc"
+    mut debug_mode = false
+    mut release_mode = false
+    mut opt_level = ""
+    mut linker_sb = create_sb(256)
+
+    mut i: i32 = 3
+    loop i < argc {
+        let arg = argv[i]
+        if arg == "--cc" and i + 1 < argc { cc = argv[i + 1]; i += 1 }
+        else if str.starts_with(arg, "--cc=") { cc = copy_slice_to_string(arg, 5, str.len(arg) - 5) }
+        else if arg == "--debug" { debug_mode = true }
+        else if arg == "--release" { release_mode = true }
+        else if (arg == "--filter" or arg == "-k") and i + 1 < argc { filter_arg = argv[i + 1]; i += 1 }
+        else if arg == "-O" and i + 1 < argc { opt_level = argv[i + 1]; i += 1 }
+        else if str.len(arg) > 2 and arg[0] == '-' and arg[1] == 'O' { opt_level = copy_slice_to_string(arg, 2, str.len(arg) - 2) }
+        else if arg != "--unsafe-shelf-index" and arg != "--unsafe-array-index" and arg != "--unsafe-index" and str.len(manifest_arg) == 0 and not str.starts_with(arg, "-") {
+            manifest_arg = arg
+        }
+        i += 1
+    }
+
+    if not is_supported_cc_backend(cc) {
+        println_str("[Velo Error] Unknown C compiler backend '{cc}'. Expected 'gcc', 'clang', or 'cl'.")
+        return 1
+    }
+    if debug_mode and release_mode {
+        println_str("[Velo Error] Cannot specify both --debug and --release")
+        return 1
+    }
+
+    let manifest_path = resolve_manifest_path(if str.len(manifest_arg) == 0 { "velo.pkg" } else { manifest_arg })
+    let m = manifest_load(manifest_path)
+    if m.has_error { println_str(m.error_msg); return 1 }
+
+    let m_dir = path_dirname_to_str(manifest_path)
+    let lock_path = path_join_str(m_dir, "velo.lock")
+    if fs_exists(lock_path) {
+        let lock = lockfile_load(lock_path)
+        if lock.has_error { println_str(lock.error_msg); return 1 }
+        if not verify_lockfile_integrity(@m, m_dir, @lock) { return 1 }
+    }
+
+    append_pkg_linker_items(@linker_sb, m.link.first_lib, true)
+    append_pkg_linker_items(@linker_sb, m.link.first_flag, false)
+    let linker_flags = sb_to_string(@linker_sb)
+    let opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level)
+
+    let tests_dir = path_join_str(m_dir, "tests")
+    let test_target = if fs_is_dir(tests_dir) { tests_dir } else { m_dir }
+    println_str("[Velo] Running tests for package '{m.pkg.name}' v{m.pkg.version}...")
+    mut rc: i32 = 0
+    zone {
+        rc = test_target_opts(test_target, unsafe_index, opt_flags, linker_flags, filter_arg, cc, false)
+    }
+    return rc
+}

@@ -1,0 +1,10 @@
+{
+  "name": "slug_fmt",
+  "description": "URL slugifier and human-readable string formatting utilities",
+  "versions": {
+    "0.1.0": {
+      "url": "https://velo-compiler.github.io/velo/registry/tarballs/slug_fmt-0.1.0.tar.gz",
+      "sha256": "46a37a139ce5cb3388b4c87ebf2f6faa99ee26d5759518a4f81b6470538d2808"
+    }
+  }
+}

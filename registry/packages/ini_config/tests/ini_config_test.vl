@@ -1,0 +1,11 @@
+use "../src/lib.vl"
+
+test "ini_config reads top-level and section keys" {
+    let cfg = "# comment\napp = \"velo\"\n[server]\nhost = 127.0.0.1\nport = 8080\n\n[db]\nuser = admin ; inline ok\n"
+    assert(ini_get(cfg, "", "app", "") == "velo")
+    assert(ini_get(cfg, "server", "host", "") == "127.0.0.1")
+    assert(ini_get(cfg, "server", "port", "") == "8080")
+    assert(ini_get(cfg, "server", "missing", "fallback") == "fallback")
+    assert(ini_has(cfg, "server", "host"))
+    assert(not ini_has(cfg, "db", "password"))
+}

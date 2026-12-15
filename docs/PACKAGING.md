@@ -14,6 +14,28 @@ The Velo package ecosystem is built on four core principles:
 
 ---
 
+## 1.5 Catalog Index (`catalog.json`) & Hosted Community Registry
+
+In addition to per-package `<registry-root>/<name>/index.json` endpoints, a static registry provides a searchable top-level catalog at `<registry-root>/catalog.json`:
+
+```json
+{
+  "registry": "https://velo-compiler.github.io/velo/registry",
+  "packages": [
+    {
+      "name": "ini_config",
+      "version": "0.1.0",
+      "description": "Lightweight INI/CFG section and key-value lookup parser",
+      "license": "MIT"
+    }
+  ]
+}
+```
+
+The repository bundles starter community packages (`ini_config`, `ansi_term`, `vec_math`, `slug_fmt`) under `registry/packages/`, built deterministically into `website/public/registry/` via `scripts/build_registry.py` so `https://velo-compiler.github.io/velo/registry` serves a ready-to-use static registry.
+
+---
+
 ## 2. Registry Index Format (`index.json`)
 
 ### 2.1 Endpoint URL Layout
@@ -115,3 +137,16 @@ Publishing a package does not require API keys or server credentials:
 1. Run `velo pkg publish` (Phase 72.6) to archive `src/` and `std/` into a `.tar.gz` archive.
 2. The compiler calculates the archive's SHA-256 digest and prints the corresponding JSON block.
 3. Submit a Pull Request updating `<name>/index.json` in the registry repository.
+
+---
+
+## 6. Developer CLI Workflow (`init`, `add`, `remove`, `search`, `test`)
+
+Velo packages support end-to-end creation, dependency editing, discovery, testing, and importing:
+
+* `velo pkg init [path] [--name <pkg>] [--lib]`: Scaffolds `velo.pkg`, `src/main.vl` (or `src/lib.vl` with `--lib`), and `tests/<pkg>_test.vl`.
+* `velo pkg search [query] [--registry <url>] [--insecure] [--json]`: Searches `<registry>/catalog.json` (with fallback probe to `<registry>/<query>/index.json`).
+* `velo pkg add <pkg[@ver]> [<ver>] [--local <dir>|--git <url> [--tag <t>]] [--registry <url>] [--insecure]`: Adds or updates a dependency entry in `velo.pkg`; when version is omitted, resolves the latest semver version from the registry.
+* `velo pkg remove <pkg> [path]`: Removes a dependency entry from `velo.pkg`.
+* `velo pkg test [path] [--filter <pat>] [--cc <cc>] [--debug|--release]`: Verifies `velo.lock` if present and runs all test files in `tests/`.
+* **Transparent Dependency Imports**: Installed dependencies (`local` paths or `.velo_cache/deps/<name>`) can be imported directly via `use <pkg_name>`, `use "<pkg_name>"`, `use <pkg_name>.<sub>`, or `use "<pkg_name>/sub.vl"`, automatically resolving the target package's `entry` in `velo.pkg`.

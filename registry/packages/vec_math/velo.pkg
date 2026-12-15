@@ -1,0 +1,10 @@
+pkg {
+    name: "vec_math"
+    version: "0.1.0"
+    entry: "src/lib.vl"
+    description: "Pure-Velo 2D and 3D vector arithmetic and interpolation utilities"
+    license: "MIT"
+}
+
+deps {
+}

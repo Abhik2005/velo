@@ -1,0 +1,36 @@
+// Pure-Velo 2D and 3D floating-point vector helpers.
+use std.math
+
+view data Vec2 {
+    x: f64
+    y: f64
+}
+
+view data Vec3 {
+    x: f64
+    y: f64
+    z: f64
+}
+
+view act vec2_make(x: f64, y: f64) -> Vec2 { return Vec2{ x: x, y: y } }
+view act vec2_add(a: Vec2, b: Vec2) -> Vec2 { return Vec2{ x: a.x + b.x, y: a.y + b.y } }
+view act vec2_sub(a: Vec2, b: Vec2) -> Vec2 { return Vec2{ x: a.x - b.x, y: a.y - b.y } }
+view act vec2_scale(v: Vec2, s: f64) -> Vec2 { return Vec2{ x: v.x * s, y: v.y * s } }
+view act vec2_dot(a: Vec2, b: Vec2) -> f64 { return a.x * b.x + a.y * b.y }
+view act vec2_len(v: Vec2) -> f64 { return math.sqrt(vec2_dot(v, v)) }
+
+view act vec3_make(x: f64, y: f64, z: f64) -> Vec3 { return Vec3{ x: x, y: y, z: z } }
+view act vec3_add(a: Vec3, b: Vec3) -> Vec3 { return Vec3{ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+view act vec3_dot(a: Vec3, b: Vec3) -> f64 { return a.x * b.x + a.y * b.y + a.z * b.z }
+
+view act vec3_cross(a: Vec3, b: Vec3) -> Vec3 {
+    return Vec3{
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x
+    }
+}
+
+view act vec2_lerp(a: Vec2, b: Vec2, t: f64) -> Vec2 {
+    return Vec2{ x: lerp_f64(a.x, b.x, t), y: lerp_f64(a.y, b.y, t) }
+}

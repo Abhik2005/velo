@@ -1,0 +1,10 @@
+pkg {
+    name: "ini_config"
+    version: "0.1.0"
+    entry: "src/lib.vl"
+    description: "Lightweight INI/CFG section and key-value lookup parser"
+    license: "MIT"
+}
+
+deps {
+}

@@ -78,7 +78,8 @@ that core and a usable product.
 | **83** | Documentation and Claims Integrity | P1 | yes | 6 | 3 |
 | **84** | Ecosystem, Governance, Showcase | P2 | **COMPLETED** | 5 | 5 |
 | **85** | Recorded Residual Limitations | P2 | **COMPLETED** | 4 | 4 |
-| **86** | Freestanding & Bare-Metal Kernel Target | P1 | no | 7 | 7 |
+| **86** | Freestanding & Bare-Metal Kernel Target | P1 | **COMPLETED** | 7 | 7 |
+| **87** | Package CLI Workflow & Static Registry | P1 | **COMPLETED** | 2 | 1 |
 
 ## 4. Recommended Execution Waves
 
@@ -3953,6 +3954,55 @@ Velo currently targets hosted OS environments exclusively (Windows Tier 1; Linux
 - [x] A kernel written in Velo (`examples/kernel_hello/`) compiles via `velo build --freestanding` (or `emit-c --freestanding` + `-c`) with `gcc`/`clang -ffreestanding -nostdlib -Werror` cleanly with zero libc dependencies.
 - [x] `tests/test_freestanding_kernel.py` passes in CI, verifying zero `<stdio.h>`/`<stdlib.h>`/`malloc` symbols in freestanding C output and ELF/object linkage with `boot.S` + `linker.ld`.
 - [x] Compiler determinism (`Gen2 == Gen3` SHA-256), 400-line file ceiling (`scripts/count_lines.py`), and hosted test suite remain 100% green.
+
+---
+
+# Phase 87: Package CLI Workflow & Static Registry (P1) - COMPLETED ✅
+
+## Defect
+
+While Velo supported `velo pkg check/lock/install/update/tree/verify/publish/build/run`, three key usability pieces blocked day-to-day multi-package projects: (1) missing `velo pkg init`, `add`, `remove`, `search`, and `test` workflow commands (`SPECIFICATION.md` already listed `init`/`add`/`test`), (2) `src/backend/driver.vl` only resolved `std.*` and relative file paths without resolving installed `.velo_cache/deps/<pkg>` or `local` manifest dependencies on `use <pkg>`, and (3) no starter packages or static registry catalog (`catalog.json` + `<pkg>/index.json` + tarballs) existed in-tree to seed a working registry.
+
+## Security Invariants
+
+- **I87.1** `velo pkg search` and `velo pkg add` enforce TLS verification by default and reject cleartext `http://` registry URLs unless `--insecure` is explicitly passed (matching Invariants I72.3 and I73.5).
+- **I87.2** `velo pkg add` and `remove` re-validate the rewritten `velo.pkg` via `manifest_parse` before overwriting disk, failing closed on invalid package identifiers or semver ranges without corrupting existing manifests.
+
+## Tasks
+
+**87.1 [COMPLETED] ✅** Implement `velo pkg init`, `add`, `remove`, `search`, and `test` plus transparent `.velo_cache/deps/<pkg>` / `local` dependency import resolution (`src/backend/pkg_commands.vl`, `pkg_scaffold.vl`, `pkg_manifest_edit.vl`, `pkg_dep_import.vl`, `driver_pkg.vl`, `driver.vl`, `src/cli_cmd.vl`).
+
+- *Former Defect:*
+  Creating a new project, adding/removing dependencies, searching a registry catalog, running package tests (`velo pkg test`), and importing an installed dependency via `use <pkg>` or `use "<pkg>"` all required manual file edits and hardcoded `../.velo_cache/deps/...` relative paths.
+- *Fix Applied:*
+  - Added `src/backend/pkg_commands.vl` implementing `pkg_print_usage`, `pkg_search_run` (`catalog.json` search with `--json` output and `<reg>/<query>/index.json` fallback probe), `pkg_test_run` (`velo.lock` integrity gate + `test_target_opts` over `tests/`), and shared HTTPS/TLS `curl` registry helpers.
+  - Added `src/backend/pkg_manifest_edit.vl` and `src/backend/pkg_scaffold.vl` implementing `velo pkg init [--lib] [--name <pkg>]`, `velo pkg add <pkg[@ver]> [--local|--git|--tag|--registry|--insecure]` (auto-selecting latest registry semver `^<ver>` when omitted and safely updating existing entries in-place), and `velo pkg remove <pkg>`.
+  - Added `src/backend/pkg_dep_import.vl` and wired `resolve_local_or_pkg_import` into `src/backend/driver.vl` so `use pkg`, `use "pkg"`, `use pkg.sub`, and `use "pkg/sub.vl"` resolve automatically against local and `.velo_cache/deps/` dependencies declared in enclosing `velo.pkg` files.
+- *Residual Limitation:*
+  `pkg_test_run` executes tests inside `tests/` (or root when `tests/` is absent) using the existing `test_target_opts` runner; transitive registry dependency installation still relies on `pkg_lock.vl` / `pkg_install.vl` rules (`VELO-SEMVER`), and `tests/test_pkg_semver.py` has a pre-existing failure under Phase 77 privacy enforcement on un-exported `semver.vl` symbols.
+- *Verification:*
+  - `tests/test_pkg_commands.py`: **4 passed** (`pkg init` app + `--lib`, `pkg add` semver/local/git/update/reject + `pkg remove`, `pkg search` text/JSON/fallback/HTTP-block + `pkg add`/`pkg install` + `use ini_tiny` execution, and `pkg test` `--filter`/failure exit codes).
+  - Rebuilt self-hosted compiler (`Gen2 == Gen3` SHA-256 `7F85B7CD41474678B8FC9BC6CB39B165B204B8F00C9D50D27568021D676AC7D4`), synced `bootstrap.c` and `website/public/bootstrap.c`, and passed `scripts/count_lines.py` (`<= 399` lines) + `scripts/check_formatting.py --changed`.
+
+**87.2 [COMPLETED] ✅** Create starter package ecosystem (`registry/packages/`: `ini_config`, `ansi_term`, `vec_math`, `slug_fmt`), deterministic static registry generator (`scripts/build_registry.py`), static Pages artifacts (`website/public/registry/`), and `docs/PACKAGING.md` + `tests/test_static_registry.py` verification.
+
+- *Former Defect:*
+  No reusable starter packages or static registry artifacts (`catalog.json`, `<pkg>/index.json`, tarballs) existed in-tree to test or host a live Velo registry.
+- *Fix Applied:*
+  - Created four zero-external-dep starter Velo packages under `registry/packages/` (`ini_config`, `ansi_term`, `vec_math`, `slug_fmt`), each with `velo.pkg`, `src/lib.vl`, and `tests/*_test.vl`.
+  - Implemented `scripts/build_registry.py` to test every package (`velo pkg check` + `velo pkg test`), emit reproducible gzip/ustar tarballs (`mtime=0`), compute SHA-256 hashes, and generate `<name>/index.json` + top-level `catalog.json` into `website/public/registry/` (default base URL `https://velo-compiler.github.io/velo/registry`) with `--check` drift enforcement.
+  - Updated `docs/PACKAGING.md` documenting `catalog.json`, starter packages, and the full `init`/`add`/`remove`/`search`/`test` CLI workflow.
+- *Residual Limitation:*
+  Static registry tarballs are generated with the default `https://velo-compiler.github.io/velo/registry` base URL until a dedicated custom domain (`https://pkg.velolang.org`) is provisioned; `test_end_to_end_consumer_uses_all_registry_packages` serves a temporary `--base-url http://127.0.0.1:<port>` copy over localhost HTTP with `--insecure`.
+- *Verification:*
+  - `python scripts/build_registry.py` and `python scripts/build_registry.py --check`: built and verified all 4 starter packages cleanly.
+  - `tests/test_static_registry.py`: **3 passed** (committed `website/public/registry/` SHA-256 parity check, `velo pkg test` across all 4 packages, and full end-to-end `pkg search` -> `pkg init` -> `pkg add` -> `pkg install` -> `use ...` -> `pkg run` across all 4 packages).
+
+## Phase Exit Criteria
+
+- [x] `velo pkg init`, `add`, `remove`, `search`, and `test` pass full end-to-end tests alongside transparent `use <pkg>` dependency resolution.
+- [x] All starter packages pass `velo pkg test`, and `scripts/build_registry.py --check` certifies deterministic `website/public/registry/` artifacts.
+- [x] Compiler determinism (`Gen2 == Gen3` SHA-256), 400-line ceiling, formatting, and test suites pass.
 
 ---
 

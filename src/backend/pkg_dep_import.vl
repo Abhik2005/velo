@@ -1,0 +1,153 @@
+// Resolves package dependency imports (`use "pkg"`, `use pkg`, `use "pkg/sub.vl"`, `use pkg.sub`)
+// against local dependencies in `velo.pkg` and cached dependencies in `.velo_cache/deps/`.
+use std.fs
+use std.mem
+use "../common/string_builder.vl"
+use "../common/utils.vl"
+use "../common/manifest.vl"
+use "platform_resolve.vl"
+
+// Splits `mod_path` into package name prefix and optional relative subpath ("" if root import).
+act pkg_split_import_name(mod_path: string, out_sub: @string) -> string {
+    out_sub[0] = ""
+    if mod_path == null { return "" }
+    let n = str.len(mod_path)
+    mut i: usize = 0
+    loop i < n {
+        if mod_path[i] == '/' {
+            let pkg = copy_slice_to_string(mod_path, 0, i)
+            out_sub[0] = copy_slice_to_string(mod_path, i + 1, n - (i + 1))
+            return pkg
+        }
+        i += 1
+    }
+    if not str.ends_with(mod_path, ".vl") {
+        mut d: usize = 0
+        loop d < n {
+            if mod_path[d] == '.' {
+                let pkg = copy_slice_to_string(mod_path, 0, d)
+                mut sub_sb = create_sb(n - d + 8)
+                mut k: usize = d + 1
+                loop k < n {
+                    if mod_path[k] == '.' { sb_append_char(@sub_sb, '/') }
+                    else { sb_append_char(@sub_sb, mod_path[k]) }
+                    k += 1
+                }
+                sb_append_str(@sub_sb, ".vl")
+                out_sub[0] = sb_to_string(@sub_sb)
+                return pkg
+            }
+            d += 1
+        }
+    }
+    return mod_path
+}
+
+// Walks upward from `start_dir` (up to 5 parent hops) returning the enclosing project directory
+// containing `velo.pkg`, or "" if none is found.
+act pkg_find_enclosing_root(start_dir: string) -> string {
+    mut cur = start_dir
+    if cur == null or str.len(cur) == 0 { cur = "." }
+    mut hops: usize = 0
+    loop hops < 5 {
+        let m_path = path_join_str(cur, "velo.pkg")
+        if fs_exists(m_path) {
+            return cur
+        }
+        let next = if cur == "." { ".." } else { path_join_str(cur, "..") }
+        let norm_cur = path_normalize_str(cur)
+        let norm_next = path_normalize_str(next)
+        if norm_next == norm_cur { break }
+        cur = norm_next
+        hops += 1
+    }
+    if fs_exists("velo.pkg") { return "." }
+    return ""
+}
+
+// Finds the dependency directory on disk inside `proj_dir` for `pkg_name`, or "" if unavailable.
+act pkg_locate_dep_dir(proj_dir: string, pkg_name: string) -> string {
+    if str.len(proj_dir) == 0 or str.len(pkg_name) == 0 { return "" }
+    let manifest_path = path_join_str(proj_dir, "velo.pkg")
+    if fs_exists(manifest_path) {
+        let m = manifest_load(manifest_path)
+        if not m.has_error {
+            let dep = manifest_find_dep(@m, pkg_name)
+            if dep != null and dep.kind == "local" and str.len(dep.source) > 0 {
+                let is_abs = str.starts_with(dep.source, "/") or str.starts_with(dep.source, "\\") or (str.len(dep.source) > 2 and dep.source[1] == ':')
+                let local_dir = if is_abs or proj_dir == "." { dep.source } else { path_join_str(proj_dir, dep.source) }
+                if fs_is_dir(local_dir) { return path_normalize_str(local_dir) }
+            }
+        }
+    }
+    let cached = path_join_str(proj_dir, path_join_str(".velo_cache/deps", pkg_name))
+    if fs_is_dir(cached) { return path_normalize_str(cached) }
+    return ""
+}
+
+// Resolves a dependency file inside `dep_dir` given optional `sub_path`.
+act pkg_resolve_entry_in_dep(dep_dir: string, sub_path: string) -> string {
+    if str.len(sub_path) == 0 {
+        let dep_pkg = path_join_str(dep_dir, "velo.pkg")
+        if fs_exists(dep_pkg) {
+            let dm = manifest_load(dep_pkg)
+            if not dm.has_error and str.len(dm.pkg.entry) > 0 {
+                let entry = path_join_str(dep_dir, dm.pkg.entry)
+                if file_or_variant_exists(entry) { return entry }
+            }
+        }
+        let lib_cand = path_join_str(dep_dir, "src/lib.vl")
+        if file_or_variant_exists(lib_cand) { return lib_cand }
+        let main_cand = path_join_str(dep_dir, "src/main.vl")
+        if file_or_variant_exists(main_cand) { return main_cand }
+        return ""
+    }
+
+    let c1 = path_join_str(dep_dir, sub_path)
+    if file_or_variant_exists(c1) { return c1 }
+    if not str.ends_with(sub_path, ".vl") {
+        let c1v = c1 + ".vl"
+        if file_or_variant_exists(c1v) { return c1v }
+    }
+    let src_dir = path_join_str(dep_dir, "src")
+    let c2 = path_join_str(src_dir, sub_path)
+    if file_or_variant_exists(c2) { return c2 }
+    if not str.ends_with(sub_path, ".vl") {
+        let c2v = c2 + ".vl"
+        if file_or_variant_exists(c2v) { return c2v }
+    }
+    return ""
+}
+
+// Resolves a non-std module import relative to `dir`, falling back to `velo.pkg` dependencies.
+act resolve_local_or_pkg_import(dir: string, mod_path: string) -> string {
+    let rel = path_join_str(dir, mod_path)
+    if file_or_variant_exists(rel) { return rel }
+    if mod_path == null or str.len(mod_path) == 0 { return rel }
+    if mod_path[0] == '.' or mod_path[0] == '/' or mod_path[0] == '\\' { return rel }
+
+    mut sub_path = ""
+    let pkg_name = pkg_split_import_name(mod_path, @sub_path)
+    if str.len(pkg_name) == 0 { return rel }
+
+    // Walk up past nested dependency manifests to find a matching dependency root.
+    mut scan_dir = dir
+    if scan_dir == null or str.len(scan_dir) == 0 { scan_dir = "." }
+    mut depth: usize = 0
+    loop depth < 4 {
+        let proj_root = pkg_find_enclosing_root(scan_dir)
+        if str.len(proj_root) == 0 { break }
+        let dep_dir = pkg_locate_dep_dir(proj_root, pkg_name)
+        if str.len(dep_dir) > 0 {
+            let found = pkg_resolve_entry_in_dep(dep_dir, sub_path)
+            if str.len(found) > 0 { return path_normalize_str(found) }
+        }
+        let parent = if proj_root == "." { ".." } else { path_join_str(proj_root, "..") }
+        let norm_root = path_normalize_str(proj_root)
+        let norm_parent = path_normalize_str(parent)
+        if norm_parent == norm_root { break }
+        scan_dir = norm_parent
+        depth += 1
+    }
+    return rel
+}

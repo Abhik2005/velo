@@ -1,0 +1,10 @@
+{
+  "name": "ansi_term",
+  "description": "Terminal ANSI SGR color and text-styling helpers for Velo CLIs",
+  "versions": {
+    "0.1.0": {
+      "url": "https://velo-compiler.github.io/velo/registry/tarballs/ansi_term-0.1.0.tar.gz",
+      "sha256": "ca83c63db086d3158961e3cf4caed44a501c613e620585a2624adc48bf100e5c"
+    }
+  }
+}

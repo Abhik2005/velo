@@ -57,8 +57,6 @@ typedef struct DeferNode DeferNode;
 typedef struct Sha256State Sha256State;
 typedef struct Sha512State Sha512State;
 typedef struct ChaCha20Poly1305Handle ChaCha20Poly1305Handle;
-typedef struct VisitedFile VisitedFile;
-typedef struct CompilerDriver CompilerDriver;
 typedef struct JsonToken JsonToken;
 typedef struct JsonLexer JsonLexer;
 typedef struct JsonValue JsonValue;
@@ -77,6 +75,8 @@ typedef struct DependencySpec DependencySpec;
 typedef struct LinkConfig LinkConfig;
 typedef struct PackageManifest PackageManifest;
 typedef struct ManifestLexer ManifestLexer;
+typedef struct VisitedFile VisitedFile;
+typedef struct CompilerDriver CompilerDriver;
 typedef struct LockEntry LockEntry;
 typedef struct LockFile LockFile;
 typedef struct LspDoc LspDoc;
@@ -685,20 +685,6 @@ struct ChaCha20Poly1305Handle {
     bool used;
 };
 
-struct VisitedFile {
-    const char* path;
-    VisitedFile* next;
-};
-
-struct CompilerDriver {
-    VisitedFile* first_visited;
-    size_t error_count;
-    StmtNode* first_decl;
-    StmtNode* last_decl;
-    size_t total_decls;
-    bool is_freestanding;
-};
-
 struct JsonToken {
     int32_t kind;
     StrSlice slice;
@@ -823,6 +809,20 @@ struct ManifestLexer {
     bool has_error;
     const char* error_msg;
     const char* filename;
+};
+
+struct VisitedFile {
+    const char* path;
+    VisitedFile* next;
+};
+
+struct CompilerDriver {
+    VisitedFile* first_visited;
+    size_t error_count;
+    StmtNode* first_decl;
+    StmtNode* last_decl;
+    size_t total_decls;
+    bool is_freestanding;
 };
 
 struct LockEntry {
@@ -1022,13 +1022,17 @@ extern int32_t strcmp(const char* s1, const char* s2);
 extern int32_t system(const char* cmd);
 extern const char* velo_host_platform(void);
 extern const char* velo_host_getenv(const char* key);
+extern int32_t system(const char* cmd);
+extern const char* velo_host_getenv(const char* key);
 extern int32_t velo_capture_begin(const char* path);
 extern int32_t velo_capture_end(void);
 extern uint32_t velo_host_getpid(void);
 extern int32_t system(const char* cmd);
+extern int32_t system(const char* cmd);
 extern const char* velo_host_getenv(const char* key);
 extern int32_t system(const char* cmd);
-extern int32_t system(const char* cmd);
+extern const char* velo_host_getenv(const char* key);
+extern uint32_t velo_host_getpid(void);
 extern const char* velo_host_getenv(const char* key);
 
 #line 5 "src/main.vl"
@@ -2746,50 +2750,6 @@ const char* existing_variant_path(const char* neutral_path, const char* platform
 bool foreign_variant_exists(const char* neutral_path, const char* platform);
 const char* foreign_variant_name(const char* neutral_path, const char* platform);
 bool file_or_variant_exists(const char* path);
-void init_driver(CompilerDriver* d);
-bool is_file_visited(CompilerDriver* d, const char* path);
-void mark_file_visited(CompilerDriver* d, const char* path);
-bool is_windows_platform(void);
-bool should_skip_platform_file(const char* path);
-const char* resolve_platform_source_path(const char* path);
-bool is_std_module(const char* mod_path);
-const char* std_module_to_rel_path(const char* mod_path);
-const char* resolve_binary_relative_std(const char* rel_file);
-const char* resolve_std_module_path(const char* dir, const char* mod_path);
-void load_file_and_deps_ex(CompilerDriver* d, const char* raw_path, bool is_std);
-void load_file_and_deps(CompilerDriver* d, const char* raw_path);
-ProgramNode* resolve_and_parse(CompilerDriver* d, const char* file_path);
-const char* compile_source_to_c_all_opts(const char* source_path, bool unsafe_index, bool is_test, bool no_line_directives, bool strict_safety, bool is_freestanding);
-const char* compile_source_to_c_test_opts(const char* source_path, bool unsafe_index, bool is_test, bool no_line_directives);
-const char* compile_source_to_c_test(const char* source_path, bool unsafe_index, bool is_test);
-const char* compile_source_to_c(const char* source_path, bool unsafe_index);
-const char* compile_source_to_c_opts(const char* source_path, bool unsafe_index, bool no_line_directives);
-const char* compile_source_to_c_strict(const char* source_path, bool unsafe_index, bool no_line_directives, bool strict_safety);
-const char* compile_source_to_c_mode(const char* source_path, bool unsafe_index, bool no_line_directives, bool strict_safety, bool is_freestanding);
-void check_bootstrap_budget_content(const char* path, const char* content);
-void check_bootstrap_budget(const char* path);
-int32_t verify_build_determinism(const char* source_path, const char* output_exe, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* cc, bool no_line_directives, bool strict_safety);
-bool recon_starts_with(const char* s, const char* prefix);
-int32_t recon_rfind(const char* s, const char* needle);
-bool recon_is_builtin_mod(const char* mod_name);
-bool recon_is_single_file(const char* source);
-void recon_emit_pretty(const char* captured, const char* src_path);
-const char* check_capture_path(void);
-bool check_starts_with(const char* s, const char* prefix);
-int32_t check_rfind(const char* s, const char* needle);
-bool check_match_at(const char* s, const char* needle, size_t start);
-void check_json_escape(StringBuilder* sb, const char* s);
-void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* src_path);
-bool check_is_noise(const char* line_text);
-int32_t check_count_errors(const char* captured);
-const char* check_build_json(const char* captured, const char* src_path, bool ok);
-void check_print_minimal_json(const char* src_path, const char* message);
-int32_t run_check_json_mode(const char* src_path, bool unsafe_index, bool strict_safety, bool is_freestanding);
-int32_t run_check_json_opts(const char* src_path, bool unsafe_index, bool strict_safety);
-int32_t run_check_json(const char* src_path, bool unsafe_index);
-bool run_check_pretty_mode(const char* src_path, bool unsafe_index, bool strict_safety, bool is_freestanding);
-bool run_check_pretty_opts(const char* src_path, bool unsafe_index, bool strict_safety);
-bool run_check_pretty(const char* src_path, bool unsafe_index);
 int32_t hex_digit_val(uint8_t b);
 bool json_unescape(StrSlice raw, uint8_t* dest, size_t dest_cap, size_t* out_len);
 size_t json_unescape_string(StrSlice raw, uint8_t* dest, size_t dest_cap);
@@ -2932,6 +2892,55 @@ PackageManifest create_empty_manifest(void);
 PackageManifest manifest_parse(const char* source, const char* filename);
 PackageManifest manifest_load(const char* filepath);
 DependencySpec* manifest_find_dep(PackageManifest* m, const char* name);
+const char* pkg_split_import_name(const char* mod_path, const char** out_sub);
+const char* pkg_find_enclosing_root(const char* start_dir);
+const char* pkg_locate_dep_dir(const char* proj_dir, const char* pkg_name);
+const char* pkg_resolve_entry_in_dep(const char* dep_dir, const char* sub_path);
+const char* resolve_local_or_pkg_import(const char* dir, const char* mod_path);
+void init_driver(CompilerDriver* d);
+bool is_file_visited(CompilerDriver* d, const char* path);
+void mark_file_visited(CompilerDriver* d, const char* path);
+bool is_windows_platform(void);
+bool should_skip_platform_file(const char* path);
+const char* resolve_platform_source_path(const char* path);
+bool is_std_module(const char* mod_path);
+const char* std_module_to_rel_path(const char* mod_path);
+const char* resolve_binary_relative_std(const char* rel_file);
+const char* resolve_std_module_path(const char* dir, const char* mod_path);
+void load_file_and_deps_ex(CompilerDriver* d, const char* raw_path, bool is_std);
+void load_file_and_deps(CompilerDriver* d, const char* raw_path);
+ProgramNode* resolve_and_parse(CompilerDriver* d, const char* file_path);
+const char* compile_source_to_c_all_opts(const char* source_path, bool unsafe_index, bool is_test, bool no_line_directives, bool strict_safety, bool is_freestanding);
+const char* compile_source_to_c_test_opts(const char* source_path, bool unsafe_index, bool is_test, bool no_line_directives);
+const char* compile_source_to_c_test(const char* source_path, bool unsafe_index, bool is_test);
+const char* compile_source_to_c(const char* source_path, bool unsafe_index);
+const char* compile_source_to_c_opts(const char* source_path, bool unsafe_index, bool no_line_directives);
+const char* compile_source_to_c_strict(const char* source_path, bool unsafe_index, bool no_line_directives, bool strict_safety);
+const char* compile_source_to_c_mode(const char* source_path, bool unsafe_index, bool no_line_directives, bool strict_safety, bool is_freestanding);
+void check_bootstrap_budget_content(const char* path, const char* content);
+void check_bootstrap_budget(const char* path);
+int32_t verify_build_determinism(const char* source_path, const char* output_exe, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* cc, bool no_line_directives, bool strict_safety);
+bool recon_starts_with(const char* s, const char* prefix);
+int32_t recon_rfind(const char* s, const char* needle);
+bool recon_is_builtin_mod(const char* mod_name);
+bool recon_is_single_file(const char* source);
+void recon_emit_pretty(const char* captured, const char* src_path);
+const char* check_capture_path(void);
+bool check_starts_with(const char* s, const char* prefix);
+int32_t check_rfind(const char* s, const char* needle);
+bool check_match_at(const char* s, const char* needle, size_t start);
+void check_json_escape(StringBuilder* sb, const char* s);
+void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* src_path);
+bool check_is_noise(const char* line_text);
+int32_t check_count_errors(const char* captured);
+const char* check_build_json(const char* captured, const char* src_path, bool ok);
+void check_print_minimal_json(const char* src_path, const char* message);
+int32_t run_check_json_mode(const char* src_path, bool unsafe_index, bool strict_safety, bool is_freestanding);
+int32_t run_check_json_opts(const char* src_path, bool unsafe_index, bool strict_safety);
+int32_t run_check_json(const char* src_path, bool unsafe_index);
+bool run_check_pretty_mode(const char* src_path, bool unsafe_index, bool strict_safety, bool is_freestanding);
+bool run_check_pretty_opts(const char* src_path, bool unsafe_index, bool strict_safety);
+bool run_check_pretty(const char* src_path, bool unsafe_index);
 LockFile create_empty_lockfile(void);
 LockEntry* lockfile_find(LockFile* lock, const char* name);
 void lockfile_add_entry(LockFile* lock, const char* name, const char* source, const char* version, const char* hash);
@@ -2957,9 +2966,27 @@ void print_dep_tree(const char* root_dir, const char* pkg_dir, PackageManifest* 
 int32_t pkg_tree_run(const char* manifest_path);
 int32_t pkg_verify_run(const char* manifest_path);
 int32_t pkg_publish_run(int32_t argc, const char** argv);
-const char* parse_pkg_args(int32_t argc, const char** argv, bool* out_insecure, const char** out_reg);
-void append_pkg_linker_items(StringBuilder* sb, ManifestStringItem* first, bool is_lib);
+void pkg_print_usage(void);
 const char* resolve_manifest_path(const char* input_path);
+void append_pkg_linker_items(StringBuilder* sb, ManifestStringItem* first, bool is_lib);
+const char* pkg_resolve_registry_url(const char* reg_override);
+const char* pkg_fetch_url_to_str(const char* url, bool insecure, const char** out_err);
+uint8_t ascii_lower_byte(uint8_t b);
+bool pkg_contains_ci(const char* haystack, const char* needle);
+const char* pkg_pick_latest_version_from_json(const char* index_body);
+void pkg_append_search_json_item(StringBuilder* sb, const char* pname, const char* pver, const char* pdesc);
+int32_t pkg_search_run(int32_t argc, const char** argv);
+int32_t pkg_test_run(int32_t argc, const char** argv, bool unsafe_index);
+bool pkg_is_valid_ident(const char* name);
+const char* pkg_sanitize_name(const char* raw);
+const char* pkg_slash_escape(const char* raw);
+bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close);
+bool pkg_line_matches_dep(const char* line, const char* dep_name);
+const char* pkg_rewrite_deps_text(const char* src, const char* dep_name, const char* new_line, bool is_remove);
+int32_t pkg_init_run(int32_t argc, const char** argv);
+int32_t pkg_add_run(int32_t argc, const char** argv);
+int32_t pkg_remove_run(int32_t argc, const char** argv);
+const char* parse_pkg_args(int32_t argc, const char** argv, bool* out_insecure, const char** out_reg);
 const char* resolve_default_output_exe(const char* m_dir, const char* pkg_name);
 int32_t handle_pkg_command(int32_t argc, const char** argv, bool unsafe_index);
 void print_usage(void);
@@ -60857,1913 +60884,6 @@ bool file_or_variant_exists(const char* path) {
     return foreign_variant_exists(path, platform);
 }
 
-#line 54 "src/main.vl"
-void init_driver(CompilerDriver* d) {
-#line 55 "src/main.vl"
-    d->first_visited = NULL;
-#line 56 "src/main.vl"
-    d->error_count = 0;
-#line 57 "src/main.vl"
-    d->first_decl = NULL;
-#line 58 "src/main.vl"
-    d->last_decl = NULL;
-#line 59 "src/main.vl"
-    d->total_decls = 0;
-#line 60 "src/main.vl"
-    d->is_freestanding = false;
-#line 61 "src/main.vl"
-    reset_diagnostic_counts();
-}
-
-#line 65 "src/main.vl"
-bool is_file_visited(CompilerDriver* d, const char* path) {
-#line 66 "src/main.vl"
-    VisitedFile* cur = d->first_visited;
-#line 67 "src/main.vl"
-    for (int32_t it = 0; ((cur != NULL)); it++) {
-#line 68 "src/main.vl"
-        if (((cur->path != NULL && path != NULL) ? (strcmp(cur->path, path) == 0) : (cur->path == path))) {
-#line 69 "src/main.vl"
-            return true;
-        }
-#line 71 "src/main.vl"
-        cur = cur->next;
-        __loop_cont_675: __attribute__((unused));
-    }
-    __loop_break_675: __attribute__((unused));
-#line 73 "src/main.vl"
-    return false;
-}
-
-#line 77 "src/main.vl"
-void mark_file_visited(CompilerDriver* d, const char* path) {
-#line 78 "src/main.vl"
-    VisitedFile* vf = ((VisitedFile*)velo_mem_alloc(sizeof(VisitedFile), (size_t)(1)));
-#line 79 "src/main.vl"
-    vf->path = path;
-#line 80 "src/main.vl"
-    vf->next = d->first_visited;
-#line 81 "src/main.vl"
-    d->first_visited = vf;
-}
-
-#line 87 "src/main.vl"
-bool is_windows_platform(void) {
-#line 88 "src/main.vl"
-    return velo_str_eq(target_platform(), PLATFORM_WINDOWS);
-}
-
-#line 92 "src/main.vl"
-bool should_skip_platform_file(const char* path) {
-#line 93 "src/main.vl"
-    if ((path == NULL)) {
-#line 93 "src/main.vl"
-        return false;
-    }
-#line 94 "src/main.vl"
-    return is_foreign_variant(path, target_platform());
-}
-
-#line 110 "src/main.vl"
-const char* resolve_platform_source_path(const char* path) {
-#line 111 "src/main.vl"
-    if ((path == NULL)) {
-#line 111 "src/main.vl"
-        return NULL;
-    }
-#line 112 "src/main.vl"
-    if (is_platform_variant(path)) {
-#line 112 "src/main.vl"
-        return path;
-    }
-#line 113 "src/main.vl"
-    const char* platform = target_platform();
-#line 114 "src/main.vl"
-    if (velo_cmp_eq_u_s(((usize)strlen(platform)), 0)) {
-#line 114 "src/main.vl"
-        return path;
-    }
-#line 115 "src/main.vl"
-    if (fs_exists(path)) {
-#line 115 "src/main.vl"
-        return path;
-    }
-#line 117 "src/main.vl"
-    const char* variant = existing_variant_path(path, platform);
-#line 118 "src/main.vl"
-    if (velo_cmp_gt_u_s(((usize)strlen(variant)), 0)) {
-#line 118 "src/main.vl"
-        return variant;
-    }
-#line 120 "src/main.vl"
-    if (foreign_variant_exists(path, platform)) {
-#line 121 "src/main.vl"
-        const char* other = foreign_variant_name(path, platform);
-#line 122 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] %s has no implementation for platform '%s' (only %s exists); this module cannot be built for the current target.", (const char*)(path), (const char*)(platform), (const char*)(other)));
-    }
-#line 124 "src/main.vl"
-    return path;
-}
-
-#line 128 "src/main.vl"
-bool is_std_module(const char* mod_path) {
-#line 129 "src/main.vl"
-    if ((mod_path == NULL)) {
-#line 129 "src/main.vl"
-        return false;
-    }
-#line 130 "src/main.vl"
-    size_t len = ((usize)strlen(mod_path));
-#line 131 "src/main.vl"
-    if (velo_cmp_lt_u_s(len, 5)) {
-#line 131 "src/main.vl"
-        return false;
-    }
-#line 132 "src/main.vl"
-    return (((velo_cmp_eq_u_s(mod_path[0], 's') && velo_cmp_eq_u_s(mod_path[1], 't')) && velo_cmp_eq_u_s(mod_path[2], 'd')) && velo_cmp_eq_u_s(mod_path[3], '.'));
-}
-
-#line 136 "src/main.vl"
-const char* std_module_to_rel_path(const char* mod_path) {
-#line 137 "src/main.vl"
-    if ((mod_path == NULL)) {
-#line 137 "src/main.vl"
-        return NULL;
-    }
-#line 138 "src/main.vl"
-    size_t plen = ((usize)strlen(mod_path));
-#line 139 "src/main.vl"
-    uint8_t* buf = ((uint8_t*)velo_mem_alloc(sizeof(uint8_t), (size_t)((plen + 4))));
-#line 140 "src/main.vl"
-    size_t i = 0;
-#line 141 "src/main.vl"
-    for (int32_t it = 0; ((i < plen)); it++) {
-#line 142 "src/main.vl"
-        uint8_t c = mod_path[i];
-#line 143 "src/main.vl"
-        if (velo_cmp_eq_u_s(c, '.')) {
-#line 144 "src/main.vl"
-            buf[i] = '/';
-        } else {
-#line 146 "src/main.vl"
-            buf[i] = c;
-        }
-#line 148 "src/main.vl"
-        i += 1;
-        __loop_cont_676: __attribute__((unused));
-    }
-    __loop_break_676: __attribute__((unused));
-#line 150 "src/main.vl"
-    buf[plen] = '.';
-#line 151 "src/main.vl"
-    buf[(plen + 1)] = 'v';
-#line 152 "src/main.vl"
-    buf[(plen + 2)] = 'l';
-#line 153 "src/main.vl"
-    buf[(plen + 3)] = ((uint8_t)(0));
-#line 154 "src/main.vl"
-    return ((const char*)(buf));
-}
-
-#line 158 "src/main.vl"
-const char* resolve_binary_relative_std(const char* rel_file) {
-#line 159 "src/main.vl"
-    const char* exe = velo_host_exe_path();
-#line 160 "src/main.vl"
-    if (((exe == NULL) || velo_cmp_eq_u_s(((usize)strlen(exe)), 0))) {
-#line 160 "src/main.vl"
-        return "";
-    }
-#line 161 "src/main.vl"
-    const char* cur_dir = path_dirname_to_str(exe);
-#line 162 "src/main.vl"
-    size_t hops = 0;
-#line 163 "src/main.vl"
-    for (int32_t it = 0; (((velo_cmp_lt_u_s(hops, 3) && (cur_dir != NULL)) && velo_cmp_gt_u_s(((usize)strlen(cur_dir)), 0))); it++) {
-#line 164 "src/main.vl"
-        const char* cand = path_join_str(cur_dir, rel_file);
-#line 165 "src/main.vl"
-        if (file_or_variant_exists(cand)) {
-#line 165 "src/main.vl"
-            return cand;
-        }
-#line 166 "src/main.vl"
-        cur_dir = path_dirname_to_str(cur_dir);
-#line 167 "src/main.vl"
-        hops += 1;
-        __loop_cont_677: __attribute__((unused));
-    }
-    __loop_break_677: __attribute__((unused));
-#line 169 "src/main.vl"
-    return "";
-}
-
-#line 173 "src/main.vl"
-const char* resolve_std_module_path(const char* dir, const char* mod_path) {
-#line 174 "src/main.vl"
-    const char* rel_file = std_module_to_rel_path(mod_path);
-#line 175 "src/main.vl"
-    const char* p1 = path_join_str(dir, rel_file);
-#line 176 "src/main.vl"
-    if (file_or_variant_exists(p1)) {
-#line 176 "src/main.vl"
-        return p1;
-    }
-#line 178 "src/main.vl"
-    const char* p2 = path_join_str(dir, path_join_str("..", rel_file));
-#line 179 "src/main.vl"
-    if (file_or_variant_exists(p2)) {
-#line 179 "src/main.vl"
-        return p2;
-    }
-#line 181 "src/main.vl"
-    const char* p3 = path_join_str(dir, path_join_str("../..", rel_file));
-#line 182 "src/main.vl"
-    if (file_or_variant_exists(p3)) {
-#line 182 "src/main.vl"
-        return p3;
-    }
-#line 184 "src/main.vl"
-    if (file_or_variant_exists(rel_file)) {
-#line 184 "src/main.vl"
-        return path_normalize_str(rel_file);
-    }
-#line 187 "src/main.vl"
-    const char* env_std = velo_host_getenv("VELO_STD");
-#line 188 "src/main.vl"
-    if (velo_cmp_gt_u_s(((usize)strlen(env_std)), 0)) {
-#line 189 "src/main.vl"
-        const char* p_env1 = path_join_str(env_std, rel_file);
-#line 190 "src/main.vl"
-        if (file_or_variant_exists(p_env1)) {
-#line 190 "src/main.vl"
-            return p_env1;
-        }
-#line 191 "src/main.vl"
-        if (velo_cmp_gt_u_s(((usize)strlen(rel_file)), 4)) {
-#line 192 "src/main.vl"
-            const char* sub = copy_slice_to_string(rel_file, 4, (((usize)strlen(rel_file)) - 4));
-#line 193 "src/main.vl"
-            const char* p_env2 = path_join_str(env_std, sub);
-#line 194 "src/main.vl"
-            if (file_or_variant_exists(p_env2)) {
-#line 194 "src/main.vl"
-                return p_env2;
-            }
-        }
-    }
-#line 199 "src/main.vl"
-    const char* p_bin = resolve_binary_relative_std(rel_file);
-#line 200 "src/main.vl"
-    if (velo_cmp_gt_u_s(((usize)strlen(p_bin)), 0)) {
-#line 200 "src/main.vl"
-        return p_bin;
-    }
-#line 203 "src/main.vl"
-    const char* env_home = velo_host_getenv("VELO_HOME");
-#line 204 "src/main.vl"
-    if (velo_cmp_gt_u_s(((usize)strlen(env_home)), 0)) {
-#line 205 "src/main.vl"
-        const char* p_home = path_join_str(env_home, rel_file);
-#line 206 "src/main.vl"
-        if (fs_exists(p_home)) {
-#line 206 "src/main.vl"
-            return p_home;
-        }
-    }
-#line 210 "src/main.vl"
-    const char* u_prof = velo_host_getenv("USERPROFILE");
-#line 211 "src/main.vl"
-    if (velo_cmp_gt_u_s(((usize)strlen(u_prof)), 0)) {
-#line 212 "src/main.vl"
-        const char* pu = path_join_str(u_prof, path_join_str(".velo", rel_file));
-#line 213 "src/main.vl"
-        if (fs_exists(pu)) {
-#line 213 "src/main.vl"
-            return pu;
-        }
-    }
-#line 217 "src/main.vl"
-    const char* h_prof = velo_host_getenv("HOME");
-#line 218 "src/main.vl"
-    if (velo_cmp_gt_u_s(((usize)strlen(h_prof)), 0)) {
-#line 219 "src/main.vl"
-        const char* ph = path_join_str(h_prof, path_join_str(".velo", rel_file));
-#line 220 "src/main.vl"
-        if (fs_exists(ph)) {
-#line 220 "src/main.vl"
-            return ph;
-        }
-    }
-#line 224 "src/main.vl"
-    const char* p_sys1 = path_join_str("/usr/local/share/velo", rel_file);
-#line 225 "src/main.vl"
-    if (fs_exists(p_sys1)) {
-#line 225 "src/main.vl"
-        return p_sys1;
-    }
-#line 226 "src/main.vl"
-    const char* p_sys2 = path_join_str("/usr/share/velo", rel_file);
-#line 227 "src/main.vl"
-    if (fs_exists(p_sys2)) {
-#line 227 "src/main.vl"
-        return p_sys2;
-    }
-#line 229 "src/main.vl"
-    return p1;
-}
-
-#line 233 "src/main.vl"
-void load_file_and_deps_ex(CompilerDriver* d, const char* raw_path, bool is_std) {
-#line 234 "src/main.vl"
-    if (should_skip_platform_file(raw_path)) {
-#line 235 "src/main.vl"
-        return;
-    }
-#line 237 "src/main.vl"
-    const char* target_path = resolve_platform_source_path(raw_path);
-#line 238 "src/main.vl"
-    const char* file_path = path_normalize_str(target_path);
-#line 239 "src/main.vl"
-    if (is_file_visited(d, file_path)) {
-#line 240 "src/main.vl"
-        return;
-    }
-#line 242 "src/main.vl"
-    mark_file_visited(d, file_path);
-#line 244 "src/main.vl"
-    if ((!fs_exists(file_path))) {
-#line 245 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Source file does not exist: %s", (const char*)(file_path)));
-#line 246 "src/main.vl"
-        d->error_count += 1;
-#line 247 "src/main.vl"
-        return;
-    }
-#line 250 "src/main.vl"
-    const char* source = fs_read_to_str(file_path);
-#line 251 "src/main.vl"
-    if ((source == NULL)) {
-#line 252 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Failed to read source file: %s", (const char*)(file_path)));
-#line 253 "src/main.vl"
-        d->error_count += 1;
-#line 254 "src/main.vl"
-        return;
-    }
-#line 258 "src/main.vl"
-    size_t slen = ((usize)strlen(source));
-#line 259 "src/main.vl"
-    if (velo_cmp_gt_u_s(slen, 16777216)) {
-#line 260 "src/main.vl"
-        report_error(file_path, 1, 1, "[VELO-E0022] Resource limit exceeded: source file exceeds maximum size of 16 MB");
-#line 261 "src/main.vl"
-        d->error_count += 1;
-#line 261 "src/main.vl"
-#line 256 "src/main.vl"
-        heap_free_str(source);
-        return;
-    }
-#line 263 "src/main.vl"
-    size_t cap = (slen + 2);
-#line 264 "src/main.vl"
-    if (velo_cmp_gt_u_s(cap, 500000)) {
-#line 264 "src/main.vl"
-        cap = 500000;
-    }
-#line 265 "src/main.vl"
-    Lexer lex = create_lexer(source, slen, cap);
-#line 266 "src/main.vl"
-    lex.file_path = file_path;
-#line 267 "src/main.vl"
-    tokenize((&(lex)));
-#line 268 "src/main.vl"
-    if (lex.had_error) {
-#line 268 "src/main.vl"
-        d->error_count += 1;
-    }
-#line 270 "src/main.vl"
-    if (velo_cmp_gt_u_s(lex.dropped_count, 0)) {
-#line 271 "src/main.vl"
-        report_error(file_path, 1, 1, "[VELO-E0022] Resource limit exceeded: token count exceeds limit of 500,000 tokens");
-#line 272 "src/main.vl"
-        d->error_count += 1;
-#line 273 "src/main.vl"
-#line 256 "src/main.vl"
-        heap_free_str(source);
-        return;
-    }
-#line 276 "src/main.vl"
-    Parser p;
-#line 277 "src/main.vl"
-    init_parser((&(p)), file_path, source, lex.tokens, lex.token_count);
-#line 278 "src/main.vl"
-    ProgramNode* prog = parse_program((&(p)));
-#line 279 "src/main.vl"
-    if (p.had_error) {
-#line 280 "src/main.vl"
-        d->error_count += 1;
-    }
-#line 283 "src/main.vl"
-    const char* dir = path_dirname_to_str(file_path);
-#line 286 "src/main.vl"
-    StmtNode* cur = prog->first_decl;
-#line 287 "src/main.vl"
-    for (int32_t it = 0; ((cur != NULL)); it++) {
-#line 288 "src/main.vl"
-        if ((cur->kind == DECL_USE)) {
-#line 289 "src/main.vl"
-            const char* mod_path = cur->module_path;
-#line 290 "src/main.vl"
-            if ((d->is_freestanding && (!freestanding_allow_use(file_path, mod_path, cur->line, cur->col)))) {
-#line 291 "src/main.vl"
-                d->error_count += 1;
-            } else
-#line 292 "src/main.vl"
-            if ((!is_intrinsic_namespace(mod_path))) {
-#line 293 "src/main.vl"
-                const char* resolved_path = path_join_str(dir, mod_path);
-#line 294 "src/main.vl"
-                bool child_is_std = is_std;
-#line 295 "src/main.vl"
-                if (is_std_module(mod_path)) {
-#line 296 "src/main.vl"
-                    resolved_path = resolve_std_module_path(dir, mod_path);
-#line 297 "src/main.vl"
-                    child_is_std = true;
-                }
-#line 299 "src/main.vl"
-                cur->resolved_path = resolved_path;
-#line 300 "src/main.vl"
-                load_file_and_deps_ex(d, resolved_path, child_is_std);
-            }
-        }
-#line 303 "src/main.vl"
-        cur = cur->next;
-        __loop_cont_678: __attribute__((unused));
-    }
-    __loop_break_678: __attribute__((unused));
-#line 307 "src/main.vl"
-    StmtNode* decl = prog->first_decl;
-#line 308 "src/main.vl"
-    for (int32_t it = 0; ((decl != NULL)); it++) {
-#line 309 "src/main.vl"
-        StmtNode* nxt = decl->next;
-#line 310 "src/main.vl"
-        decl->next = NULL;
-#line 312 "src/main.vl"
-        bool skip = false;
-#line 313 "src/main.vl"
-        if (((decl->kind == DECL_USE) && is_intrinsic_namespace(decl->module_path))) {
-#line 314 "src/main.vl"
-            skip = true;
-        }
-#line 317 "src/main.vl"
-        if ((!skip)) {
-#line 318 "src/main.vl"
-            if ((is_std && (decl->kind != DECL_USE))) {
-#line 318 "src/main.vl"
-                decl->module_path = "std";
-            }
-#line 319 "src/main.vl"
-            if ((d->first_decl == NULL)) {
-#line 320 "src/main.vl"
-                d->first_decl = decl;
-#line 321 "src/main.vl"
-                d->last_decl = decl;
-            } else {
-#line 323 "src/main.vl"
-                d->last_decl->next = decl;
-#line 324 "src/main.vl"
-                d->last_decl = decl;
-            }
-#line 326 "src/main.vl"
-            d->total_decls += 1;
-        }
-#line 329 "src/main.vl"
-        decl = nxt;
-        __loop_cont_679: __attribute__((unused));
-    }
-    __loop_break_679: __attribute__((unused));
-#line 256 "src/main.vl"
-    heap_free_str(source);
-}
-
-#line 333 "src/main.vl"
-void load_file_and_deps(CompilerDriver* d, const char* raw_path) {
-#line 333 "src/main.vl"
-    load_file_and_deps_ex(d, raw_path, false);
-}
-
-#line 336 "src/main.vl"
-ProgramNode* resolve_and_parse(CompilerDriver* d, const char* file_path) {
-#line 337 "src/main.vl"
-    load_file_and_deps_ex(d, file_path, false);
-#line 338 "src/main.vl"
-    if (velo_cmp_gt_u_s(d->error_count, 0)) {
-#line 338 "src/main.vl"
-        return NULL;
-    }
-#line 339 "src/main.vl"
-    if ((d->first_decl == NULL)) {
-#line 340 "src/main.vl"
-        report_error(file_path, 1, 1, "Source file contains no declarations");
-#line 341 "src/main.vl"
-        d->error_count += 1;
-#line 342 "src/main.vl"
-        return NULL;
-    }
-#line 344 "src/main.vl"
-    ProgramNode* prog = ((ProgramNode*)velo_mem_alloc(sizeof(ProgramNode), (size_t)(1)));
-#line 345 "src/main.vl"
-    prog->first_decl = d->first_decl;
-#line 346 "src/main.vl"
-    prog->decl_count = d->total_decls;
-#line 347 "src/main.vl"
-    return prog;
-}
-
-#line 354 "src/main.vl"
-const char* compile_source_to_c_all_opts(const char* source_path, bool unsafe_index, bool is_test, bool no_line_directives, bool strict_safety, bool is_freestanding) {
-#line 355 "src/main.vl"
-    CompilerDriver d;
-#line 356 "src/main.vl"
-    init_driver((&(d)));
-#line 357 "src/main.vl"
-    d.is_freestanding = is_freestanding;
-#line 359 "src/main.vl"
-    ProgramNode* raw_prog = resolve_and_parse((&(d)), source_path);
-#line 360 "src/main.vl"
-    if (((raw_prog == NULL) || velo_cmp_gt_u_s(d.error_count, 0))) {
-#line 361 "src/main.vl"
-        return NULL;
-    }
-#line 364 "src/main.vl"
-    ProgramNode* prog = monomorphize_program(raw_prog);
-#line 366 "src/main.vl"
-    SymbolTable st;
-#line 367 "src/main.vl"
-    init_symbol_table((&(st)));
-#line 368 "src/main.vl"
-    st.unsafe_shelf_index = unsafe_index;
-#line 368 "src/main.vl"
-    st.unsafe_array_index = unsafe_index;
-#line 369 "src/main.vl"
-    st.is_test = is_test;
-#line 370 "src/main.vl"
-    st.no_line_directives = no_line_directives;
-#line 371 "src/main.vl"
-    st.strict_safety = strict_safety;
-#line 372 "src/main.vl"
-    st.is_freestanding = is_freestanding;
-#line 373 "src/main.vl"
-    st.source_file = source_path;
-#line 375 "src/main.vl"
-    bool sem_ok = check_program((&(st)), prog);
-#line 376 "src/main.vl"
-    if (((!sem_ok) || velo_cmp_gt_u_s(st.error_count, 0))) {
-#line 377 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Semantic analysis failed with %llu errors.", (unsigned long long)(st.error_count)));
-#line 378 "src/main.vl"
-        return NULL;
-    }
-#line 385 "src/main.vl"
-    const char* c_out = emit_translation_unit((&(st)), prog);
-#line 386 "src/main.vl"
-    if (velo_cmp_gt_u_s(st.error_count, 0)) {
-#line 387 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Code generation failed with %llu errors.", (unsigned long long)(st.error_count)));
-#line 388 "src/main.vl"
-        return NULL;
-    }
-#line 390 "src/main.vl"
-    return c_out;
-}
-
-#line 393 "src/main.vl"
-const char* compile_source_to_c_test_opts(const char* source_path, bool unsafe_index, bool is_test, bool no_line_directives) {
-#line 393 "src/main.vl"
-    return compile_source_to_c_all_opts(source_path, unsafe_index, is_test, no_line_directives, false, false);
-}
-
-#line 394 "src/main.vl"
-const char* compile_source_to_c_test(const char* source_path, bool unsafe_index, bool is_test) {
-#line 394 "src/main.vl"
-    return compile_source_to_c_all_opts(source_path, unsafe_index, is_test, false, false, false);
-}
-
-#line 395 "src/main.vl"
-const char* compile_source_to_c(const char* source_path, bool unsafe_index) {
-#line 395 "src/main.vl"
-    return compile_source_to_c_all_opts(source_path, unsafe_index, false, false, false, false);
-}
-
-#line 396 "src/main.vl"
-const char* compile_source_to_c_opts(const char* source_path, bool unsafe_index, bool no_line_directives) {
-#line 396 "src/main.vl"
-    return compile_source_to_c_all_opts(source_path, unsafe_index, false, no_line_directives, false, false);
-}
-
-#line 397 "src/main.vl"
-const char* compile_source_to_c_strict(const char* source_path, bool unsafe_index, bool no_line_directives, bool strict_safety) {
-#line 397 "src/main.vl"
-    return compile_source_to_c_all_opts(source_path, unsafe_index, false, no_line_directives, strict_safety, false);
-}
-
-#line 398 "src/main.vl"
-const char* compile_source_to_c_mode(const char* source_path, bool unsafe_index, bool no_line_directives, bool strict_safety, bool is_freestanding) {
-#line 398 "src/main.vl"
-    return compile_source_to_c_all_opts(source_path, unsafe_index, false, no_line_directives, strict_safety, is_freestanding);
-}
-
-#line 14 "src/main.vl"
-void check_bootstrap_budget_content(const char* path, const char* content) {
-#line 15 "src/main.vl"
-    if ((content == NULL)) {
-#line 15 "src/main.vl"
-        return;
-    }
-#line 16 "src/main.vl"
-    size_t size = ((usize)strlen(content));
-#line 17 "src/main.vl"
-    size_t lines = 0;
-#line 18 "src/main.vl"
-    size_t i = 0;
-#line 19 "src/main.vl"
-    for (int32_t it = 0; ((i < size)); it++) {
-#line 20 "src/main.vl"
-        if (velo_cmp_eq_u_s(content[i], '\n')) {
-#line 21 "src/main.vl"
-            lines += 1;
-        }
-#line 23 "src/main.vl"
-        i += 1;
-        __loop_cont_680: __attribute__((unused));
-    }
-    __loop_break_680: __attribute__((unused));
-#line 26 "src/main.vl"
-    size_t max_lines = 90000;
-#line 27 "src/main.vl"
-    size_t max_bytes = 3500000;
-#line 28 "src/main.vl"
-    if (((lines > max_lines) || (size > max_bytes))) {
-#line 29 "src/main.vl"
-        println_str(velo_str_format("[Velo Warning] %s budget exceeded: %llu bytes (budget %llu), %llu lines (budget %llu)", (const char*)(path), (unsigned long long)(size), (unsigned long long)(max_bytes), (unsigned long long)(lines), (unsigned long long)(max_lines)));
-    } else {
-#line 31 "src/main.vl"
-        println_str(velo_str_format("[Velo Budget] %s: %llu bytes (%llu lines) within budget", (const char*)(path), (unsigned long long)(size), (unsigned long long)(lines)));
-    }
-}
-
-#line 36 "src/main.vl"
-void check_bootstrap_budget(const char* path) {
-#line 37 "src/main.vl"
-    if ((!fs_exists(path))) {
-#line 37 "src/main.vl"
-        return;
-    }
-#line 38 "src/main.vl"
-    const char* content = fs_read_to_str(path);
-#line 39 "src/main.vl"
-    if ((content != NULL)) {
-#line 40 "src/main.vl"
-        check_bootstrap_budget_content(path, content);
-    }
-}
-
-#line 45 "src/main.vl"
-int32_t verify_build_determinism(const char* source_path, const char* output_exe, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* cc, bool no_line_directives, bool strict_safety) {
-#line 46 "src/main.vl"
-    const char* exe_suffix = ((is_windows_platform()) ? (".exe") : (""));
-#line 47 "src/main.vl"
-    if ((!fs_exists("bin"))) {
-#line 48 "src/main.vl"
-        fs_create_dir_all("bin");
-    }
-#line 50 "src/main.vl"
-    if ((!fs_exists(".velo_cache"))) {
-#line 51 "src/main.vl"
-        fs_create_dir_all(".velo_cache");
-    }
-#line 54 "src/main.vl"
-    const char* gen2_exe = velo_str_concat("bin/velo_gen2", exe_suffix);
-#line 55 "src/main.vl"
-    const char* gen3_exe = velo_str_concat("bin/velo_gen3", exe_suffix);
-#line 56 "src/main.vl"
-    const char* gen2_c = ".velo_cache/verify_gen2.c";
-#line 57 "src/main.vl"
-    const char* gen3_c = ".velo_cache/verify_gen3.c";
-#line 60 "src/main.vl"
-    bool ok_gen2 = build_executable_all_opts(source_path, gen2_exe, unsafe_index, opt_flags, linker_flags, cc, no_line_directives, strict_safety);
-#line 61 "src/main.vl"
-    if ((!ok_gen2)) {
-#line 62 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Failed to build Gen2 compiler: %s", (const char*)(gen2_exe)));
-#line 63 "src/main.vl"
-        return 1;
-    }
-#line 67 "src/main.vl"
-    StringBuilder b3_sb = create_sb(128);
-#line 68 "src/main.vl"
-    sb_append_str((&(b3_sb)), "build ");
-#line 69 "src/main.vl"
-    sb_append_str((&(b3_sb)), quote_path(path_to_native_str(source_path)));
-#line 70 "src/main.vl"
-    sb_append_str((&(b3_sb)), " -o ");
-#line 71 "src/main.vl"
-    sb_append_str((&(b3_sb)), quote_path(path_to_native_str(gen3_exe)));
-#line 72 "src/main.vl"
-    if ((((cc != NULL) && velo_cmp_gt_u_s(((usize)strlen(cc)), 0)) && ((cc != NULL && "gcc" != NULL) ? (strcmp(cc, "gcc") != 0) : (cc != "gcc")))) {
-#line 73 "src/main.vl"
-        sb_append_str((&(b3_sb)), " --cc ");
-#line 74 "src/main.vl"
-        sb_append_str((&(b3_sb)), cc);
-    }
-#line 76 "src/main.vl"
-    if (unsafe_index) {
-#line 76 "src/main.vl"
-        sb_append_str((&(b3_sb)), " --unsafe-index");
-    }
-#line 77 "src/main.vl"
-    if (no_line_directives) {
-#line 77 "src/main.vl"
-        sb_append_str((&(b3_sb)), " --no-line-directives");
-    }
-#line 78 "src/main.vl"
-    if (strict_safety) {
-#line 78 "src/main.vl"
-        sb_append_str((&(b3_sb)), " --strict-safety");
-    }
-#line 79 "src/main.vl"
-    const char* gen2_build_cmd = assemble_runner_cmd(cc, gen2_exe, sb_to_string((&(b3_sb))));
-#line 80 "src/main.vl"
-    int32_t rc_gen3 = os_system(gen2_build_cmd);
-#line 81 "src/main.vl"
-    if ((rc_gen3 != 0)) {
-#line 82 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Gen2 failed to build Gen3 with exit code %lld", (long long)(rc_gen3)));
-#line 83 "src/main.vl"
-        return 1;
-    }
-#line 87 "src/main.vl"
-    StringBuilder e2_sb = create_sb(128);
-#line 88 "src/main.vl"
-    sb_append_str((&(e2_sb)), "emit-c ");
-#line 89 "src/main.vl"
-    sb_append_str((&(e2_sb)), quote_path(path_to_native_str(source_path)));
-#line 90 "src/main.vl"
-    sb_append_str((&(e2_sb)), " -o ");
-#line 91 "src/main.vl"
-    sb_append_str((&(e2_sb)), quote_path(path_to_native_str(gen2_c)));
-#line 92 "src/main.vl"
-    if (unsafe_index) {
-#line 92 "src/main.vl"
-        sb_append_str((&(e2_sb)), " --unsafe-index");
-    }
-#line 93 "src/main.vl"
-    if (no_line_directives) {
-#line 93 "src/main.vl"
-        sb_append_str((&(e2_sb)), " --no-line-directives");
-    }
-#line 94 "src/main.vl"
-    if (strict_safety) {
-#line 94 "src/main.vl"
-        sb_append_str((&(e2_sb)), " --strict-safety");
-    }
-#line 95 "src/main.vl"
-    const char* gen2_emit_cmd = assemble_runner_cmd(cc, gen2_exe, sb_to_string((&(e2_sb))));
-#line 96 "src/main.vl"
-    int32_t rc_emit2 = os_system(gen2_emit_cmd);
-#line 97 "src/main.vl"
-    if ((rc_emit2 != 0)) {
-#line 98 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Gen2 emit-c failed with exit code %lld", (long long)(rc_emit2)));
-#line 99 "src/main.vl"
-        return 1;
-    }
-#line 103 "src/main.vl"
-    StringBuilder e3_sb = create_sb(128);
-#line 104 "src/main.vl"
-    sb_append_str((&(e3_sb)), "emit-c ");
-#line 105 "src/main.vl"
-    sb_append_str((&(e3_sb)), quote_path(path_to_native_str(source_path)));
-#line 106 "src/main.vl"
-    sb_append_str((&(e3_sb)), " -o ");
-#line 107 "src/main.vl"
-    sb_append_str((&(e3_sb)), quote_path(path_to_native_str(gen3_c)));
-#line 108 "src/main.vl"
-    if (unsafe_index) {
-#line 108 "src/main.vl"
-        sb_append_str((&(e3_sb)), " --unsafe-index");
-    }
-#line 109 "src/main.vl"
-    if (no_line_directives) {
-#line 109 "src/main.vl"
-        sb_append_str((&(e3_sb)), " --no-line-directives");
-    }
-#line 110 "src/main.vl"
-    if (strict_safety) {
-#line 110 "src/main.vl"
-        sb_append_str((&(e3_sb)), " --strict-safety");
-    }
-#line 111 "src/main.vl"
-    const char* gen3_emit_cmd = assemble_runner_cmd(cc, gen3_exe, sb_to_string((&(e3_sb))));
-#line 112 "src/main.vl"
-    int32_t rc_emit3 = os_system(gen3_emit_cmd);
-#line 113 "src/main.vl"
-    if ((rc_emit3 != 0)) {
-#line 114 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Gen3 emit-c failed with exit code %lld", (long long)(rc_emit3)));
-#line 115 "src/main.vl"
-        return 1;
-    }
-#line 119 "src/main.vl"
-    const char* c2_text = fs_read_to_str(gen2_c);
-#line 120 "src/main.vl"
-    const char* c3_text = fs_read_to_str(gen3_c);
-#line 121 "src/main.vl"
-    if (((c2_text == NULL) || (c3_text == NULL))) {
-#line 122 "src/main.vl"
-        println_str("[Velo Error] Failed to read emitted C artifacts for verification");
-#line 123 "src/main.vl"
-        return 1;
-    }
-#line 126 "src/main.vl"
-    const char* h2 = sha256_hash_str(c2_text);
-#line 127 "src/main.vl"
-    const char* h3 = sha256_hash_str(c3_text);
-#line 129 "src/main.vl"
-    println_str(velo_str_format("Gen2: %s", (const char*)(h2)));
-#line 130 "src/main.vl"
-    println_str(velo_str_format("Gen3: %s", (const char*)(h3)));
-#line 132 "src/main.vl"
-    if (((h2 != NULL && h3 != NULL) ? (strcmp(h2, h3) != 0) : (h2 != h3))) {
-#line 133 "src/main.vl"
-        println_str("SHA-256 DIVERGED! Gen2 and Gen3 differ.");
-#line 134 "src/main.vl"
-        return 1;
-    }
-#line 137 "src/main.vl"
-    println_str("SHA-256 MATCH - bootstrap chain is deterministic");
-#line 140 "src/main.vl"
-    check_bootstrap_budget_content("bootstrap.c", c3_text);
-#line 143 "src/main.vl"
-    if ((((output_exe != NULL) && velo_cmp_gt_u_s(((usize)strlen(output_exe)), 0)) && ((output_exe != NULL && gen3_exe != NULL) ? (strcmp(output_exe, gen3_exe) != 0) : (output_exe != gen3_exe)))) {
-#line 144 "src/main.vl"
-        fs_copy_file_str(gen3_exe, output_exe, true);
-    }
-#line 147 "src/main.vl"
-    return 0;
-}
-
-#line 20 "src/main.vl"
-bool recon_starts_with(const char* s, const char* prefix) {
-#line 21 "src/main.vl"
-    size_t slen = ((usize)strlen(s));
-#line 22 "src/main.vl"
-    size_t plen = ((usize)strlen(prefix));
-#line 23 "src/main.vl"
-    if ((plen > slen)) {
-#line 24 "src/main.vl"
-        return false;
-    }
-#line 26 "src/main.vl"
-    size_t i = 0;
-#line 27 "src/main.vl"
-    for (int32_t it = 0; ((i < plen)); it++) {
-#line 28 "src/main.vl"
-        if ((s[i] != prefix[i])) {
-#line 29 "src/main.vl"
-            return false;
-        }
-#line 31 "src/main.vl"
-        i += 1;
-        __loop_cont_681: __attribute__((unused));
-    }
-    __loop_break_681: __attribute__((unused));
-#line 33 "src/main.vl"
-    return true;
-}
-
-#line 37 "src/main.vl"
-int32_t recon_rfind(const char* s, const char* needle) {
-#line 38 "src/main.vl"
-    size_t slen = ((usize)strlen(s));
-#line 39 "src/main.vl"
-    size_t nlen = ((usize)strlen(needle));
-#line 40 "src/main.vl"
-    if ((velo_cmp_eq_u_s(nlen, 0) || (nlen > slen))) {
-#line 41 "src/main.vl"
-        return 0;
-    }
-#line 43 "src/main.vl"
-    int32_t last = 0;
-#line 44 "src/main.vl"
-    size_t stop = (slen - nlen);
-#line 45 "src/main.vl"
-    size_t i = 0;
-#line 46 "src/main.vl"
-    for (int32_t it = 0; ((i <= stop)); it++) {
-#line 47 "src/main.vl"
-        bool matches = true;
-#line 48 "src/main.vl"
-        size_t j = 0;
-#line 49 "src/main.vl"
-        for (int32_t it = 0; ((j < nlen)); it++) {
-#line 50 "src/main.vl"
-            if ((s[(i + j)] != needle[j])) {
-#line 51 "src/main.vl"
-                matches = false;
-#line 52 "src/main.vl"
-                goto __loop_break_683;
-            }
-#line 54 "src/main.vl"
-            j += 1;
-            __loop_cont_683: __attribute__((unused));
-        }
-        __loop_break_683: __attribute__((unused));
-#line 56 "src/main.vl"
-        if (matches) {
-#line 57 "src/main.vl"
-            last = (((int32_t)(i)) + 1);
-        }
-#line 59 "src/main.vl"
-        i += 1;
-        __loop_cont_682: __attribute__((unused));
-    }
-    __loop_break_682: __attribute__((unused));
-#line 61 "src/main.vl"
-    return last;
-}
-
-#line 65 "src/main.vl"
-bool recon_is_builtin_mod(const char* mod_name) {
-#line 66 "src/main.vl"
-    return is_intrinsic_namespace(mod_name);
-}
-
-#line 71 "src/main.vl"
-bool recon_is_single_file(const char* source) {
-#line 72 "src/main.vl"
-    size_t n = ((usize)strlen(source));
-#line 73 "src/main.vl"
-    size_t i = 0;
-#line 74 "src/main.vl"
-    for (int32_t it = 0; ((i < n)); it++) {
-#line 75 "src/main.vl"
-        uint8_t c = source[i];
-#line 76 "src/main.vl"
-        if ((((velo_cmp_eq_u_s(c, ' ') || velo_cmp_eq_u_s(c, '\t')) || velo_cmp_eq_u_s(c, '\r')) || velo_cmp_eq_u_s(c, '\n'))) {
-#line 77 "src/main.vl"
-            i += 1;
-        } else
-#line 78 "src/main.vl"
-        if (((velo_cmp_eq_u_s(c, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(source[(i + 1)], '/'))) {
-#line 79 "src/main.vl"
-            i += 2;
-#line 80 "src/main.vl"
-            for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '\n'))); it++) {
-#line 81 "src/main.vl"
-                i += 1;
-                __loop_cont_685: __attribute__((unused));
-            }
-            __loop_break_685: __attribute__((unused));
-        } else
-#line 83 "src/main.vl"
-        if (((velo_cmp_eq_u_s(c, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(source[(i + 1)], '*'))) {
-#line 84 "src/main.vl"
-            i += 2;
-#line 85 "src/main.vl"
-            for (int32_t it = 0; ((((i + 1) < n) && (!(velo_cmp_eq_u_s(source[i], '*') && velo_cmp_eq_u_s(source[(i + 1)], '/'))))); it++) {
-#line 86 "src/main.vl"
-                i += 1;
-                __loop_cont_686: __attribute__((unused));
-            }
-            __loop_break_686: __attribute__((unused));
-#line 88 "src/main.vl"
-            if (((i + 1) < n)) {
-#line 89 "src/main.vl"
-                i += 2;
-            } else {
-#line 91 "src/main.vl"
-                i = n;
-            }
-        } else
-#line 93 "src/main.vl"
-        if (velo_cmp_eq_u_s(c, '"')) {
-#line 94 "src/main.vl"
-            i += 1;
-#line 95 "src/main.vl"
-            for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '"'))); it++) {
-#line 96 "src/main.vl"
-                if ((velo_cmp_eq_u_s(source[i], '\\') && ((i + 1) < n))) {
-#line 97 "src/main.vl"
-                    i += 1;
-                }
-#line 99 "src/main.vl"
-                i += 1;
-                __loop_cont_687: __attribute__((unused));
-            }
-            __loop_break_687: __attribute__((unused));
-#line 101 "src/main.vl"
-            if ((i < n)) {
-#line 102 "src/main.vl"
-                i += 1;
-            }
-        } else
-#line 104 "src/main.vl"
-        if (velo_cmp_eq_u_s(c, '`')) {
-#line 105 "src/main.vl"
-            i += 1;
-#line 106 "src/main.vl"
-            for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '`'))); it++) {
-#line 107 "src/main.vl"
-                i += 1;
-                __loop_cont_688: __attribute__((unused));
-            }
-            __loop_break_688: __attribute__((unused));
-#line 109 "src/main.vl"
-            if ((i < n)) {
-#line 110 "src/main.vl"
-                i += 1;
-            }
-        } else
-#line 112 "src/main.vl"
-        if (is_ident_start(c)) {
-#line 113 "src/main.vl"
-            size_t start = i;
-#line 114 "src/main.vl"
-            for (int32_t it = 0; (((i < n) && is_ident_part(source[i]))); it++) {
-#line 115 "src/main.vl"
-                i += 1;
-                __loop_cont_689: __attribute__((unused));
-            }
-            __loop_break_689: __attribute__((unused));
-#line 117 "src/main.vl"
-            const char* id = copy_slice_to_string(source, start, (i - start));
-#line 118 "src/main.vl"
-            if (((id != NULL && "use" != NULL) ? (strcmp(id, "use") == 0) : (id == "use"))) {
-#line 119 "src/main.vl"
-                bool scanning = true;
-#line 120 "src/main.vl"
-                for (int32_t it = 0; ((scanning && (i < n))); it++) {
-#line 121 "src/main.vl"
-                    uint8_t sc = source[i];
-#line 122 "src/main.vl"
-                    if ((((velo_cmp_eq_u_s(sc, ' ') || velo_cmp_eq_u_s(sc, '\t')) || velo_cmp_eq_u_s(sc, '\r')) || velo_cmp_eq_u_s(sc, '\n'))) {
-#line 123 "src/main.vl"
-                        i += 1;
-                    } else
-#line 124 "src/main.vl"
-                    if (((velo_cmp_eq_u_s(sc, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(source[(i + 1)], '/'))) {
-#line 125 "src/main.vl"
-                        i += 2;
-#line 126 "src/main.vl"
-                        for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '\n'))); it++) {
-#line 127 "src/main.vl"
-                            i += 1;
-                            __loop_cont_691: __attribute__((unused));
-                        }
-                        __loop_break_691: __attribute__((unused));
-                    } else
-#line 129 "src/main.vl"
-                    if (((velo_cmp_eq_u_s(sc, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(source[(i + 1)], '*'))) {
-#line 130 "src/main.vl"
-                        i += 2;
-#line 131 "src/main.vl"
-                        for (int32_t it = 0; ((((i + 1) < n) && (!(velo_cmp_eq_u_s(source[i], '*') && velo_cmp_eq_u_s(source[(i + 1)], '/'))))); it++) {
-#line 132 "src/main.vl"
-                            i += 1;
-                            __loop_cont_692: __attribute__((unused));
-                        }
-                        __loop_break_692: __attribute__((unused));
-#line 134 "src/main.vl"
-                        if (((i + 1) < n)) {
-#line 135 "src/main.vl"
-                            i += 2;
-                        } else {
-#line 137 "src/main.vl"
-                            i = n;
-                        }
-                    } else {
-#line 140 "src/main.vl"
-                        scanning = false;
-                    }
-                    __loop_cont_690: __attribute__((unused));
-                }
-                __loop_break_690: __attribute__((unused));
-#line 143 "src/main.vl"
-                if (((i < n) && velo_cmp_eq_u_s(source[i], '"'))) {
-#line 144 "src/main.vl"
-                    i += 1;
-#line 145 "src/main.vl"
-                    size_t qstart = i;
-#line 146 "src/main.vl"
-                    for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '"'))); it++) {
-#line 147 "src/main.vl"
-                        if ((velo_cmp_eq_u_s(source[i], '\\') && ((i + 1) < n))) {
-#line 148 "src/main.vl"
-                            i += 1;
-                        }
-#line 150 "src/main.vl"
-                        i += 1;
-                        __loop_cont_693: __attribute__((unused));
-                    }
-                    __loop_break_693: __attribute__((unused));
-#line 152 "src/main.vl"
-                    const char* qmod = copy_slice_to_string(source, qstart, (i - qstart));
-#line 153 "src/main.vl"
-                    if ((i < n)) {
-#line 154 "src/main.vl"
-                        i += 1;
-                    }
-#line 156 "src/main.vl"
-                    if ((!recon_is_builtin_mod(qmod))) {
-#line 157 "src/main.vl"
-                        return false;
-                    }
-                } else
-#line 159 "src/main.vl"
-                if (((i < n) && is_ident_start(source[i]))) {
-#line 160 "src/main.vl"
-                    size_t mstart = i;
-#line 161 "src/main.vl"
-                    for (int32_t it = 0; (((i < n) && (is_ident_part(source[i]) || velo_cmp_eq_u_s(source[i], '.')))); it++) {
-#line 162 "src/main.vl"
-                        i += 1;
-                        __loop_cont_694: __attribute__((unused));
-                    }
-                    __loop_break_694: __attribute__((unused));
-#line 164 "src/main.vl"
-                    const char* dmod = copy_slice_to_string(source, mstart, (i - mstart));
-#line 165 "src/main.vl"
-                    if ((!recon_is_builtin_mod(dmod))) {
-#line 166 "src/main.vl"
-                        return false;
-                    }
-                }
-            }
-        } else {
-#line 171 "src/main.vl"
-            i += 1;
-        }
-        __loop_cont_684: __attribute__((unused));
-    }
-    __loop_break_684: __attribute__((unused));
-#line 174 "src/main.vl"
-    return true;
-}
-
-#line 179 "src/main.vl"
-void recon_emit_pretty(const char* captured, const char* src_path) {
-#line 180 "src/main.vl"
-    const char* source = fs_read_to_str(src_path);
-#line 181 "src/main.vl"
-    bool single_file = false;
-#line 182 "src/main.vl"
-    if ((source != NULL)) {
-#line 183 "src/main.vl"
-        single_file = recon_is_single_file(source);
-    }
-#line 186 "src/main.vl"
-    size_t n = ((usize)strlen(captured));
-#line 187 "src/main.vl"
-    size_t line_count = 0;
-#line 188 "src/main.vl"
-    size_t i = 0;
-#line 189 "src/main.vl"
-    for (int32_t it = 0; ((i <= n)); it++) {
-#line 190 "src/main.vl"
-        if (((i == n) || velo_cmp_eq_u_s(captured[i], '\n'))) {
-#line 191 "src/main.vl"
-            line_count += 1;
-        }
-#line 193 "src/main.vl"
-        i += 1;
-        __loop_cont_695: __attribute__((unused));
-    }
-    __loop_break_695: __attribute__((unused));
-#line 196 "src/main.vl"
-    size_t* starts = ((size_t*)velo_mem_alloc(sizeof(size_t), (size_t)(line_count)));
-#line 197 "src/main.vl"
-    size_t* lens = ((size_t*)velo_mem_alloc(sizeof(size_t), (size_t)(line_count)));
-#line 199 "src/main.vl"
-    size_t cur_start = 0;
-#line 200 "src/main.vl"
-    size_t idx = 0;
-#line 201 "src/main.vl"
-    i = 0;
-#line 202 "src/main.vl"
-    for (int32_t it = 0; ((i <= n)); it++) {
-#line 203 "src/main.vl"
-        if (((i == n) || velo_cmp_eq_u_s(captured[i], '\n'))) {
-#line 204 "src/main.vl"
-            size_t llen = (i - cur_start);
-#line 205 "src/main.vl"
-            if ((velo_cmp_gt_u_s(llen, 0) && velo_cmp_eq_u_s(captured[(i - 1)], '\r'))) {
-#line 206 "src/main.vl"
-                llen -= 1;
-            }
-#line 208 "src/main.vl"
-            starts[idx] = cur_start;
-#line 209 "src/main.vl"
-            lens[idx] = llen;
-#line 210 "src/main.vl"
-            idx += 1;
-#line 211 "src/main.vl"
-            cur_start = (i + 1);
-        }
-#line 213 "src/main.vl"
-        i += 1;
-        __loop_cont_696: __attribute__((unused));
-    }
-    __loop_break_696: __attribute__((unused));
-#line 216 "src/main.vl"
-    size_t k = 0;
-#line 217 "src/main.vl"
-    for (int32_t it = 0; ((k < line_count)); it++) {
-#line 218 "src/main.vl"
-        size_t llen = lens[k];
-#line 219 "src/main.vl"
-        if ((velo_cmp_gt_u_s(llen, 0) || ((k + 1) < line_count))) {
-#line 220 "src/main.vl"
-            const char* line_text = copy_slice_to_string(captured, starts[k], llen);
-#line 221 "src/main.vl"
-            if ((pretty_get_color() && (recon_starts_with(line_text, "Semantic analysis failed with ") || recon_starts_with(line_text, "[Velo Error] Semantic analysis failed with ")))) {
-#line 222 "src/main.vl"
-                println_str(velo_str_format("[1m%s[0m", (const char*)(line_text)));
-            } else {
-#line 224 "src/main.vl"
-                println_str(line_text);
-            }
-#line 228 "src/main.vl"
-            bool next_is_row_or_end = true;
-#line 229 "src/main.vl"
-            if ((((k + 1) < line_count) && velo_cmp_gt_u_s(lens[(k + 1)], 0))) {
-#line 230 "src/main.vl"
-                size_t nstart = starts[(k + 1)];
-#line 231 "src/main.vl"
-                size_t nlen = lens[(k + 1)];
-#line 232 "src/main.vl"
-                if ((((((velo_cmp_ge_u_s(nlen, 6) && velo_cmp_eq_u_s(captured[nstart], '[')) && velo_cmp_eq_u_s(captured[(nstart + 1)], 'V')) && velo_cmp_eq_u_s(captured[(nstart + 2)], 'e')) && velo_cmp_eq_u_s(captured[(nstart + 3)], 'l')) && velo_cmp_eq_u_s(captured[(nstart + 4)], 'o'))) {
-#line 233 "src/main.vl"
-                    next_is_row_or_end = true;
-                } else {
-#line 235 "src/main.vl"
-                    next_is_row_or_end = false;
-                }
-            }
-#line 239 "src/main.vl"
-            if (((((single_file && (source != NULL)) && next_is_row_or_end) && velo_cmp_gt_u_s(llen, 13)) && recon_starts_with(line_text, "[Velo Error] "))) {
-#line 240 "src/main.vl"
-                const char* rest = copy_slice_to_string(line_text, 13, (llen - 13));
-#line 241 "src/main.vl"
-                size_t rlen = ((usize)strlen(rest));
-#line 242 "src/main.vl"
-                int32_t dash = recon_rfind(rest, " - ");
-#line 243 "src/main.vl"
-                if ((dash > 0)) {
-#line 244 "src/main.vl"
-                    size_t le = ((size_t)((dash - 1)));
-#line 245 "src/main.vl"
-                    size_t cs = le;
-#line 246 "src/main.vl"
-                    for (int32_t it = 0; ((velo_cmp_gt_u_s(cs, 0) && is_digit(rest[(cs - 1)]))); it++) {
-#line 247 "src/main.vl"
-                        cs -= 1;
-                        __loop_cont_698: __attribute__((unused));
-                    }
-                    __loop_break_698: __attribute__((unused));
-#line 249 "src/main.vl"
-                    if ((((cs < le) && velo_cmp_gt_u_s(cs, 0)) && velo_cmp_eq_u_s(rest[(cs - 1)], ':'))) {
-#line 250 "src/main.vl"
-                        size_t ls = (cs - 1);
-#line 251 "src/main.vl"
-                        for (int32_t it = 0; ((velo_cmp_gt_u_s(ls, 0) && is_digit(rest[(ls - 1)]))); it++) {
-#line 252 "src/main.vl"
-                            ls -= 1;
-                            __loop_cont_699: __attribute__((unused));
-                        }
-                        __loop_break_699: __attribute__((unused));
-#line 254 "src/main.vl"
-                        if (((((ls < (cs - 1)) && velo_cmp_gt_u_s(ls, 0)) && velo_cmp_eq_u_s(rest[(ls - 1)], ':')) && velo_cmp_gt_u_s(ls, 1))) {
-#line 255 "src/main.vl"
-                            const char* ffile = copy_slice_to_string(rest, 0, (ls - 1));
-#line 256 "src/main.vl"
-                            int32_t flines = parse_int_from_slice(rest, ls, ((cs - 1) - ls));
-#line 257 "src/main.vl"
-                            int32_t fcols = parse_int_from_slice(rest, cs, (le - cs));
-#line 258 "src/main.vl"
-                            const char* msg = copy_slice_to_string(rest, ((size_t)((dash + 2))), (rlen - ((size_t)((dash + 2)))));
-#line 259 "src/main.vl"
-                            const char* fname = ffile;
-#line 260 "src/main.vl"
-                            if ((((((ffile != NULL && "semantic" != NULL) ? (strcmp(ffile, "semantic") == 0) : (ffile == "semantic")) || ((ffile != NULL && "backend" != NULL) ? (strcmp(ffile, "backend") == 0) : (ffile == "backend"))) || ((ffile != NULL && "parser" != NULL) ? (strcmp(ffile, "parser") == 0) : (ffile == "parser"))) || ((ffile != NULL && "parse" != NULL) ? (strcmp(ffile, "parse") == 0) : (ffile == "parse")))) {
-#line 261 "src/main.vl"
-                                fname = src_path;
-                            }
-#line 263 "src/main.vl"
-                            if ((((fname != NULL && src_path != NULL) ? (strcmp(fname, src_path) == 0) : (fname == src_path)) && (flines > 0))) {
-#line 264 "src/main.vl"
-                                pretty_render_block(fname, flines, fcols, 1, msg, "error", source);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-#line 271 "src/main.vl"
-        k += 1;
-        __loop_cont_697: __attribute__((unused));
-    }
-    __loop_break_697: __attribute__((unused));
-#line 274 "src/main.vl"
-    if ((source != NULL)) {
-#line 275 "src/main.vl"
-        heap_free_str(source);
-    }
-}
-
-#line 45 "src/main.vl"
-const char* check_capture_path(void) {
-#line 46 "src/main.vl"
-    uint32_t pid = velo_host_getpid();
-#line 47 "src/main.vl"
-    StringBuilder sb = create_sb(64);
-#line 48 "src/main.vl"
-    sb_append_str((&(sb)), "velo_check_capture_");
-#line 49 "src/main.vl"
-    sb_append_int64((&(sb)), ((int64_t)(pid)));
-#line 50 "src/main.vl"
-    sb_append_str((&(sb)), ".tmp");
-#line 51 "src/main.vl"
-    return sb_to_string((&(sb)));
-}
-
-#line 55 "src/main.vl"
-bool check_starts_with(const char* s, const char* prefix) {
-#line 56 "src/main.vl"
-    size_t slen = ((usize)strlen(s));
-#line 57 "src/main.vl"
-    size_t plen = ((usize)strlen(prefix));
-#line 58 "src/main.vl"
-    if ((plen > slen)) {
-#line 59 "src/main.vl"
-        return false;
-    }
-#line 61 "src/main.vl"
-    size_t i = 0;
-#line 62 "src/main.vl"
-    for (int32_t it = 0; ((i < plen)); it++) {
-#line 63 "src/main.vl"
-        if ((s[i] != prefix[i])) {
-#line 64 "src/main.vl"
-            return false;
-        }
-#line 66 "src/main.vl"
-        i += 1;
-        __loop_cont_700: __attribute__((unused));
-    }
-    __loop_break_700: __attribute__((unused));
-#line 68 "src/main.vl"
-    return true;
-}
-
-#line 72 "src/main.vl"
-int32_t check_rfind(const char* s, const char* needle) {
-#line 73 "src/main.vl"
-    size_t slen = ((usize)strlen(s));
-#line 74 "src/main.vl"
-    size_t nlen = ((usize)strlen(needle));
-#line 75 "src/main.vl"
-    if ((velo_cmp_eq_u_s(nlen, 0) || (nlen > slen))) {
-#line 76 "src/main.vl"
-        return 0;
-    }
-#line 78 "src/main.vl"
-    int32_t last = 0;
-#line 79 "src/main.vl"
-    size_t stop = (slen - nlen);
-#line 80 "src/main.vl"
-    size_t i = 0;
-#line 81 "src/main.vl"
-    for (int32_t it = 0; ((i <= stop)); it++) {
-#line 82 "src/main.vl"
-        bool all = check_match_at(s, needle, i);
-#line 83 "src/main.vl"
-        if (all) {
-#line 84 "src/main.vl"
-            last = ((int32_t)((i + 1)));
-        }
-#line 86 "src/main.vl"
-        i += 1;
-        __loop_cont_701: __attribute__((unused));
-    }
-    __loop_break_701: __attribute__((unused));
-#line 88 "src/main.vl"
-    return last;
-}
-
-#line 92 "src/main.vl"
-bool check_match_at(const char* s, const char* needle, size_t start) {
-#line 93 "src/main.vl"
-    size_t nlen = ((usize)strlen(needle));
-#line 94 "src/main.vl"
-    size_t j = 0;
-#line 95 "src/main.vl"
-    for (int32_t it = 0; ((j < nlen)); it++) {
-#line 96 "src/main.vl"
-        if ((s[(start + j)] != needle[j])) {
-#line 97 "src/main.vl"
-            return false;
-        }
-#line 99 "src/main.vl"
-        j += 1;
-        __loop_cont_702: __attribute__((unused));
-    }
-    __loop_break_702: __attribute__((unused));
-#line 101 "src/main.vl"
-    return true;
-}
-
-#line 105 "src/main.vl"
-void check_json_escape(StringBuilder* sb, const char* s) {
-#line 106 "src/main.vl"
-    size_t n = ((usize)strlen(s));
-#line 107 "src/main.vl"
-    size_t i = 0;
-#line 108 "src/main.vl"
-    for (int32_t it = 0; ((i < n)); it++) {
-#line 109 "src/main.vl"
-        uint8_t c = s[i];
-#line 110 "src/main.vl"
-        if (velo_cmp_eq_u_s(c, '"')) {
-#line 111 "src/main.vl"
-            sb_append_str(sb, "\\\"");
-        } else
-#line 112 "src/main.vl"
-        if (velo_cmp_eq_u_s(c, '\\')) {
-#line 113 "src/main.vl"
-            sb_append_str(sb, "\\\\");
-        } else
-#line 114 "src/main.vl"
-        if (velo_cmp_eq_u_s(c, '\n')) {
-#line 115 "src/main.vl"
-            sb_append_str(sb, "\\n");
-        } else
-#line 116 "src/main.vl"
-        if (velo_cmp_eq_u_s(c, '\r')) {
-#line 117 "src/main.vl"
-            sb_append_str(sb, "\\r");
-        } else
-#line 118 "src/main.vl"
-        if (velo_cmp_eq_u_s(c, '\t')) {
-#line 119 "src/main.vl"
-            sb_append_str(sb, "\\t");
-        } else {
-#line 121 "src/main.vl"
-            sb_append_char(sb, c);
-        }
-#line 123 "src/main.vl"
-        i += 1;
-        __loop_cont_703: __attribute__((unused));
-    }
-    __loop_break_703: __attribute__((unused));
-}
-
-#line 131 "src/main.vl"
-void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* src_path) {
-#line 132 "src/main.vl"
-    size_t n = ((usize)strlen(line_text));
-#line 133 "src/main.vl"
-    const char* name = "error";
-#line 134 "src/main.vl"
-    const char* rest = line_text;
-#line 135 "src/main.vl"
-    if (check_starts_with(line_text, "[Velo Warning] ")) {
-#line 136 "src/main.vl"
-        name = "warning";
-#line 137 "src/main.vl"
-        rest = copy_slice_to_string(line_text, 15, (n - 15));
-    } else
-#line 138 "src/main.vl"
-    if (check_starts_with(line_text, "[Velo Error] ")) {
-#line 139 "src/main.vl"
-        rest = copy_slice_to_string(line_text, 13, (n - 13));
-    }
-#line 142 "src/main.vl"
-    size_t rlen = ((usize)strlen(rest));
-#line 143 "src/main.vl"
-    int32_t dash = check_rfind(rest, " - ");
-#line 144 "src/main.vl"
-    bool positioned = false;
-#line 146 "src/main.vl"
-    if ((dash > 0)) {
-#line 148 "src/main.vl"
-        size_t le = ((size_t)((dash - 1)));
-#line 149 "src/main.vl"
-        size_t cs = le;
-#line 150 "src/main.vl"
-        for (int32_t it = 0; ((velo_cmp_gt_u_s(cs, 0) && is_digit(rest[(cs - 1)]))); it++) {
-#line 151 "src/main.vl"
-            cs -= 1;
-            __loop_cont_704: __attribute__((unused));
-        }
-        __loop_break_704: __attribute__((unused));
-#line 153 "src/main.vl"
-        if ((((cs < le) && velo_cmp_gt_u_s(cs, 0)) && velo_cmp_eq_u_s(rest[(cs - 1)], ':'))) {
-#line 154 "src/main.vl"
-            size_t ls = (cs - 1);
-#line 155 "src/main.vl"
-            for (int32_t it = 0; ((velo_cmp_gt_u_s(ls, 0) && is_digit(rest[(ls - 1)]))); it++) {
-#line 156 "src/main.vl"
-                ls -= 1;
-                __loop_cont_705: __attribute__((unused));
-            }
-            __loop_break_705: __attribute__((unused));
-#line 158 "src/main.vl"
-            if (((((ls < (cs - 1)) && velo_cmp_gt_u_s(ls, 0)) && velo_cmp_eq_u_s(rest[(ls - 1)], ':')) && velo_cmp_gt_u_s(ls, 1))) {
-#line 159 "src/main.vl"
-                const char* ffile = copy_slice_to_string(rest, 0, (ls - 1));
-#line 160 "src/main.vl"
-                int32_t flines = parse_int_from_slice(rest, ls, ((cs - 1) - ls));
-#line 161 "src/main.vl"
-                int32_t fcols = parse_int_from_slice(rest, cs, (le - cs));
-#line 165 "src/main.vl"
-                const char* fname = ffile;
-#line 166 "src/main.vl"
-                if (((((ffile != NULL && "semantic" != NULL) ? (strcmp(ffile, "semantic") == 0) : (ffile == "semantic")) || ((ffile != NULL && "parser" != NULL) ? (strcmp(ffile, "parser") == 0) : (ffile == "parser"))) || ((ffile != NULL && "parse" != NULL) ? (strcmp(ffile, "parse") == 0) : (ffile == "parse")))) {
-#line 167 "src/main.vl"
-                    fname = src_path;
-                }
-#line 170 "src/main.vl"
-                sb_append_str(sb, "{\"file\": \"");
-#line 171 "src/main.vl"
-                check_json_escape(sb, fname);
-#line 172 "src/main.vl"
-                sb_append_str(sb, "\", \"line\": ");
-#line 173 "src/main.vl"
-                sb_append_int(sb, flines);
-#line 174 "src/main.vl"
-                sb_append_str(sb, ", \"col\": ");
-#line 175 "src/main.vl"
-                sb_append_int(sb, fcols);
-#line 176 "src/main.vl"
-                sb_append_str(sb, ", \"severity\": \"");
-#line 177 "src/main.vl"
-                sb_append_str(sb, name);
-#line 178 "src/main.vl"
-                sb_append_str(sb, "\", \"message\": \"");
-#line 179 "src/main.vl"
-                check_json_escape(sb, copy_slice_to_string(rest, ((size_t)((dash + 2))), ((size_t)(((((int32_t)(rlen)) - dash) - 2)))));
-#line 180 "src/main.vl"
-                sb_append_str(sb, "\"}");
-#line 181 "src/main.vl"
-                positioned = true;
-            }
-        }
-    }
-#line 185 "src/main.vl"
-    if ((!positioned)) {
-#line 187 "src/main.vl"
-        sb_append_str(sb, "{\"file\": \"");
-#line 188 "src/main.vl"
-        check_json_escape(sb, src_path);
-#line 189 "src/main.vl"
-        sb_append_str(sb, "\", \"line\": 0, \"col\": 0, \"severity\": \"");
-#line 190 "src/main.vl"
-        sb_append_str(sb, name);
-#line 191 "src/main.vl"
-        sb_append_str(sb, "\", \"message\": \"");
-#line 192 "src/main.vl"
-        check_json_escape(sb, rest);
-#line 193 "src/main.vl"
-        sb_append_str(sb, "\"}");
-    }
-}
-
-#line 198 "src/main.vl"
-bool check_is_noise(const char* line_text) {
-#line 202 "src/main.vl"
-    if ((!check_starts_with(line_text, "[Velo"))) {
-#line 203 "src/main.vl"
-        return true;
-    }
-#line 205 "src/main.vl"
-    if (check_starts_with(line_text, "[Velo] ")) {
-#line 206 "src/main.vl"
-        return true;
-    }
-#line 208 "src/main.vl"
-    if (check_starts_with(line_text, "Semantic analysis failed with")) {
-#line 209 "src/main.vl"
-        return true;
-    }
-#line 211 "src/main.vl"
-    if (check_starts_with(line_text, "[Velo Error] Semantic analysis failed with")) {
-#line 212 "src/main.vl"
-        return true;
-    }
-#line 214 "src/main.vl"
-    size_t n = ((usize)strlen(line_text));
-#line 215 "src/main.vl"
-    bool all_blank = true;
-#line 216 "src/main.vl"
-    size_t i = 0;
-#line 217 "src/main.vl"
-    for (int32_t it = 0; ((i < n)); it++) {
-#line 218 "src/main.vl"
-        if ((!is_whitespace(line_text[i]))) {
-#line 219 "src/main.vl"
-            all_blank = false;
-#line 220 "src/main.vl"
-            i += n;
-        }
-#line 222 "src/main.vl"
-        i += 1;
-        __loop_cont_706: __attribute__((unused));
-    }
-    __loop_break_706: __attribute__((unused));
-#line 224 "src/main.vl"
-    return all_blank;
-}
-
-#line 230 "src/main.vl"
-int32_t check_count_errors(const char* captured) {
-#line 231 "src/main.vl"
-    size_t n = ((usize)strlen(captured));
-#line 232 "src/main.vl"
-    int32_t count = 0;
-#line 233 "src/main.vl"
-    size_t stop = n;
-#line 234 "src/main.vl"
-    size_t line_start = 0;
-#line 235 "src/main.vl"
-    size_t i = 0;
-#line 236 "src/main.vl"
-    for (int32_t it = 0; ((i <= stop)); it++) {
-#line 237 "src/main.vl"
-        if (((i == stop) || velo_cmp_eq_u_s(captured[i], '\n'))) {
-#line 238 "src/main.vl"
-            size_t llen = (i - line_start);
-#line 239 "src/main.vl"
-            if ((velo_cmp_gt_u_s(llen, 0) && velo_cmp_eq_u_s(captured[(i - 1)], '\r'))) {
-#line 240 "src/main.vl"
-                llen -= 1;
-            }
-#line 242 "src/main.vl"
-            if (velo_cmp_gt_u_s(llen, 0)) {
-#line 243 "src/main.vl"
-                const char* line_text = copy_slice_to_string(captured, line_start, llen);
-#line 244 "src/main.vl"
-                if ((check_starts_with(line_text, "[Velo Error] ") && (!check_is_noise(line_text)))) {
-#line 245 "src/main.vl"
-                    count += 1;
-                }
-            }
-#line 248 "src/main.vl"
-            line_start = (i + 1);
-        }
-#line 250 "src/main.vl"
-        i += 1;
-        __loop_cont_707: __attribute__((unused));
-    }
-    __loop_break_707: __attribute__((unused));
-#line 252 "src/main.vl"
-    return count;
-}
-
-#line 256 "src/main.vl"
-const char* check_build_json(const char* captured, const char* src_path, bool ok) {
-#line 257 "src/main.vl"
-    size_t n = ((usize)strlen(captured));
-#line 258 "src/main.vl"
-    StringBuilder body = create_sb((n + 256));
-#line 259 "src/main.vl"
-    bool have_diag = false;
-#line 261 "src/main.vl"
-    size_t stop = n;
-#line 262 "src/main.vl"
-    size_t line_start = 0;
-#line 263 "src/main.vl"
-    size_t i = 0;
-#line 264 "src/main.vl"
-    for (int32_t it = 0; ((i <= stop)); it++) {
-#line 265 "src/main.vl"
-        if (((i == stop) || velo_cmp_eq_u_s(captured[i], '\n'))) {
-#line 266 "src/main.vl"
-            size_t llen = (i - line_start);
-#line 267 "src/main.vl"
-            if ((velo_cmp_gt_u_s(llen, 0) && velo_cmp_eq_u_s(captured[(i - 1)], '\r'))) {
-#line 268 "src/main.vl"
-                llen -= 1;
-            }
-#line 270 "src/main.vl"
-            if (velo_cmp_gt_u_s(llen, 0)) {
-#line 271 "src/main.vl"
-                const char* line_text = copy_slice_to_string(captured, line_start, llen);
-#line 272 "src/main.vl"
-                if ((!check_is_noise(line_text))) {
-#line 273 "src/main.vl"
-                    if (have_diag) {
-#line 274 "src/main.vl"
-                        sb_append_str((&(body)), ", ");
-                    }
-#line 276 "src/main.vl"
-                    check_diag_to_json((&(body)), line_text, src_path);
-#line 277 "src/main.vl"
-                    have_diag = true;
-                }
-            }
-#line 280 "src/main.vl"
-            line_start = (i + 1);
-        }
-#line 282 "src/main.vl"
-        i += 1;
-        __loop_cont_708: __attribute__((unused));
-    }
-    __loop_break_708: __attribute__((unused));
-#line 285 "src/main.vl"
-    StringBuilder out = create_sb((n + 256));
-#line 286 "src/main.vl"
-    sb_append_str((&(out)), "{\"file\": \"");
-#line 287 "src/main.vl"
-    check_json_escape((&(out)), src_path);
-#line 288 "src/main.vl"
-    sb_append_str((&(out)), "\", \"ok\": ");
-#line 289 "src/main.vl"
-    if (ok) {
-#line 290 "src/main.vl"
-        sb_append_str((&(out)), "true");
-    } else {
-#line 292 "src/main.vl"
-        sb_append_str((&(out)), "false");
-    }
-#line 294 "src/main.vl"
-    sb_append_str((&(out)), ", \"diagnostics\": [");
-#line 295 "src/main.vl"
-    sb_append_str((&(out)), sb_to_string((&(body))));
-#line 296 "src/main.vl"
-    sb_append_str((&(out)), "]}");
-#line 297 "src/main.vl"
-    return sb_to_string((&(out)));
-}
-
-#line 301 "src/main.vl"
-void check_print_minimal_json(const char* src_path, const char* message) {
-#line 302 "src/main.vl"
-    StringBuilder out = create_sb(((((usize)strlen(src_path)) + ((usize)strlen(message))) + 128));
-#line 303 "src/main.vl"
-    sb_append_str((&(out)), "{\"file\": \"");
-#line 304 "src/main.vl"
-    check_json_escape((&(out)), src_path);
-#line 305 "src/main.vl"
-    sb_append_str((&(out)), "\", \"ok\": false, \"diagnostics\": [{\"file\": \"");
-#line 306 "src/main.vl"
-    check_json_escape((&(out)), src_path);
-#line 307 "src/main.vl"
-    sb_append_str((&(out)), "\", \"line\": 0, \"col\": 0, \"severity\": \"error\", \"message\": \"");
-#line 308 "src/main.vl"
-    check_json_escape((&(out)), message);
-#line 309 "src/main.vl"
-    sb_append_str((&(out)), "\"}]}");
-#line 310 "src/main.vl"
-    println_str(sb_to_string((&(out))));
-}
-
-#line 314 "src/main.vl"
-int32_t run_check_json_mode(const char* src_path, bool unsafe_index, bool strict_safety, bool is_freestanding) {
-#line 315 "src/main.vl"
-    const char* tmp = check_capture_path();
-#line 316 "src/main.vl"
-    if ((velo_capture_begin(tmp) != 0)) {
-#line 317 "src/main.vl"
-        check_print_minimal_json(src_path, "internal error: stdout capture failed");
-#line 318 "src/main.vl"
-        return 1;
-    }
-#line 324 "src/main.vl"
-    const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
-#line 325 "src/main.vl"
-    bool ok = (c_code != NULL);
-#line 326 "src/main.vl"
-    velo_capture_end();
-#line 327 "src/main.vl"
-    io_print_cleanup();
-#line 329 "src/main.vl"
-    const char* captured = fs_read_to_str(tmp);
-#line 330 "src/main.vl"
-    if ((captured == NULL)) {
-#line 331 "src/main.vl"
-        check_print_minimal_json(src_path, "internal error: capture file unreadable");
-#line 332 "src/main.vl"
-        fs_remove_file_str(tmp);
-#line 333 "src/main.vl"
-        return 1;
-    }
-#line 337 "src/main.vl"
-    if ((check_count_errors(captured) > 0)) {
-#line 338 "src/main.vl"
-        println_str(check_build_json(captured, src_path, false));
-#line 339 "src/main.vl"
-        fs_remove_file_str(tmp);
-#line 340 "src/main.vl"
-        {
-            int32_t __ret_val = 1;
-#line 335 "src/main.vl"
-            heap_free_str(captured);
-            return __ret_val;
-        }
-    }
-#line 342 "src/main.vl"
-    const char* out = check_build_json(captured, src_path, ok);
-#line 343 "src/main.vl"
-    println_str(out);
-#line 344 "src/main.vl"
-    fs_remove_file_str(tmp);
-#line 345 "src/main.vl"
-    if (ok) {
-#line 346 "src/main.vl"
-        {
-            int32_t __ret_val = 0;
-#line 335 "src/main.vl"
-            heap_free_str(captured);
-            return __ret_val;
-        }
-    }
-#line 348 "src/main.vl"
-    {
-        int32_t __ret_val = 1;
-#line 335 "src/main.vl"
-        heap_free_str(captured);
-        return __ret_val;
-    }
-}
-
-#line 351 "src/main.vl"
-int32_t run_check_json_opts(const char* src_path, bool unsafe_index, bool strict_safety) {
-#line 352 "src/main.vl"
-    return run_check_json_mode(src_path, unsafe_index, strict_safety, false);
-}
-
-#line 355 "src/main.vl"
-int32_t run_check_json(const char* src_path, bool unsafe_index) {
-#line 356 "src/main.vl"
-    return run_check_json_opts(src_path, unsafe_index, false);
-}
-
-#line 362 "src/main.vl"
-bool run_check_pretty_mode(const char* src_path, bool unsafe_index, bool strict_safety, bool is_freestanding) {
-#line 363 "src/main.vl"
-    const char* tmp = check_capture_path();
-#line 364 "src/main.vl"
-    if ((velo_capture_begin(tmp) != 0)) {
-#line 366 "src/main.vl"
-        const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
-#line 367 "src/main.vl"
-        return (c_code != NULL);
-    }
-#line 369 "src/main.vl"
-    const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
-#line 370 "src/main.vl"
-    bool ok = (c_code != NULL);
-#line 371 "src/main.vl"
-    velo_capture_end();
-#line 372 "src/main.vl"
-    io_print_cleanup();
-#line 374 "src/main.vl"
-    const char* captured = fs_read_to_str(tmp);
-#line 375 "src/main.vl"
-    fs_remove_file_str(tmp);
-#line 376 "src/main.vl"
-    if ((captured == NULL)) {
-#line 377 "src/main.vl"
-        return ok;
-    }
-#line 380 "src/main.vl"
-    recon_emit_pretty(captured, src_path);
-#line 381 "src/main.vl"
-    {
-        bool __ret_val = (ok && (check_count_errors(captured) == 0));
-#line 379 "src/main.vl"
-        heap_free_str(captured);
-        return __ret_val;
-    }
-}
-
-#line 384 "src/main.vl"
-bool run_check_pretty_opts(const char* src_path, bool unsafe_index, bool strict_safety) {
-#line 385 "src/main.vl"
-    return run_check_pretty_mode(src_path, unsafe_index, strict_safety, false);
-}
-
-#line 388 "src/main.vl"
-bool run_check_pretty(const char* src_path, bool unsafe_index) {
-#line 389 "src/main.vl"
-    return run_check_pretty_opts(src_path, unsafe_index, false);
-}
-
 #line 9 "src/main.vl"
 int32_t hex_digit_val(uint8_t b) {
 #line 10 "src/main.vl"
@@ -62978,9 +61098,9 @@ bool json_unescape(StrSlice raw, uint8_t* dest, size_t dest_cap, size_t* out_len
                     code = ((code << 4) | ((uint32_t)(hv)));
 #line 82 "src/main.vl"
                     k += 1;
-                    __loop_cont_710: __attribute__((unused));
+                    __loop_cont_676: __attribute__((unused));
                 }
-                __loop_break_710: __attribute__((unused));
+                __loop_break_676: __attribute__((unused));
 #line 84 "src/main.vl"
                 r_idx += 4;
 #line 86 "src/main.vl"
@@ -63004,15 +61124,15 @@ bool json_unescape(StrSlice raw, uint8_t* dest, size_t dest_cap, size_t* out_len
 #line 94 "src/main.vl"
                                 valid_low = false;
 #line 94 "src/main.vl"
-                                goto __loop_break_711;
+                                goto __loop_break_677;
                             }
 #line 95 "src/main.vl"
                             low_code = ((low_code << 4) | ((uint32_t)(lhv)));
 #line 96 "src/main.vl"
                             lk += 1;
-                            __loop_cont_711: __attribute__((unused));
+                            __loop_cont_677: __attribute__((unused));
                         }
-                        __loop_break_711: __attribute__((unused));
+                        __loop_break_677: __attribute__((unused));
 #line 98 "src/main.vl"
                         if (((valid_low && (low_code >= ((uint32_t)(0xDC00)))) && (low_code <= ((uint32_t)(0xDFFF))))) {
 #line 99 "src/main.vl"
@@ -63036,9 +61156,9 @@ bool json_unescape(StrSlice raw, uint8_t* dest, size_t dest_cap, size_t* out_len
                 return false;
             }
         }
-        __loop_cont_709: __attribute__((unused));
+        __loop_cont_675: __attribute__((unused));
     }
-    __loop_break_709: __attribute__((unused));
+    __loop_break_675: __attribute__((unused));
 #line 114 "src/main.vl"
     if ((w_idx < dest_cap)) {
 #line 115 "src/main.vl"
@@ -63122,9 +61242,9 @@ bool parse_u64(StrSlice s, uint64_t* out_val) {
         acc = ((acc * ((uint64_t)(10))) + digit);
 #line 42 "src/main.vl"
         i += 1;
-        __loop_cont_712: __attribute__((unused));
+        __loop_cont_678: __attribute__((unused));
     }
-    __loop_break_712: __attribute__((unused));
+    __loop_break_678: __attribute__((unused));
 #line 45 "src/main.vl"
     if ((out_val != NULL)) {
 #line 46 "src/main.vl"
@@ -63195,9 +61315,9 @@ bool parse_i64(StrSlice s, int64_t* out_val) {
         acc = ((acc * ((uint64_t)(10))) + digit);
 #line 93 "src/main.vl"
         i += 1;
-        __loop_cont_713: __attribute__((unused));
+        __loop_cont_679: __attribute__((unused));
     }
-    __loop_break_713: __attribute__((unused));
+    __loop_break_679: __attribute__((unused));
 #line 96 "src/main.vl"
     if ((out_val != NULL)) {
 #line 97 "src/main.vl"
@@ -63324,9 +61444,9 @@ bool parse_u64_radix(StrSlice s, uint32_t radix, uint64_t* out_val) {
         acc = ((acc * rad_u64) + digit);
 #line 176 "src/main.vl"
         i += 1;
-        __loop_cont_714: __attribute__((unused));
+        __loop_cont_680: __attribute__((unused));
     }
-    __loop_break_714: __attribute__((unused));
+    __loop_break_680: __attribute__((unused));
 #line 179 "src/main.vl"
     if ((out_val != NULL)) {
 #line 180 "src/main.vl"
@@ -63572,11 +61692,11 @@ void json_skip_whitespace(JsonLexer* lex) {
             lex->col = 1;
         } else {
 #line 83 "src/main.vl"
-            goto __loop_break_715;
+            goto __loop_break_681;
         }
-        __loop_cont_715: __attribute__((unused));
+        __loop_cont_681: __attribute__((unused));
     }
-    __loop_break_715: __attribute__((unused));
+    __loop_break_681: __attribute__((unused));
 }
 
 #line 89 "src/main.vl"
@@ -63690,7 +61810,7 @@ JsonToken json_lexer_next(JsonLexer* lex) {
 #line 157 "src/main.vl"
                 closed = true;
 #line 158 "src/main.vl"
-                goto __loop_break_716;
+                goto __loop_break_682;
             }
 #line 160 "src/main.vl"
             if ((sb == ((uint8_t)(92)))) {
@@ -63738,9 +61858,9 @@ JsonToken json_lexer_next(JsonLexer* lex) {
                         lex->col += 1;
 #line 175 "src/main.vl"
                         k += 1;
-                        __loop_cont_717: __attribute__((unused));
+                        __loop_cont_683: __attribute__((unused));
                     }
-                    __loop_break_717: __attribute__((unused));
+                    __loop_break_683: __attribute__((unused));
                 } else {
 #line 178 "src/main.vl"
                     return json_make_error(lex, start_pos, start_line, start_col);
@@ -63756,9 +61876,9 @@ JsonToken json_lexer_next(JsonLexer* lex) {
 #line 184 "src/main.vl"
                 lex->col += 1;
             }
-            __loop_cont_716: __attribute__((unused));
+            __loop_cont_682: __attribute__((unused));
         }
-        __loop_break_716: __attribute__((unused));
+        __loop_break_682: __attribute__((unused));
 #line 187 "src/main.vl"
         if ((!closed)) {
 #line 188 "src/main.vl"
@@ -63858,9 +61978,9 @@ JsonToken json_lexer_next(JsonLexer* lex) {
                 lex->pos += 1;
 #line 269 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_718: __attribute__((unused));
+                __loop_cont_684: __attribute__((unused));
             }
-            __loop_break_718: __attribute__((unused));
+            __loop_break_684: __attribute__((unused));
         } else {
 #line 272 "src/main.vl"
             return json_make_error(lex, start_pos, start_line, start_col);
@@ -63882,9 +62002,9 @@ JsonToken json_lexer_next(JsonLexer* lex) {
                 lex->pos += 1;
 #line 282 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_719: __attribute__((unused));
+                __loop_cont_685: __attribute__((unused));
             }
-            __loop_break_719: __attribute__((unused));
+            __loop_break_685: __attribute__((unused));
         }
 #line 287 "src/main.vl"
         if (((lex->pos < lex->len) && ((lex->src[lex->pos] == ((uint8_t)(101))) || (lex->src[lex->pos] == ((uint8_t)(69)))))) {
@@ -63910,9 +62030,9 @@ JsonToken json_lexer_next(JsonLexer* lex) {
                 lex->pos += 1;
 #line 296 "src/main.vl"
                 lex->col += 1;
-                __loop_cont_720: __attribute__((unused));
+                __loop_cont_686: __attribute__((unused));
             }
-            __loop_break_720: __attribute__((unused));
+            __loop_break_686: __attribute__((unused));
         }
 #line 301 "src/main.vl"
         if (((lex->pos < lex->len) && (!json_is_term_char(lex->src[lex->pos])))) {
@@ -63987,9 +62107,9 @@ bool json_token_is_float(JsonToken* tok) {
         }
 #line 351 "src/main.vl"
         idx += 1;
-        __loop_cont_721: __attribute__((unused));
+        __loop_cont_687: __attribute__((unused));
     }
-    __loop_break_721: __attribute__((unused));
+    __loop_break_687: __attribute__((unused));
 #line 353 "src/main.vl"
     return false;
 }
@@ -64135,9 +62255,9 @@ JsonValue* json_array_get(JsonValue* arr, size_t idx) {
         cur = cur->next;
 #line 35 "src/main.vl"
         i += 1;
-        __loop_cont_722: __attribute__((unused));
+        __loop_cont_688: __attribute__((unused));
     }
-    __loop_break_722: __attribute__((unused));
+    __loop_break_688: __attribute__((unused));
 #line 37 "src/main.vl"
     return cur;
 }
@@ -64176,9 +62296,9 @@ void json_obj_put(JsonValue* obj, StrSlice key, JsonValue* val) {
         }
 #line 56 "src/main.vl"
         cur = cur->next;
-        __loop_cont_723: __attribute__((unused));
+        __loop_cont_689: __attribute__((unused));
     }
-    __loop_break_723: __attribute__((unused));
+    __loop_break_689: __attribute__((unused));
 #line 59 "src/main.vl"
     val->key = key;
 #line 60 "src/main.vl"
@@ -64223,9 +62343,9 @@ JsonValue* json_obj_get(JsonValue* obj, StrSlice key) {
         }
 #line 82 "src/main.vl"
         cur = cur->next;
-        __loop_cont_724: __attribute__((unused));
+        __loop_cont_690: __attribute__((unused));
     }
-    __loop_break_724: __attribute__((unused));
+    __loop_break_690: __attribute__((unused));
 #line 84 "src/main.vl"
     return NULL;
 }
@@ -64369,9 +62489,9 @@ bool json_value_eq(JsonValue* a, JsonValue* b) {
             ca = ca->next;
 #line 157 "src/main.vl"
             cb = cb->next;
-            __loop_cont_725: __attribute__((unused));
+            __loop_cont_691: __attribute__((unused));
         }
-        __loop_break_725: __attribute__((unused));
+        __loop_break_691: __attribute__((unused));
 #line 159 "src/main.vl"
         return ((ca == NULL) && (cb == NULL));
     }
@@ -64395,9 +62515,9 @@ bool json_value_eq(JsonValue* a, JsonValue* b) {
             }
 #line 167 "src/main.vl"
             ca = ca->next;
-            __loop_cont_726: __attribute__((unused));
+            __loop_cont_692: __attribute__((unused));
         }
-        __loop_break_726: __attribute__((unused));
+        __loop_break_692: __attribute__((unused));
 #line 169 "src/main.vl"
         return true;
     }
@@ -64449,9 +62569,9 @@ JsonValue* json_value_clone(Arena* a, JsonValue* v) {
             json_array_push(arr, json_value_clone(a, cur));
 #line 187 "src/main.vl"
             cur = cur->next;
-            __loop_cont_727: __attribute__((unused));
+            __loop_cont_693: __attribute__((unused));
         }
-        __loop_break_727: __attribute__((unused));
+        __loop_break_693: __attribute__((unused));
 #line 189 "src/main.vl"
         return arr;
     }
@@ -64467,9 +62587,9 @@ JsonValue* json_value_clone(Arena* a, JsonValue* v) {
             json_obj_put(obj, cur->key, json_value_clone(a, cur));
 #line 196 "src/main.vl"
             cur = cur->next;
-            __loop_cont_728: __attribute__((unused));
+            __loop_cont_694: __attribute__((unused));
         }
-        __loop_break_728: __attribute__((unused));
+        __loop_break_694: __attribute__((unused));
 #line 198 "src/main.vl"
         return obj;
     }
@@ -64753,9 +62873,9 @@ void json_heap_free(JsonValue* v) {
             json_heap_free(c);
 #line 160 "src/main.vl"
             c = next_c;
-            __loop_cont_729: __attribute__((unused));
+            __loop_cont_695: __attribute__((unused));
         }
-        __loop_break_729: __attribute__((unused));
+        __loop_break_695: __attribute__((unused));
     }
 #line 163 "src/main.vl"
     heap_free(((uint8_t*)(v)));
@@ -65005,9 +63125,9 @@ bool slice_has_escape(StrSlice s) {
         }
 #line 41 "src/main.vl"
         i += 1;
-        __loop_cont_730: __attribute__((unused));
+        __loop_cont_696: __attribute__((unused));
     }
-    __loop_break_730: __attribute__((unused));
+    __loop_break_696: __attribute__((unused));
 #line 43 "src/main.vl"
     return false;
 }
@@ -65150,7 +63270,7 @@ JsonValue* json_parse_value(JsonParser* p) {
 #line 131 "src/main.vl"
             if ((sep.kind == JSON_TOK_ARR_END)) {
 #line 132 "src/main.vl"
-                goto __loop_break_731;
+                goto __loop_break_697;
             }
 #line 134 "src/main.vl"
             if ((sep.kind == JSON_TOK_COMMA)) {
@@ -65169,9 +63289,9 @@ JsonValue* json_parse_value(JsonParser* p) {
 #line 142 "src/main.vl"
                 return NULL;
             }
-            __loop_cont_731: __attribute__((unused));
+            __loop_cont_697: __attribute__((unused));
         }
-        __loop_break_731: __attribute__((unused));
+        __loop_break_697: __attribute__((unused));
 #line 145 "src/main.vl"
         return arr;
     }
@@ -65226,7 +63346,7 @@ JsonValue* json_parse_value(JsonParser* p) {
 #line 175 "src/main.vl"
             if ((sep.kind == JSON_TOK_OBJ_END)) {
 #line 176 "src/main.vl"
-                goto __loop_break_732;
+                goto __loop_break_698;
             }
 #line 178 "src/main.vl"
             if ((sep.kind == JSON_TOK_COMMA)) {
@@ -65245,9 +63365,9 @@ JsonValue* json_parse_value(JsonParser* p) {
 #line 186 "src/main.vl"
                 return NULL;
             }
-            __loop_cont_732: __attribute__((unused));
+            __loop_cont_698: __attribute__((unused));
         }
-        __loop_break_732: __attribute__((unused));
+        __loop_break_698: __attribute__((unused));
 #line 189 "src/main.vl"
         return obj;
     }
@@ -65516,9 +63636,9 @@ void json_write_escaped_str(StrBuilder* sb, StrSlice s) {
             }
 #line 47 "src/main.vl"
             i += 1;
-            __loop_cont_733: __attribute__((unused));
+            __loop_cont_699: __attribute__((unused));
         }
-        __loop_break_733: __attribute__((unused));
+        __loop_break_699: __attribute__((unused));
     }
 #line 50 "src/main.vl"
     sb_append_byte(sb, ((uint8_t)(34)));
@@ -65541,13 +63661,13 @@ StrSlice trim_json_float(StrSlice s) {
 #line 61 "src/main.vl"
             dot_idx = i;
 #line 62 "src/main.vl"
-            goto __loop_break_734;
+            goto __loop_break_700;
         }
 #line 64 "src/main.vl"
         i += 1;
-        __loop_cont_734: __attribute__((unused));
+        __loop_cont_700: __attribute__((unused));
     }
-    __loop_break_734: __attribute__((unused));
+    __loop_break_700: __attribute__((unused));
 #line 66 "src/main.vl"
     if ((!has_dot)) {
 #line 66 "src/main.vl"
@@ -65559,9 +63679,9 @@ StrSlice trim_json_float(StrSlice s) {
     for (int32_t it = 0; (((end > (dot_idx + 2)) && (s.ptr[(end - 1)] == ((uint8_t)(48))))); it++) {
 #line 70 "src/main.vl"
         end -= 1;
-        __loop_cont_735: __attribute__((unused));
+        __loop_cont_701: __attribute__((unused));
     }
-    __loop_break_735: __attribute__((unused));
+    __loop_break_701: __attribute__((unused));
 #line 72 "src/main.vl"
     return slice_sub(s, 0, end);
 }
@@ -65585,9 +63705,9 @@ void json_write_indent(StrBuilder* sb, int32_t depth, int32_t indent_size) {
         sb_append_byte(sb, ((uint8_t)(32)));
 #line 83 "src/main.vl"
         i += 1;
-        __loop_cont_736: __attribute__((unused));
+        __loop_cont_702: __attribute__((unused));
     }
-    __loop_break_736: __attribute__((unused));
+    __loop_break_702: __attribute__((unused));
 }
 
 #line 88 "src/main.vl"
@@ -65675,9 +63795,9 @@ void json_write_internal(StrBuilder* sb, JsonValue* v, int32_t depth, int32_t in
             }
 #line 140 "src/main.vl"
             cur = cur->next;
-            __loop_cont_737: __attribute__((unused));
+            __loop_cont_703: __attribute__((unused));
         }
-        __loop_break_737: __attribute__((unused));
+        __loop_break_703: __attribute__((unused));
 #line 142 "src/main.vl"
         json_write_indent(sb, depth, indent_size);
 #line 143 "src/main.vl"
@@ -65721,9 +63841,9 @@ void json_write_internal(StrBuilder* sb, JsonValue* v, int32_t depth, int32_t in
             }
 #line 166 "src/main.vl"
             cur = cur->next;
-            __loop_cont_738: __attribute__((unused));
+            __loop_cont_704: __attribute__((unused));
         }
-        __loop_break_738: __attribute__((unused));
+        __loop_break_704: __attribute__((unused));
 #line 168 "src/main.vl"
         json_write_indent(sb, depth, indent_size);
 #line 169 "src/main.vl"
@@ -65865,9 +63985,9 @@ bool parse_semver_component(const char* s, size_t start_idx, size_t end_idx, int
         val = ((val * 10) + ((int64_t)((c - '0'))));
 #line 38 "src/main.vl"
         i += 1;
-        __loop_cont_739: __attribute__((unused));
+        __loop_cont_705: __attribute__((unused));
     }
-    __loop_break_739: __attribute__((unused));
+    __loop_break_705: __attribute__((unused));
 #line 40 "src/main.vl"
     out_val[0] = val;
 #line 41 "src/main.vl"
@@ -65908,9 +64028,9 @@ SemVer semver_parse(const char* s) {
     for (int32_t it = 0; ((((core_end < slen) && velo_cmp_ne_u_s(s[core_end], '-')) && velo_cmp_ne_u_s(s[core_end], '+'))); it++) {
 #line 61 "src/main.vl"
         core_end += 1;
-        __loop_cont_740: __attribute__((unused));
+        __loop_cont_706: __attribute__((unused));
     }
-    __loop_break_740: __attribute__((unused));
+    __loop_break_706: __attribute__((unused));
 #line 65 "src/main.vl"
     size_t dot1 = slen;
 #line 66 "src/main.vl"
@@ -65937,9 +64057,9 @@ SemVer semver_parse(const char* s) {
         }
 #line 79 "src/main.vl"
         i += 1;
-        __loop_cont_741: __attribute__((unused));
+        __loop_cont_707: __attribute__((unused));
     }
-    __loop_break_741: __attribute__((unused));
+    __loop_break_707: __attribute__((unused));
 #line 82 "src/main.vl"
     if (((dot1 == slen) || (dot2 == slen))) {
 #line 83 "src/main.vl"
@@ -66113,9 +64233,9 @@ SemVerReq semver_parse_req(const char* req_str) {
     for (int32_t it = 0; (((v_start < tlen) && (velo_cmp_eq_u_s(trimmed[v_start], ' ') || velo_cmp_eq_u_s(trimmed[v_start], '\t')))); it++) {
 #line 186 "src/main.vl"
         v_start += 1;
-        __loop_cont_742: __attribute__((unused));
+        __loop_cont_708: __attribute__((unused));
     }
-    __loop_break_742: __attribute__((unused));
+    __loop_break_708: __attribute__((unused));
 #line 188 "src/main.vl"
     if ((v_start >= tlen)) {
 #line 189 "src/main.vl"
@@ -66142,9 +64262,9 @@ SemVerReq semver_parse_req(const char* req_str) {
         }
 #line 204 "src/main.vl"
         p += 1;
-        __loop_cont_743: __attribute__((unused));
+        __loop_cont_709: __attribute__((unused));
     }
-    __loop_break_743: __attribute__((unused));
+    __loop_break_709: __attribute__((unused));
 #line 208 "src/main.vl"
     SemVer parsed = semver_parse(v_str);
 #line 209 "src/main.vl"
@@ -66162,9 +64282,9 @@ SemVerReq semver_parse_req(const char* req_str) {
             }
 #line 215 "src/main.vl"
             d += 1;
-            __loop_cont_744: __attribute__((unused));
+            __loop_cont_710: __attribute__((unused));
         }
-        __loop_break_744: __attribute__((unused));
+        __loop_break_710: __attribute__((unused));
 #line 217 "src/main.vl"
         if ((dot_count == 0)) {
 #line 219 "src/main.vl"
@@ -66271,9 +64391,9 @@ const char* json_slice_to_str(StrSlice s) {
         buf[i] = s.ptr[i];
 #line 32 "src/main.vl"
         i += 1;
-        __loop_cont_745: __attribute__((unused));
+        __loop_cont_711: __attribute__((unused));
     }
-    __loop_break_745: __attribute__((unused));
+    __loop_break_711: __attribute__((unused));
 #line 34 "src/main.vl"
     buf[s.len] = ((uint8_t)(0));
 #line 35 "src/main.vl"
@@ -66762,9 +64882,9 @@ DepLocation manifest_resolve_dep_full(const char* m_dir, DependencySpec* dep, bo
             }
 #line 342 "src/main.vl"
             cur_child = cur_child->next;
-            __loop_cont_746: __attribute__((unused));
+            __loop_cont_712: __attribute__((unused));
         }
-        __loop_break_746: __attribute__((unused));
+        __loop_break_712: __attribute__((unused));
 #line 345 "src/main.vl"
         if ((best_obj == NULL)) {
 #line 346 "src/main.vl"
@@ -66901,16 +65021,16 @@ void mlex_advance(ManifestLexer* lex) {
             for (int32_t it = 0; (((lex->pos < n) && velo_cmp_ne_u_s(src[lex->pos], '\n'))); it++) {
 #line 100 "src/main.vl"
                 lex->pos += 1;
-                __loop_cont_748: __attribute__((unused));
+                __loop_cont_714: __attribute__((unused));
             }
-            __loop_break_748: __attribute__((unused));
+            __loop_break_714: __attribute__((unused));
         } else {
 #line 101 "src/main.vl"
-            goto __loop_break_747;
+            goto __loop_break_713;
         }
-        __loop_cont_747: __attribute__((unused));
+        __loop_cont_713: __attribute__((unused));
     }
-    __loop_break_747: __attribute__((unused));
+    __loop_break_713: __attribute__((unused));
 #line 103 "src/main.vl"
     if ((lex->pos >= n)) {
 #line 103 "src/main.vl"
@@ -67091,9 +65211,9 @@ void mlex_advance(ManifestLexer* lex) {
             lex->pos += 1;
 #line 131 "src/main.vl"
             lex->col += 1;
-            __loop_cont_749: __attribute__((unused));
+            __loop_cont_715: __attribute__((unused));
         }
-        __loop_break_749: __attribute__((unused));
+        __loop_break_715: __attribute__((unused));
 #line 133 "src/main.vl"
         if ((lex->pos >= n)) {
 #line 133 "src/main.vl"
@@ -67127,7 +65247,7 @@ void mlex_advance(ManifestLexer* lex) {
 #line 143 "src/main.vl"
             if ((!is_id)) {
 #line 143 "src/main.vl"
-                goto __loop_break_750;
+                goto __loop_break_716;
             }
 #line 144 "src/main.vl"
             sb_append_char((&(sb)), ic);
@@ -67135,9 +65255,9 @@ void mlex_advance(ManifestLexer* lex) {
             lex->pos += 1;
 #line 145 "src/main.vl"
             lex->col += 1;
-            __loop_cont_750: __attribute__((unused));
+            __loop_cont_716: __attribute__((unused));
         }
-        __loop_break_750: __attribute__((unused));
+        __loop_break_716: __attribute__((unused));
 #line 147 "src/main.vl"
         lex->cur_kind = MTOK_IDENT;
 #line 147 "src/main.vl"
@@ -67223,11 +65343,11 @@ void parse_str_list(ManifestLexer* lex, ManifestStringItem** first_out, int32_t*
             mlex_advance(lex);
         } else {
 #line 172 "src/main.vl"
-            goto __loop_break_751;
+            goto __loop_break_717;
         }
-        __loop_cont_751: __attribute__((unused));
+        __loop_cont_717: __attribute__((unused));
     }
-    __loop_break_751: __attribute__((unused));
+    __loop_break_717: __attribute__((unused));
 #line 174 "src/main.vl"
     mlex_expect(lex, MTOK_RBRACKET, "expected ']' closing list");
 }
@@ -67363,9 +65483,9 @@ void parse_manifest_pkg(ManifestLexer* lex, PackageManifest* m) {
 #line 194 "src/main.vl"
             return;
         }
-        __loop_cont_752: __attribute__((unused));
+        __loop_cont_718: __attribute__((unused));
     }
-    __loop_break_752: __attribute__((unused));
+    __loop_break_718: __attribute__((unused));
 #line 197 "src/main.vl"
     mlex_expect(lex, MTOK_RBRACE, "expected '}' closing 'pkg' block");
 }
@@ -67515,9 +65635,9 @@ void parse_manifest_deps(ManifestLexer* lex, PackageManifest* m) {
         last = dep;
 #line 234 "src/main.vl"
         m->dep_count += 1;
-        __loop_cont_753: __attribute__((unused));
+        __loop_cont_719: __attribute__((unused));
     }
-    __loop_break_753: __attribute__((unused));
+    __loop_break_719: __attribute__((unused));
 #line 236 "src/main.vl"
     mlex_expect(lex, MTOK_RBRACE, "expected '}' closing 'deps' block");
 }
@@ -67576,9 +65696,9 @@ void parse_manifest_link(ManifestLexer* lex, PackageManifest* m) {
 #line 251 "src/main.vl"
             return;
         }
-        __loop_cont_754: __attribute__((unused));
+        __loop_cont_720: __attribute__((unused));
     }
-    __loop_break_754: __attribute__((unused));
+    __loop_break_720: __attribute__((unused));
 #line 254 "src/main.vl"
     mlex_expect(lex, MTOK_RBRACE, "expected '}' closing 'link' block");
 }
@@ -67617,7 +65737,7 @@ PackageManifest manifest_parse(const char* source, const char* filename) {
 #line 279 "src/main.vl"
                 mlex_set_err((&(lex)), lex.cur_line, lex.cur_col, "duplicate 'pkg' block");
 #line 279 "src/main.vl"
-                goto __loop_break_755;
+                goto __loop_break_721;
             }
 #line 280 "src/main.vl"
             has_pkg = true;
@@ -67645,11 +65765,11 @@ PackageManifest manifest_parse(const char* source, const char* filename) {
 #line 287 "src/main.vl"
             mlex_set_err((&(lex)), lex.cur_line, lex.cur_col, sb_to_string((&(sb))));
 #line 287 "src/main.vl"
-            goto __loop_break_755;
+            goto __loop_break_721;
         }
-        __loop_cont_755: __attribute__((unused));
+        __loop_cont_721: __attribute__((unused));
     }
-    __loop_break_755: __attribute__((unused));
+    __loop_break_721: __attribute__((unused));
 #line 290 "src/main.vl"
     if (lex.has_error) {
 #line 290 "src/main.vl"
@@ -67740,11 +65860,2240 @@ DependencySpec* manifest_find_dep(PackageManifest* m, const char* name) {
         }
 #line 314 "src/main.vl"
         cur = cur->next;
+        __loop_cont_722: __attribute__((unused));
+    }
+    __loop_break_722: __attribute__((unused));
+#line 316 "src/main.vl"
+    return NULL;
+}
+
+#line 11 "src/main.vl"
+const char* pkg_split_import_name(const char* mod_path, const char** out_sub) {
+#line 12 "src/main.vl"
+    out_sub[0] = "";
+#line 13 "src/main.vl"
+    if ((mod_path == NULL)) {
+#line 13 "src/main.vl"
+        return "";
+    }
+#line 14 "src/main.vl"
+    size_t n = ((usize)strlen(mod_path));
+#line 15 "src/main.vl"
+    size_t i = 0;
+#line 16 "src/main.vl"
+    for (int32_t it = 0; ((i < n)); it++) {
+#line 17 "src/main.vl"
+        if (velo_cmp_eq_u_s(mod_path[i], '/')) {
+#line 18 "src/main.vl"
+            const char* pkg = copy_slice_to_string(mod_path, 0, i);
+#line 19 "src/main.vl"
+            out_sub[0] = copy_slice_to_string(mod_path, (i + 1), (n - (i + 1)));
+#line 20 "src/main.vl"
+            return pkg;
+        }
+#line 22 "src/main.vl"
+        i += 1;
+        __loop_cont_723: __attribute__((unused));
+    }
+    __loop_break_723: __attribute__((unused));
+#line 24 "src/main.vl"
+    if ((!velo_str_ends_with(mod_path, ".vl"))) {
+#line 25 "src/main.vl"
+        size_t d = 0;
+#line 26 "src/main.vl"
+        for (int32_t it = 0; ((d < n)); it++) {
+#line 27 "src/main.vl"
+            if (velo_cmp_eq_u_s(mod_path[d], '.')) {
+#line 28 "src/main.vl"
+                const char* pkg = copy_slice_to_string(mod_path, 0, d);
+#line 29 "src/main.vl"
+                StringBuilder sub_sb = create_sb(((n - d) + 8));
+#line 30 "src/main.vl"
+                size_t k = (d + 1);
+#line 31 "src/main.vl"
+                for (int32_t it = 0; ((k < n)); it++) {
+#line 32 "src/main.vl"
+                    if (velo_cmp_eq_u_s(mod_path[k], '.')) {
+#line 32 "src/main.vl"
+                        sb_append_char((&(sub_sb)), '/');
+                    } else {
+#line 33 "src/main.vl"
+                        sb_append_char((&(sub_sb)), mod_path[k]);
+                    }
+#line 34 "src/main.vl"
+                    k += 1;
+                    __loop_cont_725: __attribute__((unused));
+                }
+                __loop_break_725: __attribute__((unused));
+#line 36 "src/main.vl"
+                sb_append_str((&(sub_sb)), ".vl");
+#line 37 "src/main.vl"
+                out_sub[0] = sb_to_string((&(sub_sb)));
+#line 38 "src/main.vl"
+                return pkg;
+            }
+#line 40 "src/main.vl"
+            d += 1;
+            __loop_cont_724: __attribute__((unused));
+        }
+        __loop_break_724: __attribute__((unused));
+    }
+#line 43 "src/main.vl"
+    return mod_path;
+}
+
+#line 48 "src/main.vl"
+const char* pkg_find_enclosing_root(const char* start_dir) {
+#line 49 "src/main.vl"
+    const char* cur = start_dir;
+#line 50 "src/main.vl"
+    if (((cur == NULL) || velo_cmp_eq_u_s(((usize)strlen(cur)), 0))) {
+#line 50 "src/main.vl"
+        cur = ".";
+    }
+#line 51 "src/main.vl"
+    size_t hops = 0;
+#line 52 "src/main.vl"
+    for (int32_t it = 0; (velo_cmp_lt_u_s(hops, 5)); it++) {
+#line 53 "src/main.vl"
+        const char* m_path = path_join_str(cur, "velo.pkg");
+#line 54 "src/main.vl"
+        if (fs_exists(m_path)) {
+#line 55 "src/main.vl"
+            return cur;
+        }
+#line 57 "src/main.vl"
+        const char* next = ((((cur != NULL && "." != NULL) ? (strcmp(cur, ".") == 0) : (cur == "."))) ? ("..") : (path_join_str(cur, "..")));
+#line 58 "src/main.vl"
+        const char* norm_cur = path_normalize_str(cur);
+#line 59 "src/main.vl"
+        const char* norm_next = path_normalize_str(next);
+#line 60 "src/main.vl"
+        if (((norm_next != NULL && norm_cur != NULL) ? (strcmp(norm_next, norm_cur) == 0) : (norm_next == norm_cur))) {
+#line 60 "src/main.vl"
+            goto __loop_break_726;
+        }
+#line 61 "src/main.vl"
+        cur = norm_next;
+#line 62 "src/main.vl"
+        hops += 1;
+        __loop_cont_726: __attribute__((unused));
+    }
+    __loop_break_726: __attribute__((unused));
+#line 64 "src/main.vl"
+    if (fs_exists("velo.pkg")) {
+#line 64 "src/main.vl"
+        return ".";
+    }
+#line 65 "src/main.vl"
+    return "";
+}
+
+#line 69 "src/main.vl"
+const char* pkg_locate_dep_dir(const char* proj_dir, const char* pkg_name) {
+#line 70 "src/main.vl"
+    if ((velo_cmp_eq_u_s(((usize)strlen(proj_dir)), 0) || velo_cmp_eq_u_s(((usize)strlen(pkg_name)), 0))) {
+#line 70 "src/main.vl"
+        return "";
+    }
+#line 71 "src/main.vl"
+    const char* manifest_path = path_join_str(proj_dir, "velo.pkg");
+#line 72 "src/main.vl"
+    if (fs_exists(manifest_path)) {
+#line 73 "src/main.vl"
+        PackageManifest m = manifest_load(manifest_path);
+#line 74 "src/main.vl"
+        if ((!m.has_error)) {
+#line 75 "src/main.vl"
+            DependencySpec* dep = manifest_find_dep((&(m)), pkg_name);
+#line 76 "src/main.vl"
+            if ((((dep != NULL) && ((dep->kind != NULL && "local" != NULL) ? (strcmp(dep->kind, "local") == 0) : (dep->kind == "local"))) && velo_cmp_gt_u_s(((usize)strlen(dep->source)), 0))) {
+#line 77 "src/main.vl"
+                bool is_abs = ((velo_str_starts_with(dep->source, "/") || velo_str_starts_with(dep->source, "\\")) || (velo_cmp_gt_u_s(((usize)strlen(dep->source)), 2) && velo_cmp_eq_u_s(dep->source[1], ':')));
+#line 78 "src/main.vl"
+                const char* local_dir = (((is_abs || ((proj_dir != NULL && "." != NULL) ? (strcmp(proj_dir, ".") == 0) : (proj_dir == ".")))) ? (dep->source) : (path_join_str(proj_dir, dep->source)));
+#line 79 "src/main.vl"
+                if (fs_is_dir(local_dir)) {
+#line 79 "src/main.vl"
+                    return path_normalize_str(local_dir);
+                }
+            }
+        }
+    }
+#line 83 "src/main.vl"
+    const char* cached = path_join_str(proj_dir, path_join_str(".velo_cache/deps", pkg_name));
+#line 84 "src/main.vl"
+    if (fs_is_dir(cached)) {
+#line 84 "src/main.vl"
+        return path_normalize_str(cached);
+    }
+#line 85 "src/main.vl"
+    return "";
+}
+
+#line 89 "src/main.vl"
+const char* pkg_resolve_entry_in_dep(const char* dep_dir, const char* sub_path) {
+#line 90 "src/main.vl"
+    if (velo_cmp_eq_u_s(((usize)strlen(sub_path)), 0)) {
+#line 91 "src/main.vl"
+        const char* dep_pkg = path_join_str(dep_dir, "velo.pkg");
+#line 92 "src/main.vl"
+        if (fs_exists(dep_pkg)) {
+#line 93 "src/main.vl"
+            PackageManifest dm = manifest_load(dep_pkg);
+#line 94 "src/main.vl"
+            if (((!dm.has_error) && velo_cmp_gt_u_s(((usize)strlen(dm.pkg.entry)), 0))) {
+#line 95 "src/main.vl"
+                const char* entry = path_join_str(dep_dir, dm.pkg.entry);
+#line 96 "src/main.vl"
+                if (file_or_variant_exists(entry)) {
+#line 96 "src/main.vl"
+                    return entry;
+                }
+            }
+        }
+#line 99 "src/main.vl"
+        const char* lib_cand = path_join_str(dep_dir, "src/lib.vl");
+#line 100 "src/main.vl"
+        if (file_or_variant_exists(lib_cand)) {
+#line 100 "src/main.vl"
+            return lib_cand;
+        }
+#line 101 "src/main.vl"
+        const char* main_cand = path_join_str(dep_dir, "src/main.vl");
+#line 102 "src/main.vl"
+        if (file_or_variant_exists(main_cand)) {
+#line 102 "src/main.vl"
+            return main_cand;
+        }
+#line 103 "src/main.vl"
+        return "";
+    }
+#line 106 "src/main.vl"
+    const char* c1 = path_join_str(dep_dir, sub_path);
+#line 107 "src/main.vl"
+    if (file_or_variant_exists(c1)) {
+#line 107 "src/main.vl"
+        return c1;
+    }
+#line 108 "src/main.vl"
+    if ((!velo_str_ends_with(sub_path, ".vl"))) {
+#line 109 "src/main.vl"
+        const char* c1v = velo_str_concat(c1, ".vl");
+#line 110 "src/main.vl"
+        if (file_or_variant_exists(c1v)) {
+#line 110 "src/main.vl"
+            return c1v;
+        }
+    }
+#line 112 "src/main.vl"
+    const char* src_dir = path_join_str(dep_dir, "src");
+#line 113 "src/main.vl"
+    const char* c2 = path_join_str(src_dir, sub_path);
+#line 114 "src/main.vl"
+    if (file_or_variant_exists(c2)) {
+#line 114 "src/main.vl"
+        return c2;
+    }
+#line 115 "src/main.vl"
+    if ((!velo_str_ends_with(sub_path, ".vl"))) {
+#line 116 "src/main.vl"
+        const char* c2v = velo_str_concat(c2, ".vl");
+#line 117 "src/main.vl"
+        if (file_or_variant_exists(c2v)) {
+#line 117 "src/main.vl"
+            return c2v;
+        }
+    }
+#line 119 "src/main.vl"
+    return "";
+}
+
+#line 123 "src/main.vl"
+const char* resolve_local_or_pkg_import(const char* dir, const char* mod_path) {
+#line 124 "src/main.vl"
+    const char* rel = path_join_str(dir, mod_path);
+#line 125 "src/main.vl"
+    if (file_or_variant_exists(rel)) {
+#line 125 "src/main.vl"
+        return rel;
+    }
+#line 126 "src/main.vl"
+    if (((mod_path == NULL) || velo_cmp_eq_u_s(((usize)strlen(mod_path)), 0))) {
+#line 126 "src/main.vl"
+        return rel;
+    }
+#line 127 "src/main.vl"
+    if (((velo_cmp_eq_u_s(mod_path[0], '.') || velo_cmp_eq_u_s(mod_path[0], '/')) || velo_cmp_eq_u_s(mod_path[0], '\\'))) {
+#line 127 "src/main.vl"
+        return rel;
+    }
+#line 129 "src/main.vl"
+    const char* sub_path = "";
+#line 130 "src/main.vl"
+    const char* pkg_name = pkg_split_import_name(mod_path, (&(sub_path)));
+#line 131 "src/main.vl"
+    if (velo_cmp_eq_u_s(((usize)strlen(pkg_name)), 0)) {
+#line 131 "src/main.vl"
+        return rel;
+    }
+#line 134 "src/main.vl"
+    const char* scan_dir = dir;
+#line 135 "src/main.vl"
+    if (((scan_dir == NULL) || velo_cmp_eq_u_s(((usize)strlen(scan_dir)), 0))) {
+#line 135 "src/main.vl"
+        scan_dir = ".";
+    }
+#line 136 "src/main.vl"
+    size_t depth = 0;
+#line 137 "src/main.vl"
+    for (int32_t it = 0; (velo_cmp_lt_u_s(depth, 4)); it++) {
+#line 138 "src/main.vl"
+        const char* proj_root = pkg_find_enclosing_root(scan_dir);
+#line 139 "src/main.vl"
+        if (velo_cmp_eq_u_s(((usize)strlen(proj_root)), 0)) {
+#line 139 "src/main.vl"
+            goto __loop_break_727;
+        }
+#line 140 "src/main.vl"
+        const char* dep_dir = pkg_locate_dep_dir(proj_root, pkg_name);
+#line 141 "src/main.vl"
+        if (velo_cmp_gt_u_s(((usize)strlen(dep_dir)), 0)) {
+#line 142 "src/main.vl"
+            const char* found = pkg_resolve_entry_in_dep(dep_dir, sub_path);
+#line 143 "src/main.vl"
+            if (velo_cmp_gt_u_s(((usize)strlen(found)), 0)) {
+#line 143 "src/main.vl"
+                return path_normalize_str(found);
+            }
+        }
+#line 145 "src/main.vl"
+        const char* parent = ((((proj_root != NULL && "." != NULL) ? (strcmp(proj_root, ".") == 0) : (proj_root == "."))) ? ("..") : (path_join_str(proj_root, "..")));
+#line 146 "src/main.vl"
+        const char* norm_root = path_normalize_str(proj_root);
+#line 147 "src/main.vl"
+        const char* norm_parent = path_normalize_str(parent);
+#line 148 "src/main.vl"
+        if (((norm_parent != NULL && norm_root != NULL) ? (strcmp(norm_parent, norm_root) == 0) : (norm_parent == norm_root))) {
+#line 148 "src/main.vl"
+            goto __loop_break_727;
+        }
+#line 149 "src/main.vl"
+        scan_dir = norm_parent;
+#line 150 "src/main.vl"
+        depth += 1;
+        __loop_cont_727: __attribute__((unused));
+    }
+    __loop_break_727: __attribute__((unused));
+#line 152 "src/main.vl"
+    return rel;
+}
+
+#line 55 "src/main.vl"
+void init_driver(CompilerDriver* d) {
+#line 56 "src/main.vl"
+    d->first_visited = NULL;
+#line 57 "src/main.vl"
+    d->error_count = 0;
+#line 58 "src/main.vl"
+    d->first_decl = NULL;
+#line 59 "src/main.vl"
+    d->last_decl = NULL;
+#line 60 "src/main.vl"
+    d->total_decls = 0;
+#line 61 "src/main.vl"
+    d->is_freestanding = false;
+#line 62 "src/main.vl"
+    reset_diagnostic_counts();
+}
+
+#line 66 "src/main.vl"
+bool is_file_visited(CompilerDriver* d, const char* path) {
+#line 67 "src/main.vl"
+    VisitedFile* cur = d->first_visited;
+#line 68 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 69 "src/main.vl"
+        if (((cur->path != NULL && path != NULL) ? (strcmp(cur->path, path) == 0) : (cur->path == path))) {
+#line 70 "src/main.vl"
+            return true;
+        }
+#line 72 "src/main.vl"
+        cur = cur->next;
+        __loop_cont_728: __attribute__((unused));
+    }
+    __loop_break_728: __attribute__((unused));
+#line 74 "src/main.vl"
+    return false;
+}
+
+#line 78 "src/main.vl"
+void mark_file_visited(CompilerDriver* d, const char* path) {
+#line 79 "src/main.vl"
+    VisitedFile* vf = ((VisitedFile*)velo_mem_alloc(sizeof(VisitedFile), (size_t)(1)));
+#line 80 "src/main.vl"
+    vf->path = path;
+#line 81 "src/main.vl"
+    vf->next = d->first_visited;
+#line 82 "src/main.vl"
+    d->first_visited = vf;
+}
+
+#line 88 "src/main.vl"
+bool is_windows_platform(void) {
+#line 89 "src/main.vl"
+    return velo_str_eq(target_platform(), PLATFORM_WINDOWS);
+}
+
+#line 93 "src/main.vl"
+bool should_skip_platform_file(const char* path) {
+#line 94 "src/main.vl"
+    if ((path == NULL)) {
+#line 94 "src/main.vl"
+        return false;
+    }
+#line 95 "src/main.vl"
+    return is_foreign_variant(path, target_platform());
+}
+
+#line 111 "src/main.vl"
+const char* resolve_platform_source_path(const char* path) {
+#line 112 "src/main.vl"
+    if ((path == NULL)) {
+#line 112 "src/main.vl"
+        return NULL;
+    }
+#line 113 "src/main.vl"
+    if (is_platform_variant(path)) {
+#line 113 "src/main.vl"
+        return path;
+    }
+#line 114 "src/main.vl"
+    const char* platform = target_platform();
+#line 115 "src/main.vl"
+    if (velo_cmp_eq_u_s(((usize)strlen(platform)), 0)) {
+#line 115 "src/main.vl"
+        return path;
+    }
+#line 116 "src/main.vl"
+    if (fs_exists(path)) {
+#line 116 "src/main.vl"
+        return path;
+    }
+#line 118 "src/main.vl"
+    const char* variant = existing_variant_path(path, platform);
+#line 119 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(variant)), 0)) {
+#line 119 "src/main.vl"
+        return variant;
+    }
+#line 121 "src/main.vl"
+    if (foreign_variant_exists(path, platform)) {
+#line 122 "src/main.vl"
+        const char* other = foreign_variant_name(path, platform);
+#line 123 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] %s has no implementation for platform '%s' (only %s exists); this module cannot be built for the current target.", (const char*)(path), (const char*)(platform), (const char*)(other)));
+    }
+#line 125 "src/main.vl"
+    return path;
+}
+
+#line 129 "src/main.vl"
+bool is_std_module(const char* mod_path) {
+#line 130 "src/main.vl"
+    if ((mod_path == NULL)) {
+#line 130 "src/main.vl"
+        return false;
+    }
+#line 131 "src/main.vl"
+    size_t len = ((usize)strlen(mod_path));
+#line 132 "src/main.vl"
+    if (velo_cmp_lt_u_s(len, 5)) {
+#line 132 "src/main.vl"
+        return false;
+    }
+#line 133 "src/main.vl"
+    return (((velo_cmp_eq_u_s(mod_path[0], 's') && velo_cmp_eq_u_s(mod_path[1], 't')) && velo_cmp_eq_u_s(mod_path[2], 'd')) && velo_cmp_eq_u_s(mod_path[3], '.'));
+}
+
+#line 137 "src/main.vl"
+const char* std_module_to_rel_path(const char* mod_path) {
+#line 138 "src/main.vl"
+    if ((mod_path == NULL)) {
+#line 138 "src/main.vl"
+        return NULL;
+    }
+#line 139 "src/main.vl"
+    size_t plen = ((usize)strlen(mod_path));
+#line 140 "src/main.vl"
+    uint8_t* buf = ((uint8_t*)velo_mem_alloc(sizeof(uint8_t), (size_t)((plen + 4))));
+#line 141 "src/main.vl"
+    size_t i = 0;
+#line 142 "src/main.vl"
+    for (int32_t it = 0; ((i < plen)); it++) {
+#line 143 "src/main.vl"
+        uint8_t c = mod_path[i];
+#line 144 "src/main.vl"
+        if (velo_cmp_eq_u_s(c, '.')) {
+#line 145 "src/main.vl"
+            buf[i] = '/';
+        } else {
+#line 147 "src/main.vl"
+            buf[i] = c;
+        }
+#line 149 "src/main.vl"
+        i += 1;
+        __loop_cont_729: __attribute__((unused));
+    }
+    __loop_break_729: __attribute__((unused));
+#line 151 "src/main.vl"
+    buf[plen] = '.';
+#line 152 "src/main.vl"
+    buf[(plen + 1)] = 'v';
+#line 153 "src/main.vl"
+    buf[(plen + 2)] = 'l';
+#line 154 "src/main.vl"
+    buf[(plen + 3)] = ((uint8_t)(0));
+#line 155 "src/main.vl"
+    return ((const char*)(buf));
+}
+
+#line 159 "src/main.vl"
+const char* resolve_binary_relative_std(const char* rel_file) {
+#line 160 "src/main.vl"
+    const char* exe = velo_host_exe_path();
+#line 161 "src/main.vl"
+    if (((exe == NULL) || velo_cmp_eq_u_s(((usize)strlen(exe)), 0))) {
+#line 161 "src/main.vl"
+        return "";
+    }
+#line 162 "src/main.vl"
+    const char* cur_dir = path_dirname_to_str(exe);
+#line 163 "src/main.vl"
+    size_t hops = 0;
+#line 164 "src/main.vl"
+    for (int32_t it = 0; (((velo_cmp_lt_u_s(hops, 3) && (cur_dir != NULL)) && velo_cmp_gt_u_s(((usize)strlen(cur_dir)), 0))); it++) {
+#line 165 "src/main.vl"
+        const char* cand = path_join_str(cur_dir, rel_file);
+#line 166 "src/main.vl"
+        if (file_or_variant_exists(cand)) {
+#line 166 "src/main.vl"
+            return cand;
+        }
+#line 167 "src/main.vl"
+        cur_dir = path_dirname_to_str(cur_dir);
+#line 168 "src/main.vl"
+        hops += 1;
+        __loop_cont_730: __attribute__((unused));
+    }
+    __loop_break_730: __attribute__((unused));
+#line 170 "src/main.vl"
+    return "";
+}
+
+#line 174 "src/main.vl"
+const char* resolve_std_module_path(const char* dir, const char* mod_path) {
+#line 175 "src/main.vl"
+    const char* rel_file = std_module_to_rel_path(mod_path);
+#line 176 "src/main.vl"
+    const char* p1 = path_join_str(dir, rel_file);
+#line 177 "src/main.vl"
+    if (file_or_variant_exists(p1)) {
+#line 177 "src/main.vl"
+        return p1;
+    }
+#line 179 "src/main.vl"
+    const char* p2 = path_join_str(dir, path_join_str("..", rel_file));
+#line 180 "src/main.vl"
+    if (file_or_variant_exists(p2)) {
+#line 180 "src/main.vl"
+        return p2;
+    }
+#line 182 "src/main.vl"
+    const char* p3 = path_join_str(dir, path_join_str("../..", rel_file));
+#line 183 "src/main.vl"
+    if (file_or_variant_exists(p3)) {
+#line 183 "src/main.vl"
+        return p3;
+    }
+#line 185 "src/main.vl"
+    if (file_or_variant_exists(rel_file)) {
+#line 185 "src/main.vl"
+        return path_normalize_str(rel_file);
+    }
+#line 188 "src/main.vl"
+    const char* env_std = velo_host_getenv("VELO_STD");
+#line 189 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(env_std)), 0)) {
+#line 190 "src/main.vl"
+        const char* p_env1 = path_join_str(env_std, rel_file);
+#line 191 "src/main.vl"
+        if (file_or_variant_exists(p_env1)) {
+#line 191 "src/main.vl"
+            return p_env1;
+        }
+#line 192 "src/main.vl"
+        if (velo_cmp_gt_u_s(((usize)strlen(rel_file)), 4)) {
+#line 193 "src/main.vl"
+            const char* sub = copy_slice_to_string(rel_file, 4, (((usize)strlen(rel_file)) - 4));
+#line 194 "src/main.vl"
+            const char* p_env2 = path_join_str(env_std, sub);
+#line 195 "src/main.vl"
+            if (file_or_variant_exists(p_env2)) {
+#line 195 "src/main.vl"
+                return p_env2;
+            }
+        }
+    }
+#line 200 "src/main.vl"
+    const char* p_bin = resolve_binary_relative_std(rel_file);
+#line 201 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(p_bin)), 0)) {
+#line 201 "src/main.vl"
+        return p_bin;
+    }
+#line 204 "src/main.vl"
+    const char* env_home = velo_host_getenv("VELO_HOME");
+#line 205 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(env_home)), 0)) {
+#line 206 "src/main.vl"
+        const char* p_home = path_join_str(env_home, rel_file);
+#line 207 "src/main.vl"
+        if (fs_exists(p_home)) {
+#line 207 "src/main.vl"
+            return p_home;
+        }
+    }
+#line 211 "src/main.vl"
+    const char* u_prof = velo_host_getenv("USERPROFILE");
+#line 212 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(u_prof)), 0)) {
+#line 213 "src/main.vl"
+        const char* pu = path_join_str(u_prof, path_join_str(".velo", rel_file));
+#line 214 "src/main.vl"
+        if (fs_exists(pu)) {
+#line 214 "src/main.vl"
+            return pu;
+        }
+    }
+#line 218 "src/main.vl"
+    const char* h_prof = velo_host_getenv("HOME");
+#line 219 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(h_prof)), 0)) {
+#line 220 "src/main.vl"
+        const char* ph = path_join_str(h_prof, path_join_str(".velo", rel_file));
+#line 221 "src/main.vl"
+        if (fs_exists(ph)) {
+#line 221 "src/main.vl"
+            return ph;
+        }
+    }
+#line 225 "src/main.vl"
+    const char* p_sys1 = path_join_str("/usr/local/share/velo", rel_file);
+#line 226 "src/main.vl"
+    if (fs_exists(p_sys1)) {
+#line 226 "src/main.vl"
+        return p_sys1;
+    }
+#line 227 "src/main.vl"
+    const char* p_sys2 = path_join_str("/usr/share/velo", rel_file);
+#line 228 "src/main.vl"
+    if (fs_exists(p_sys2)) {
+#line 228 "src/main.vl"
+        return p_sys2;
+    }
+#line 230 "src/main.vl"
+    return p1;
+}
+
+#line 234 "src/main.vl"
+void load_file_and_deps_ex(CompilerDriver* d, const char* raw_path, bool is_std) {
+#line 235 "src/main.vl"
+    if (should_skip_platform_file(raw_path)) {
+#line 236 "src/main.vl"
+        return;
+    }
+#line 238 "src/main.vl"
+    const char* target_path = resolve_platform_source_path(raw_path);
+#line 239 "src/main.vl"
+    const char* file_path = path_normalize_str(target_path);
+#line 240 "src/main.vl"
+    if (is_file_visited(d, file_path)) {
+#line 241 "src/main.vl"
+        return;
+    }
+#line 243 "src/main.vl"
+    mark_file_visited(d, file_path);
+#line 245 "src/main.vl"
+    if ((!fs_exists(file_path))) {
+#line 246 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Source file does not exist: %s", (const char*)(file_path)));
+#line 247 "src/main.vl"
+        d->error_count += 1;
+#line 248 "src/main.vl"
+        return;
+    }
+#line 251 "src/main.vl"
+    const char* source = fs_read_to_str(file_path);
+#line 252 "src/main.vl"
+    if ((source == NULL)) {
+#line 253 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Failed to read source file: %s", (const char*)(file_path)));
+#line 254 "src/main.vl"
+        d->error_count += 1;
+#line 255 "src/main.vl"
+        return;
+    }
+#line 259 "src/main.vl"
+    size_t slen = ((usize)strlen(source));
+#line 260 "src/main.vl"
+    if (velo_cmp_gt_u_s(slen, 16777216)) {
+#line 261 "src/main.vl"
+        report_error(file_path, 1, 1, "[VELO-E0022] Resource limit exceeded: source file exceeds maximum size of 16 MB");
+#line 262 "src/main.vl"
+        d->error_count += 1;
+#line 262 "src/main.vl"
+#line 257 "src/main.vl"
+        heap_free_str(source);
+        return;
+    }
+#line 264 "src/main.vl"
+    size_t cap = (slen + 2);
+#line 265 "src/main.vl"
+    if (velo_cmp_gt_u_s(cap, 500000)) {
+#line 265 "src/main.vl"
+        cap = 500000;
+    }
+#line 266 "src/main.vl"
+    Lexer lex = create_lexer(source, slen, cap);
+#line 267 "src/main.vl"
+    lex.file_path = file_path;
+#line 268 "src/main.vl"
+    tokenize((&(lex)));
+#line 269 "src/main.vl"
+    if (lex.had_error) {
+#line 269 "src/main.vl"
+        d->error_count += 1;
+    }
+#line 271 "src/main.vl"
+    if (velo_cmp_gt_u_s(lex.dropped_count, 0)) {
+#line 272 "src/main.vl"
+        report_error(file_path, 1, 1, "[VELO-E0022] Resource limit exceeded: token count exceeds limit of 500,000 tokens");
+#line 273 "src/main.vl"
+        d->error_count += 1;
+#line 274 "src/main.vl"
+#line 257 "src/main.vl"
+        heap_free_str(source);
+        return;
+    }
+#line 277 "src/main.vl"
+    Parser p;
+#line 278 "src/main.vl"
+    init_parser((&(p)), file_path, source, lex.tokens, lex.token_count);
+#line 279 "src/main.vl"
+    ProgramNode* prog = parse_program((&(p)));
+#line 280 "src/main.vl"
+    if (p.had_error) {
+#line 281 "src/main.vl"
+        d->error_count += 1;
+    }
+#line 284 "src/main.vl"
+    const char* dir = path_dirname_to_str(file_path);
+#line 287 "src/main.vl"
+    StmtNode* cur = prog->first_decl;
+#line 288 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 289 "src/main.vl"
+        if ((cur->kind == DECL_USE)) {
+#line 290 "src/main.vl"
+            const char* mod_path = cur->module_path;
+#line 291 "src/main.vl"
+            if ((d->is_freestanding && (!freestanding_allow_use(file_path, mod_path, cur->line, cur->col)))) {
+#line 292 "src/main.vl"
+                d->error_count += 1;
+            } else
+#line 293 "src/main.vl"
+            if ((!is_intrinsic_namespace(mod_path))) {
+#line 294 "src/main.vl"
+                const char* resolved_path = resolve_local_or_pkg_import(dir, mod_path);
+#line 295 "src/main.vl"
+                bool child_is_std = is_std;
+#line 296 "src/main.vl"
+                if (is_std_module(mod_path)) {
+#line 297 "src/main.vl"
+                    resolved_path = resolve_std_module_path(dir, mod_path);
+#line 298 "src/main.vl"
+                    child_is_std = true;
+                }
+#line 300 "src/main.vl"
+                cur->resolved_path = resolved_path;
+#line 301 "src/main.vl"
+                load_file_and_deps_ex(d, resolved_path, child_is_std);
+            }
+        }
+#line 304 "src/main.vl"
+        cur = cur->next;
+        __loop_cont_731: __attribute__((unused));
+    }
+    __loop_break_731: __attribute__((unused));
+#line 308 "src/main.vl"
+    StmtNode* decl = prog->first_decl;
+#line 309 "src/main.vl"
+    for (int32_t it = 0; ((decl != NULL)); it++) {
+#line 310 "src/main.vl"
+        StmtNode* nxt = decl->next;
+#line 311 "src/main.vl"
+        decl->next = NULL;
+#line 313 "src/main.vl"
+        bool skip = false;
+#line 314 "src/main.vl"
+        if (((decl->kind == DECL_USE) && is_intrinsic_namespace(decl->module_path))) {
+#line 315 "src/main.vl"
+            skip = true;
+        }
+#line 318 "src/main.vl"
+        if ((!skip)) {
+#line 319 "src/main.vl"
+            if ((is_std && (decl->kind != DECL_USE))) {
+#line 319 "src/main.vl"
+                decl->module_path = "std";
+            }
+#line 320 "src/main.vl"
+            if ((d->first_decl == NULL)) {
+#line 321 "src/main.vl"
+                d->first_decl = decl;
+#line 322 "src/main.vl"
+                d->last_decl = decl;
+            } else {
+#line 324 "src/main.vl"
+                d->last_decl->next = decl;
+#line 325 "src/main.vl"
+                d->last_decl = decl;
+            }
+#line 327 "src/main.vl"
+            d->total_decls += 1;
+        }
+#line 330 "src/main.vl"
+        decl = nxt;
+        __loop_cont_732: __attribute__((unused));
+    }
+    __loop_break_732: __attribute__((unused));
+#line 257 "src/main.vl"
+    heap_free_str(source);
+}
+
+#line 334 "src/main.vl"
+void load_file_and_deps(CompilerDriver* d, const char* raw_path) {
+#line 334 "src/main.vl"
+    load_file_and_deps_ex(d, raw_path, false);
+}
+
+#line 337 "src/main.vl"
+ProgramNode* resolve_and_parse(CompilerDriver* d, const char* file_path) {
+#line 338 "src/main.vl"
+    load_file_and_deps_ex(d, file_path, false);
+#line 339 "src/main.vl"
+    if (velo_cmp_gt_u_s(d->error_count, 0)) {
+#line 339 "src/main.vl"
+        return NULL;
+    }
+#line 340 "src/main.vl"
+    if ((d->first_decl == NULL)) {
+#line 341 "src/main.vl"
+        report_error(file_path, 1, 1, "Source file contains no declarations");
+#line 342 "src/main.vl"
+        d->error_count += 1;
+#line 343 "src/main.vl"
+        return NULL;
+    }
+#line 345 "src/main.vl"
+    ProgramNode* prog = ((ProgramNode*)velo_mem_alloc(sizeof(ProgramNode), (size_t)(1)));
+#line 346 "src/main.vl"
+    prog->first_decl = d->first_decl;
+#line 347 "src/main.vl"
+    prog->decl_count = d->total_decls;
+#line 348 "src/main.vl"
+    return prog;
+}
+
+#line 355 "src/main.vl"
+const char* compile_source_to_c_all_opts(const char* source_path, bool unsafe_index, bool is_test, bool no_line_directives, bool strict_safety, bool is_freestanding) {
+#line 356 "src/main.vl"
+    CompilerDriver d;
+#line 357 "src/main.vl"
+    init_driver((&(d)));
+#line 358 "src/main.vl"
+    d.is_freestanding = is_freestanding;
+#line 360 "src/main.vl"
+    ProgramNode* raw_prog = resolve_and_parse((&(d)), source_path);
+#line 361 "src/main.vl"
+    if (((raw_prog == NULL) || velo_cmp_gt_u_s(d.error_count, 0))) {
+#line 362 "src/main.vl"
+        return NULL;
+    }
+#line 365 "src/main.vl"
+    ProgramNode* prog = monomorphize_program(raw_prog);
+#line 367 "src/main.vl"
+    SymbolTable st;
+#line 368 "src/main.vl"
+    init_symbol_table((&(st)));
+#line 369 "src/main.vl"
+    st.unsafe_shelf_index = unsafe_index;
+#line 369 "src/main.vl"
+    st.unsafe_array_index = unsafe_index;
+#line 370 "src/main.vl"
+    st.is_test = is_test;
+#line 371 "src/main.vl"
+    st.no_line_directives = no_line_directives;
+#line 372 "src/main.vl"
+    st.strict_safety = strict_safety;
+#line 373 "src/main.vl"
+    st.is_freestanding = is_freestanding;
+#line 374 "src/main.vl"
+    st.source_file = source_path;
+#line 376 "src/main.vl"
+    bool sem_ok = check_program((&(st)), prog);
+#line 377 "src/main.vl"
+    if (((!sem_ok) || velo_cmp_gt_u_s(st.error_count, 0))) {
+#line 378 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Semantic analysis failed with %llu errors.", (unsigned long long)(st.error_count)));
+#line 379 "src/main.vl"
+        return NULL;
+    }
+#line 386 "src/main.vl"
+    const char* c_out = emit_translation_unit((&(st)), prog);
+#line 387 "src/main.vl"
+    if (velo_cmp_gt_u_s(st.error_count, 0)) {
+#line 388 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Code generation failed with %llu errors.", (unsigned long long)(st.error_count)));
+#line 389 "src/main.vl"
+        return NULL;
+    }
+#line 391 "src/main.vl"
+    return c_out;
+}
+
+#line 394 "src/main.vl"
+const char* compile_source_to_c_test_opts(const char* source_path, bool unsafe_index, bool is_test, bool no_line_directives) {
+#line 394 "src/main.vl"
+    return compile_source_to_c_all_opts(source_path, unsafe_index, is_test, no_line_directives, false, false);
+}
+
+#line 395 "src/main.vl"
+const char* compile_source_to_c_test(const char* source_path, bool unsafe_index, bool is_test) {
+#line 395 "src/main.vl"
+    return compile_source_to_c_all_opts(source_path, unsafe_index, is_test, false, false, false);
+}
+
+#line 396 "src/main.vl"
+const char* compile_source_to_c(const char* source_path, bool unsafe_index) {
+#line 396 "src/main.vl"
+    return compile_source_to_c_all_opts(source_path, unsafe_index, false, false, false, false);
+}
+
+#line 397 "src/main.vl"
+const char* compile_source_to_c_opts(const char* source_path, bool unsafe_index, bool no_line_directives) {
+#line 397 "src/main.vl"
+    return compile_source_to_c_all_opts(source_path, unsafe_index, false, no_line_directives, false, false);
+}
+
+#line 398 "src/main.vl"
+const char* compile_source_to_c_strict(const char* source_path, bool unsafe_index, bool no_line_directives, bool strict_safety) {
+#line 398 "src/main.vl"
+    return compile_source_to_c_all_opts(source_path, unsafe_index, false, no_line_directives, strict_safety, false);
+}
+
+#line 399 "src/main.vl"
+const char* compile_source_to_c_mode(const char* source_path, bool unsafe_index, bool no_line_directives, bool strict_safety, bool is_freestanding) {
+#line 399 "src/main.vl"
+    return compile_source_to_c_all_opts(source_path, unsafe_index, false, no_line_directives, strict_safety, is_freestanding);
+}
+
+#line 14 "src/main.vl"
+void check_bootstrap_budget_content(const char* path, const char* content) {
+#line 15 "src/main.vl"
+    if ((content == NULL)) {
+#line 15 "src/main.vl"
+        return;
+    }
+#line 16 "src/main.vl"
+    size_t size = ((usize)strlen(content));
+#line 17 "src/main.vl"
+    size_t lines = 0;
+#line 18 "src/main.vl"
+    size_t i = 0;
+#line 19 "src/main.vl"
+    for (int32_t it = 0; ((i < size)); it++) {
+#line 20 "src/main.vl"
+        if (velo_cmp_eq_u_s(content[i], '\n')) {
+#line 21 "src/main.vl"
+            lines += 1;
+        }
+#line 23 "src/main.vl"
+        i += 1;
+        __loop_cont_733: __attribute__((unused));
+    }
+    __loop_break_733: __attribute__((unused));
+#line 26 "src/main.vl"
+    size_t max_lines = 90000;
+#line 27 "src/main.vl"
+    size_t max_bytes = 3500000;
+#line 28 "src/main.vl"
+    if (((lines > max_lines) || (size > max_bytes))) {
+#line 29 "src/main.vl"
+        println_str(velo_str_format("[Velo Warning] %s budget exceeded: %llu bytes (budget %llu), %llu lines (budget %llu)", (const char*)(path), (unsigned long long)(size), (unsigned long long)(max_bytes), (unsigned long long)(lines), (unsigned long long)(max_lines)));
+    } else {
+#line 31 "src/main.vl"
+        println_str(velo_str_format("[Velo Budget] %s: %llu bytes (%llu lines) within budget", (const char*)(path), (unsigned long long)(size), (unsigned long long)(lines)));
+    }
+}
+
+#line 36 "src/main.vl"
+void check_bootstrap_budget(const char* path) {
+#line 37 "src/main.vl"
+    if ((!fs_exists(path))) {
+#line 37 "src/main.vl"
+        return;
+    }
+#line 38 "src/main.vl"
+    const char* content = fs_read_to_str(path);
+#line 39 "src/main.vl"
+    if ((content != NULL)) {
+#line 40 "src/main.vl"
+        check_bootstrap_budget_content(path, content);
+    }
+}
+
+#line 45 "src/main.vl"
+int32_t verify_build_determinism(const char* source_path, const char* output_exe, bool unsafe_index, const char* opt_flags, const char* linker_flags, const char* cc, bool no_line_directives, bool strict_safety) {
+#line 46 "src/main.vl"
+    const char* exe_suffix = ((is_windows_platform()) ? (".exe") : (""));
+#line 47 "src/main.vl"
+    if ((!fs_exists("bin"))) {
+#line 48 "src/main.vl"
+        fs_create_dir_all("bin");
+    }
+#line 50 "src/main.vl"
+    if ((!fs_exists(".velo_cache"))) {
+#line 51 "src/main.vl"
+        fs_create_dir_all(".velo_cache");
+    }
+#line 54 "src/main.vl"
+    const char* gen2_exe = velo_str_concat("bin/velo_gen2", exe_suffix);
+#line 55 "src/main.vl"
+    const char* gen3_exe = velo_str_concat("bin/velo_gen3", exe_suffix);
+#line 56 "src/main.vl"
+    const char* gen2_c = ".velo_cache/verify_gen2.c";
+#line 57 "src/main.vl"
+    const char* gen3_c = ".velo_cache/verify_gen3.c";
+#line 60 "src/main.vl"
+    bool ok_gen2 = build_executable_all_opts(source_path, gen2_exe, unsafe_index, opt_flags, linker_flags, cc, no_line_directives, strict_safety);
+#line 61 "src/main.vl"
+    if ((!ok_gen2)) {
+#line 62 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Failed to build Gen2 compiler: %s", (const char*)(gen2_exe)));
+#line 63 "src/main.vl"
+        return 1;
+    }
+#line 67 "src/main.vl"
+    StringBuilder b3_sb = create_sb(128);
+#line 68 "src/main.vl"
+    sb_append_str((&(b3_sb)), "build ");
+#line 69 "src/main.vl"
+    sb_append_str((&(b3_sb)), quote_path(path_to_native_str(source_path)));
+#line 70 "src/main.vl"
+    sb_append_str((&(b3_sb)), " -o ");
+#line 71 "src/main.vl"
+    sb_append_str((&(b3_sb)), quote_path(path_to_native_str(gen3_exe)));
+#line 72 "src/main.vl"
+    if ((((cc != NULL) && velo_cmp_gt_u_s(((usize)strlen(cc)), 0)) && ((cc != NULL && "gcc" != NULL) ? (strcmp(cc, "gcc") != 0) : (cc != "gcc")))) {
+#line 73 "src/main.vl"
+        sb_append_str((&(b3_sb)), " --cc ");
+#line 74 "src/main.vl"
+        sb_append_str((&(b3_sb)), cc);
+    }
+#line 76 "src/main.vl"
+    if (unsafe_index) {
+#line 76 "src/main.vl"
+        sb_append_str((&(b3_sb)), " --unsafe-index");
+    }
+#line 77 "src/main.vl"
+    if (no_line_directives) {
+#line 77 "src/main.vl"
+        sb_append_str((&(b3_sb)), " --no-line-directives");
+    }
+#line 78 "src/main.vl"
+    if (strict_safety) {
+#line 78 "src/main.vl"
+        sb_append_str((&(b3_sb)), " --strict-safety");
+    }
+#line 79 "src/main.vl"
+    const char* gen2_build_cmd = assemble_runner_cmd(cc, gen2_exe, sb_to_string((&(b3_sb))));
+#line 80 "src/main.vl"
+    int32_t rc_gen3 = os_system(gen2_build_cmd);
+#line 81 "src/main.vl"
+    if ((rc_gen3 != 0)) {
+#line 82 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Gen2 failed to build Gen3 with exit code %lld", (long long)(rc_gen3)));
+#line 83 "src/main.vl"
+        return 1;
+    }
+#line 87 "src/main.vl"
+    StringBuilder e2_sb = create_sb(128);
+#line 88 "src/main.vl"
+    sb_append_str((&(e2_sb)), "emit-c ");
+#line 89 "src/main.vl"
+    sb_append_str((&(e2_sb)), quote_path(path_to_native_str(source_path)));
+#line 90 "src/main.vl"
+    sb_append_str((&(e2_sb)), " -o ");
+#line 91 "src/main.vl"
+    sb_append_str((&(e2_sb)), quote_path(path_to_native_str(gen2_c)));
+#line 92 "src/main.vl"
+    if (unsafe_index) {
+#line 92 "src/main.vl"
+        sb_append_str((&(e2_sb)), " --unsafe-index");
+    }
+#line 93 "src/main.vl"
+    if (no_line_directives) {
+#line 93 "src/main.vl"
+        sb_append_str((&(e2_sb)), " --no-line-directives");
+    }
+#line 94 "src/main.vl"
+    if (strict_safety) {
+#line 94 "src/main.vl"
+        sb_append_str((&(e2_sb)), " --strict-safety");
+    }
+#line 95 "src/main.vl"
+    const char* gen2_emit_cmd = assemble_runner_cmd(cc, gen2_exe, sb_to_string((&(e2_sb))));
+#line 96 "src/main.vl"
+    int32_t rc_emit2 = os_system(gen2_emit_cmd);
+#line 97 "src/main.vl"
+    if ((rc_emit2 != 0)) {
+#line 98 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Gen2 emit-c failed with exit code %lld", (long long)(rc_emit2)));
+#line 99 "src/main.vl"
+        return 1;
+    }
+#line 103 "src/main.vl"
+    StringBuilder e3_sb = create_sb(128);
+#line 104 "src/main.vl"
+    sb_append_str((&(e3_sb)), "emit-c ");
+#line 105 "src/main.vl"
+    sb_append_str((&(e3_sb)), quote_path(path_to_native_str(source_path)));
+#line 106 "src/main.vl"
+    sb_append_str((&(e3_sb)), " -o ");
+#line 107 "src/main.vl"
+    sb_append_str((&(e3_sb)), quote_path(path_to_native_str(gen3_c)));
+#line 108 "src/main.vl"
+    if (unsafe_index) {
+#line 108 "src/main.vl"
+        sb_append_str((&(e3_sb)), " --unsafe-index");
+    }
+#line 109 "src/main.vl"
+    if (no_line_directives) {
+#line 109 "src/main.vl"
+        sb_append_str((&(e3_sb)), " --no-line-directives");
+    }
+#line 110 "src/main.vl"
+    if (strict_safety) {
+#line 110 "src/main.vl"
+        sb_append_str((&(e3_sb)), " --strict-safety");
+    }
+#line 111 "src/main.vl"
+    const char* gen3_emit_cmd = assemble_runner_cmd(cc, gen3_exe, sb_to_string((&(e3_sb))));
+#line 112 "src/main.vl"
+    int32_t rc_emit3 = os_system(gen3_emit_cmd);
+#line 113 "src/main.vl"
+    if ((rc_emit3 != 0)) {
+#line 114 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Gen3 emit-c failed with exit code %lld", (long long)(rc_emit3)));
+#line 115 "src/main.vl"
+        return 1;
+    }
+#line 119 "src/main.vl"
+    const char* c2_text = fs_read_to_str(gen2_c);
+#line 120 "src/main.vl"
+    const char* c3_text = fs_read_to_str(gen3_c);
+#line 121 "src/main.vl"
+    if (((c2_text == NULL) || (c3_text == NULL))) {
+#line 122 "src/main.vl"
+        println_str("[Velo Error] Failed to read emitted C artifacts for verification");
+#line 123 "src/main.vl"
+        return 1;
+    }
+#line 126 "src/main.vl"
+    const char* h2 = sha256_hash_str(c2_text);
+#line 127 "src/main.vl"
+    const char* h3 = sha256_hash_str(c3_text);
+#line 129 "src/main.vl"
+    println_str(velo_str_format("Gen2: %s", (const char*)(h2)));
+#line 130 "src/main.vl"
+    println_str(velo_str_format("Gen3: %s", (const char*)(h3)));
+#line 132 "src/main.vl"
+    if (((h2 != NULL && h3 != NULL) ? (strcmp(h2, h3) != 0) : (h2 != h3))) {
+#line 133 "src/main.vl"
+        println_str("SHA-256 DIVERGED! Gen2 and Gen3 differ.");
+#line 134 "src/main.vl"
+        return 1;
+    }
+#line 137 "src/main.vl"
+    println_str("SHA-256 MATCH - bootstrap chain is deterministic");
+#line 140 "src/main.vl"
+    check_bootstrap_budget_content("bootstrap.c", c3_text);
+#line 143 "src/main.vl"
+    if ((((output_exe != NULL) && velo_cmp_gt_u_s(((usize)strlen(output_exe)), 0)) && ((output_exe != NULL && gen3_exe != NULL) ? (strcmp(output_exe, gen3_exe) != 0) : (output_exe != gen3_exe)))) {
+#line 144 "src/main.vl"
+        fs_copy_file_str(gen3_exe, output_exe, true);
+    }
+#line 147 "src/main.vl"
+    return 0;
+}
+
+#line 20 "src/main.vl"
+bool recon_starts_with(const char* s, const char* prefix) {
+#line 21 "src/main.vl"
+    size_t slen = ((usize)strlen(s));
+#line 22 "src/main.vl"
+    size_t plen = ((usize)strlen(prefix));
+#line 23 "src/main.vl"
+    if ((plen > slen)) {
+#line 24 "src/main.vl"
+        return false;
+    }
+#line 26 "src/main.vl"
+    size_t i = 0;
+#line 27 "src/main.vl"
+    for (int32_t it = 0; ((i < plen)); it++) {
+#line 28 "src/main.vl"
+        if ((s[i] != prefix[i])) {
+#line 29 "src/main.vl"
+            return false;
+        }
+#line 31 "src/main.vl"
+        i += 1;
+        __loop_cont_734: __attribute__((unused));
+    }
+    __loop_break_734: __attribute__((unused));
+#line 33 "src/main.vl"
+    return true;
+}
+
+#line 37 "src/main.vl"
+int32_t recon_rfind(const char* s, const char* needle) {
+#line 38 "src/main.vl"
+    size_t slen = ((usize)strlen(s));
+#line 39 "src/main.vl"
+    size_t nlen = ((usize)strlen(needle));
+#line 40 "src/main.vl"
+    if ((velo_cmp_eq_u_s(nlen, 0) || (nlen > slen))) {
+#line 41 "src/main.vl"
+        return 0;
+    }
+#line 43 "src/main.vl"
+    int32_t last = 0;
+#line 44 "src/main.vl"
+    size_t stop = (slen - nlen);
+#line 45 "src/main.vl"
+    size_t i = 0;
+#line 46 "src/main.vl"
+    for (int32_t it = 0; ((i <= stop)); it++) {
+#line 47 "src/main.vl"
+        bool matches = true;
+#line 48 "src/main.vl"
+        size_t j = 0;
+#line 49 "src/main.vl"
+        for (int32_t it = 0; ((j < nlen)); it++) {
+#line 50 "src/main.vl"
+            if ((s[(i + j)] != needle[j])) {
+#line 51 "src/main.vl"
+                matches = false;
+#line 52 "src/main.vl"
+                goto __loop_break_736;
+            }
+#line 54 "src/main.vl"
+            j += 1;
+            __loop_cont_736: __attribute__((unused));
+        }
+        __loop_break_736: __attribute__((unused));
+#line 56 "src/main.vl"
+        if (matches) {
+#line 57 "src/main.vl"
+            last = (((int32_t)(i)) + 1);
+        }
+#line 59 "src/main.vl"
+        i += 1;
+        __loop_cont_735: __attribute__((unused));
+    }
+    __loop_break_735: __attribute__((unused));
+#line 61 "src/main.vl"
+    return last;
+}
+
+#line 65 "src/main.vl"
+bool recon_is_builtin_mod(const char* mod_name) {
+#line 66 "src/main.vl"
+    return is_intrinsic_namespace(mod_name);
+}
+
+#line 71 "src/main.vl"
+bool recon_is_single_file(const char* source) {
+#line 72 "src/main.vl"
+    size_t n = ((usize)strlen(source));
+#line 73 "src/main.vl"
+    size_t i = 0;
+#line 74 "src/main.vl"
+    for (int32_t it = 0; ((i < n)); it++) {
+#line 75 "src/main.vl"
+        uint8_t c = source[i];
+#line 76 "src/main.vl"
+        if ((((velo_cmp_eq_u_s(c, ' ') || velo_cmp_eq_u_s(c, '\t')) || velo_cmp_eq_u_s(c, '\r')) || velo_cmp_eq_u_s(c, '\n'))) {
+#line 77 "src/main.vl"
+            i += 1;
+        } else
+#line 78 "src/main.vl"
+        if (((velo_cmp_eq_u_s(c, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(source[(i + 1)], '/'))) {
+#line 79 "src/main.vl"
+            i += 2;
+#line 80 "src/main.vl"
+            for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '\n'))); it++) {
+#line 81 "src/main.vl"
+                i += 1;
+                __loop_cont_738: __attribute__((unused));
+            }
+            __loop_break_738: __attribute__((unused));
+        } else
+#line 83 "src/main.vl"
+        if (((velo_cmp_eq_u_s(c, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(source[(i + 1)], '*'))) {
+#line 84 "src/main.vl"
+            i += 2;
+#line 85 "src/main.vl"
+            for (int32_t it = 0; ((((i + 1) < n) && (!(velo_cmp_eq_u_s(source[i], '*') && velo_cmp_eq_u_s(source[(i + 1)], '/'))))); it++) {
+#line 86 "src/main.vl"
+                i += 1;
+                __loop_cont_739: __attribute__((unused));
+            }
+            __loop_break_739: __attribute__((unused));
+#line 88 "src/main.vl"
+            if (((i + 1) < n)) {
+#line 89 "src/main.vl"
+                i += 2;
+            } else {
+#line 91 "src/main.vl"
+                i = n;
+            }
+        } else
+#line 93 "src/main.vl"
+        if (velo_cmp_eq_u_s(c, '"')) {
+#line 94 "src/main.vl"
+            i += 1;
+#line 95 "src/main.vl"
+            for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '"'))); it++) {
+#line 96 "src/main.vl"
+                if ((velo_cmp_eq_u_s(source[i], '\\') && ((i + 1) < n))) {
+#line 97 "src/main.vl"
+                    i += 1;
+                }
+#line 99 "src/main.vl"
+                i += 1;
+                __loop_cont_740: __attribute__((unused));
+            }
+            __loop_break_740: __attribute__((unused));
+#line 101 "src/main.vl"
+            if ((i < n)) {
+#line 102 "src/main.vl"
+                i += 1;
+            }
+        } else
+#line 104 "src/main.vl"
+        if (velo_cmp_eq_u_s(c, '`')) {
+#line 105 "src/main.vl"
+            i += 1;
+#line 106 "src/main.vl"
+            for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '`'))); it++) {
+#line 107 "src/main.vl"
+                i += 1;
+                __loop_cont_741: __attribute__((unused));
+            }
+            __loop_break_741: __attribute__((unused));
+#line 109 "src/main.vl"
+            if ((i < n)) {
+#line 110 "src/main.vl"
+                i += 1;
+            }
+        } else
+#line 112 "src/main.vl"
+        if (is_ident_start(c)) {
+#line 113 "src/main.vl"
+            size_t start = i;
+#line 114 "src/main.vl"
+            for (int32_t it = 0; (((i < n) && is_ident_part(source[i]))); it++) {
+#line 115 "src/main.vl"
+                i += 1;
+                __loop_cont_742: __attribute__((unused));
+            }
+            __loop_break_742: __attribute__((unused));
+#line 117 "src/main.vl"
+            const char* id = copy_slice_to_string(source, start, (i - start));
+#line 118 "src/main.vl"
+            if (((id != NULL && "use" != NULL) ? (strcmp(id, "use") == 0) : (id == "use"))) {
+#line 119 "src/main.vl"
+                bool scanning = true;
+#line 120 "src/main.vl"
+                for (int32_t it = 0; ((scanning && (i < n))); it++) {
+#line 121 "src/main.vl"
+                    uint8_t sc = source[i];
+#line 122 "src/main.vl"
+                    if ((((velo_cmp_eq_u_s(sc, ' ') || velo_cmp_eq_u_s(sc, '\t')) || velo_cmp_eq_u_s(sc, '\r')) || velo_cmp_eq_u_s(sc, '\n'))) {
+#line 123 "src/main.vl"
+                        i += 1;
+                    } else
+#line 124 "src/main.vl"
+                    if (((velo_cmp_eq_u_s(sc, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(source[(i + 1)], '/'))) {
+#line 125 "src/main.vl"
+                        i += 2;
+#line 126 "src/main.vl"
+                        for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '\n'))); it++) {
+#line 127 "src/main.vl"
+                            i += 1;
+                            __loop_cont_744: __attribute__((unused));
+                        }
+                        __loop_break_744: __attribute__((unused));
+                    } else
+#line 129 "src/main.vl"
+                    if (((velo_cmp_eq_u_s(sc, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(source[(i + 1)], '*'))) {
+#line 130 "src/main.vl"
+                        i += 2;
+#line 131 "src/main.vl"
+                        for (int32_t it = 0; ((((i + 1) < n) && (!(velo_cmp_eq_u_s(source[i], '*') && velo_cmp_eq_u_s(source[(i + 1)], '/'))))); it++) {
+#line 132 "src/main.vl"
+                            i += 1;
+                            __loop_cont_745: __attribute__((unused));
+                        }
+                        __loop_break_745: __attribute__((unused));
+#line 134 "src/main.vl"
+                        if (((i + 1) < n)) {
+#line 135 "src/main.vl"
+                            i += 2;
+                        } else {
+#line 137 "src/main.vl"
+                            i = n;
+                        }
+                    } else {
+#line 140 "src/main.vl"
+                        scanning = false;
+                    }
+                    __loop_cont_743: __attribute__((unused));
+                }
+                __loop_break_743: __attribute__((unused));
+#line 143 "src/main.vl"
+                if (((i < n) && velo_cmp_eq_u_s(source[i], '"'))) {
+#line 144 "src/main.vl"
+                    i += 1;
+#line 145 "src/main.vl"
+                    size_t qstart = i;
+#line 146 "src/main.vl"
+                    for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(source[i], '"'))); it++) {
+#line 147 "src/main.vl"
+                        if ((velo_cmp_eq_u_s(source[i], '\\') && ((i + 1) < n))) {
+#line 148 "src/main.vl"
+                            i += 1;
+                        }
+#line 150 "src/main.vl"
+                        i += 1;
+                        __loop_cont_746: __attribute__((unused));
+                    }
+                    __loop_break_746: __attribute__((unused));
+#line 152 "src/main.vl"
+                    const char* qmod = copy_slice_to_string(source, qstart, (i - qstart));
+#line 153 "src/main.vl"
+                    if ((i < n)) {
+#line 154 "src/main.vl"
+                        i += 1;
+                    }
+#line 156 "src/main.vl"
+                    if ((!recon_is_builtin_mod(qmod))) {
+#line 157 "src/main.vl"
+                        return false;
+                    }
+                } else
+#line 159 "src/main.vl"
+                if (((i < n) && is_ident_start(source[i]))) {
+#line 160 "src/main.vl"
+                    size_t mstart = i;
+#line 161 "src/main.vl"
+                    for (int32_t it = 0; (((i < n) && (is_ident_part(source[i]) || velo_cmp_eq_u_s(source[i], '.')))); it++) {
+#line 162 "src/main.vl"
+                        i += 1;
+                        __loop_cont_747: __attribute__((unused));
+                    }
+                    __loop_break_747: __attribute__((unused));
+#line 164 "src/main.vl"
+                    const char* dmod = copy_slice_to_string(source, mstart, (i - mstart));
+#line 165 "src/main.vl"
+                    if ((!recon_is_builtin_mod(dmod))) {
+#line 166 "src/main.vl"
+                        return false;
+                    }
+                }
+            }
+        } else {
+#line 171 "src/main.vl"
+            i += 1;
+        }
+        __loop_cont_737: __attribute__((unused));
+    }
+    __loop_break_737: __attribute__((unused));
+#line 174 "src/main.vl"
+    return true;
+}
+
+#line 179 "src/main.vl"
+void recon_emit_pretty(const char* captured, const char* src_path) {
+#line 180 "src/main.vl"
+    const char* source = fs_read_to_str(src_path);
+#line 181 "src/main.vl"
+    bool single_file = false;
+#line 182 "src/main.vl"
+    if ((source != NULL)) {
+#line 183 "src/main.vl"
+        single_file = recon_is_single_file(source);
+    }
+#line 186 "src/main.vl"
+    size_t n = ((usize)strlen(captured));
+#line 187 "src/main.vl"
+    size_t line_count = 0;
+#line 188 "src/main.vl"
+    size_t i = 0;
+#line 189 "src/main.vl"
+    for (int32_t it = 0; ((i <= n)); it++) {
+#line 190 "src/main.vl"
+        if (((i == n) || velo_cmp_eq_u_s(captured[i], '\n'))) {
+#line 191 "src/main.vl"
+            line_count += 1;
+        }
+#line 193 "src/main.vl"
+        i += 1;
+        __loop_cont_748: __attribute__((unused));
+    }
+    __loop_break_748: __attribute__((unused));
+#line 196 "src/main.vl"
+    size_t* starts = ((size_t*)velo_mem_alloc(sizeof(size_t), (size_t)(line_count)));
+#line 197 "src/main.vl"
+    size_t* lens = ((size_t*)velo_mem_alloc(sizeof(size_t), (size_t)(line_count)));
+#line 199 "src/main.vl"
+    size_t cur_start = 0;
+#line 200 "src/main.vl"
+    size_t idx = 0;
+#line 201 "src/main.vl"
+    i = 0;
+#line 202 "src/main.vl"
+    for (int32_t it = 0; ((i <= n)); it++) {
+#line 203 "src/main.vl"
+        if (((i == n) || velo_cmp_eq_u_s(captured[i], '\n'))) {
+#line 204 "src/main.vl"
+            size_t llen = (i - cur_start);
+#line 205 "src/main.vl"
+            if ((velo_cmp_gt_u_s(llen, 0) && velo_cmp_eq_u_s(captured[(i - 1)], '\r'))) {
+#line 206 "src/main.vl"
+                llen -= 1;
+            }
+#line 208 "src/main.vl"
+            starts[idx] = cur_start;
+#line 209 "src/main.vl"
+            lens[idx] = llen;
+#line 210 "src/main.vl"
+            idx += 1;
+#line 211 "src/main.vl"
+            cur_start = (i + 1);
+        }
+#line 213 "src/main.vl"
+        i += 1;
+        __loop_cont_749: __attribute__((unused));
+    }
+    __loop_break_749: __attribute__((unused));
+#line 216 "src/main.vl"
+    size_t k = 0;
+#line 217 "src/main.vl"
+    for (int32_t it = 0; ((k < line_count)); it++) {
+#line 218 "src/main.vl"
+        size_t llen = lens[k];
+#line 219 "src/main.vl"
+        if ((velo_cmp_gt_u_s(llen, 0) || ((k + 1) < line_count))) {
+#line 220 "src/main.vl"
+            const char* line_text = copy_slice_to_string(captured, starts[k], llen);
+#line 221 "src/main.vl"
+            if ((pretty_get_color() && (recon_starts_with(line_text, "Semantic analysis failed with ") || recon_starts_with(line_text, "[Velo Error] Semantic analysis failed with ")))) {
+#line 222 "src/main.vl"
+                println_str(velo_str_format("[1m%s[0m", (const char*)(line_text)));
+            } else {
+#line 224 "src/main.vl"
+                println_str(line_text);
+            }
+#line 228 "src/main.vl"
+            bool next_is_row_or_end = true;
+#line 229 "src/main.vl"
+            if ((((k + 1) < line_count) && velo_cmp_gt_u_s(lens[(k + 1)], 0))) {
+#line 230 "src/main.vl"
+                size_t nstart = starts[(k + 1)];
+#line 231 "src/main.vl"
+                size_t nlen = lens[(k + 1)];
+#line 232 "src/main.vl"
+                if ((((((velo_cmp_ge_u_s(nlen, 6) && velo_cmp_eq_u_s(captured[nstart], '[')) && velo_cmp_eq_u_s(captured[(nstart + 1)], 'V')) && velo_cmp_eq_u_s(captured[(nstart + 2)], 'e')) && velo_cmp_eq_u_s(captured[(nstart + 3)], 'l')) && velo_cmp_eq_u_s(captured[(nstart + 4)], 'o'))) {
+#line 233 "src/main.vl"
+                    next_is_row_or_end = true;
+                } else {
+#line 235 "src/main.vl"
+                    next_is_row_or_end = false;
+                }
+            }
+#line 239 "src/main.vl"
+            if (((((single_file && (source != NULL)) && next_is_row_or_end) && velo_cmp_gt_u_s(llen, 13)) && recon_starts_with(line_text, "[Velo Error] "))) {
+#line 240 "src/main.vl"
+                const char* rest = copy_slice_to_string(line_text, 13, (llen - 13));
+#line 241 "src/main.vl"
+                size_t rlen = ((usize)strlen(rest));
+#line 242 "src/main.vl"
+                int32_t dash = recon_rfind(rest, " - ");
+#line 243 "src/main.vl"
+                if ((dash > 0)) {
+#line 244 "src/main.vl"
+                    size_t le = ((size_t)((dash - 1)));
+#line 245 "src/main.vl"
+                    size_t cs = le;
+#line 246 "src/main.vl"
+                    for (int32_t it = 0; ((velo_cmp_gt_u_s(cs, 0) && is_digit(rest[(cs - 1)]))); it++) {
+#line 247 "src/main.vl"
+                        cs -= 1;
+                        __loop_cont_751: __attribute__((unused));
+                    }
+                    __loop_break_751: __attribute__((unused));
+#line 249 "src/main.vl"
+                    if ((((cs < le) && velo_cmp_gt_u_s(cs, 0)) && velo_cmp_eq_u_s(rest[(cs - 1)], ':'))) {
+#line 250 "src/main.vl"
+                        size_t ls = (cs - 1);
+#line 251 "src/main.vl"
+                        for (int32_t it = 0; ((velo_cmp_gt_u_s(ls, 0) && is_digit(rest[(ls - 1)]))); it++) {
+#line 252 "src/main.vl"
+                            ls -= 1;
+                            __loop_cont_752: __attribute__((unused));
+                        }
+                        __loop_break_752: __attribute__((unused));
+#line 254 "src/main.vl"
+                        if (((((ls < (cs - 1)) && velo_cmp_gt_u_s(ls, 0)) && velo_cmp_eq_u_s(rest[(ls - 1)], ':')) && velo_cmp_gt_u_s(ls, 1))) {
+#line 255 "src/main.vl"
+                            const char* ffile = copy_slice_to_string(rest, 0, (ls - 1));
+#line 256 "src/main.vl"
+                            int32_t flines = parse_int_from_slice(rest, ls, ((cs - 1) - ls));
+#line 257 "src/main.vl"
+                            int32_t fcols = parse_int_from_slice(rest, cs, (le - cs));
+#line 258 "src/main.vl"
+                            const char* msg = copy_slice_to_string(rest, ((size_t)((dash + 2))), (rlen - ((size_t)((dash + 2)))));
+#line 259 "src/main.vl"
+                            const char* fname = ffile;
+#line 260 "src/main.vl"
+                            if ((((((ffile != NULL && "semantic" != NULL) ? (strcmp(ffile, "semantic") == 0) : (ffile == "semantic")) || ((ffile != NULL && "backend" != NULL) ? (strcmp(ffile, "backend") == 0) : (ffile == "backend"))) || ((ffile != NULL && "parser" != NULL) ? (strcmp(ffile, "parser") == 0) : (ffile == "parser"))) || ((ffile != NULL && "parse" != NULL) ? (strcmp(ffile, "parse") == 0) : (ffile == "parse")))) {
+#line 261 "src/main.vl"
+                                fname = src_path;
+                            }
+#line 263 "src/main.vl"
+                            if ((((fname != NULL && src_path != NULL) ? (strcmp(fname, src_path) == 0) : (fname == src_path)) && (flines > 0))) {
+#line 264 "src/main.vl"
+                                pretty_render_block(fname, flines, fcols, 1, msg, "error", source);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+#line 271 "src/main.vl"
+        k += 1;
+        __loop_cont_750: __attribute__((unused));
+    }
+    __loop_break_750: __attribute__((unused));
+#line 274 "src/main.vl"
+    if ((source != NULL)) {
+#line 275 "src/main.vl"
+        heap_free_str(source);
+    }
+}
+
+#line 45 "src/main.vl"
+const char* check_capture_path(void) {
+#line 46 "src/main.vl"
+    uint32_t pid = velo_host_getpid();
+#line 47 "src/main.vl"
+    StringBuilder sb = create_sb(64);
+#line 48 "src/main.vl"
+    sb_append_str((&(sb)), "velo_check_capture_");
+#line 49 "src/main.vl"
+    sb_append_int64((&(sb)), ((int64_t)(pid)));
+#line 50 "src/main.vl"
+    sb_append_str((&(sb)), ".tmp");
+#line 51 "src/main.vl"
+    return sb_to_string((&(sb)));
+}
+
+#line 55 "src/main.vl"
+bool check_starts_with(const char* s, const char* prefix) {
+#line 56 "src/main.vl"
+    size_t slen = ((usize)strlen(s));
+#line 57 "src/main.vl"
+    size_t plen = ((usize)strlen(prefix));
+#line 58 "src/main.vl"
+    if ((plen > slen)) {
+#line 59 "src/main.vl"
+        return false;
+    }
+#line 61 "src/main.vl"
+    size_t i = 0;
+#line 62 "src/main.vl"
+    for (int32_t it = 0; ((i < plen)); it++) {
+#line 63 "src/main.vl"
+        if ((s[i] != prefix[i])) {
+#line 64 "src/main.vl"
+            return false;
+        }
+#line 66 "src/main.vl"
+        i += 1;
+        __loop_cont_753: __attribute__((unused));
+    }
+    __loop_break_753: __attribute__((unused));
+#line 68 "src/main.vl"
+    return true;
+}
+
+#line 72 "src/main.vl"
+int32_t check_rfind(const char* s, const char* needle) {
+#line 73 "src/main.vl"
+    size_t slen = ((usize)strlen(s));
+#line 74 "src/main.vl"
+    size_t nlen = ((usize)strlen(needle));
+#line 75 "src/main.vl"
+    if ((velo_cmp_eq_u_s(nlen, 0) || (nlen > slen))) {
+#line 76 "src/main.vl"
+        return 0;
+    }
+#line 78 "src/main.vl"
+    int32_t last = 0;
+#line 79 "src/main.vl"
+    size_t stop = (slen - nlen);
+#line 80 "src/main.vl"
+    size_t i = 0;
+#line 81 "src/main.vl"
+    for (int32_t it = 0; ((i <= stop)); it++) {
+#line 82 "src/main.vl"
+        bool all = check_match_at(s, needle, i);
+#line 83 "src/main.vl"
+        if (all) {
+#line 84 "src/main.vl"
+            last = ((int32_t)((i + 1)));
+        }
+#line 86 "src/main.vl"
+        i += 1;
+        __loop_cont_754: __attribute__((unused));
+    }
+    __loop_break_754: __attribute__((unused));
+#line 88 "src/main.vl"
+    return last;
+}
+
+#line 92 "src/main.vl"
+bool check_match_at(const char* s, const char* needle, size_t start) {
+#line 93 "src/main.vl"
+    size_t nlen = ((usize)strlen(needle));
+#line 94 "src/main.vl"
+    size_t j = 0;
+#line 95 "src/main.vl"
+    for (int32_t it = 0; ((j < nlen)); it++) {
+#line 96 "src/main.vl"
+        if ((s[(start + j)] != needle[j])) {
+#line 97 "src/main.vl"
+            return false;
+        }
+#line 99 "src/main.vl"
+        j += 1;
+        __loop_cont_755: __attribute__((unused));
+    }
+    __loop_break_755: __attribute__((unused));
+#line 101 "src/main.vl"
+    return true;
+}
+
+#line 105 "src/main.vl"
+void check_json_escape(StringBuilder* sb, const char* s) {
+#line 106 "src/main.vl"
+    size_t n = ((usize)strlen(s));
+#line 107 "src/main.vl"
+    size_t i = 0;
+#line 108 "src/main.vl"
+    for (int32_t it = 0; ((i < n)); it++) {
+#line 109 "src/main.vl"
+        uint8_t c = s[i];
+#line 110 "src/main.vl"
+        if (velo_cmp_eq_u_s(c, '"')) {
+#line 111 "src/main.vl"
+            sb_append_str(sb, "\\\"");
+        } else
+#line 112 "src/main.vl"
+        if (velo_cmp_eq_u_s(c, '\\')) {
+#line 113 "src/main.vl"
+            sb_append_str(sb, "\\\\");
+        } else
+#line 114 "src/main.vl"
+        if (velo_cmp_eq_u_s(c, '\n')) {
+#line 115 "src/main.vl"
+            sb_append_str(sb, "\\n");
+        } else
+#line 116 "src/main.vl"
+        if (velo_cmp_eq_u_s(c, '\r')) {
+#line 117 "src/main.vl"
+            sb_append_str(sb, "\\r");
+        } else
+#line 118 "src/main.vl"
+        if (velo_cmp_eq_u_s(c, '\t')) {
+#line 119 "src/main.vl"
+            sb_append_str(sb, "\\t");
+        } else {
+#line 121 "src/main.vl"
+            sb_append_char(sb, c);
+        }
+#line 123 "src/main.vl"
+        i += 1;
         __loop_cont_756: __attribute__((unused));
     }
     __loop_break_756: __attribute__((unused));
+}
+
+#line 131 "src/main.vl"
+void check_diag_to_json(StringBuilder* sb, const char* line_text, const char* src_path) {
+#line 132 "src/main.vl"
+    size_t n = ((usize)strlen(line_text));
+#line 133 "src/main.vl"
+    const char* name = "error";
+#line 134 "src/main.vl"
+    const char* rest = line_text;
+#line 135 "src/main.vl"
+    if (check_starts_with(line_text, "[Velo Warning] ")) {
+#line 136 "src/main.vl"
+        name = "warning";
+#line 137 "src/main.vl"
+        rest = copy_slice_to_string(line_text, 15, (n - 15));
+    } else
+#line 138 "src/main.vl"
+    if (check_starts_with(line_text, "[Velo Error] ")) {
+#line 139 "src/main.vl"
+        rest = copy_slice_to_string(line_text, 13, (n - 13));
+    }
+#line 142 "src/main.vl"
+    size_t rlen = ((usize)strlen(rest));
+#line 143 "src/main.vl"
+    int32_t dash = check_rfind(rest, " - ");
+#line 144 "src/main.vl"
+    bool positioned = false;
+#line 146 "src/main.vl"
+    if ((dash > 0)) {
+#line 148 "src/main.vl"
+        size_t le = ((size_t)((dash - 1)));
+#line 149 "src/main.vl"
+        size_t cs = le;
+#line 150 "src/main.vl"
+        for (int32_t it = 0; ((velo_cmp_gt_u_s(cs, 0) && is_digit(rest[(cs - 1)]))); it++) {
+#line 151 "src/main.vl"
+            cs -= 1;
+            __loop_cont_757: __attribute__((unused));
+        }
+        __loop_break_757: __attribute__((unused));
+#line 153 "src/main.vl"
+        if ((((cs < le) && velo_cmp_gt_u_s(cs, 0)) && velo_cmp_eq_u_s(rest[(cs - 1)], ':'))) {
+#line 154 "src/main.vl"
+            size_t ls = (cs - 1);
+#line 155 "src/main.vl"
+            for (int32_t it = 0; ((velo_cmp_gt_u_s(ls, 0) && is_digit(rest[(ls - 1)]))); it++) {
+#line 156 "src/main.vl"
+                ls -= 1;
+                __loop_cont_758: __attribute__((unused));
+            }
+            __loop_break_758: __attribute__((unused));
+#line 158 "src/main.vl"
+            if (((((ls < (cs - 1)) && velo_cmp_gt_u_s(ls, 0)) && velo_cmp_eq_u_s(rest[(ls - 1)], ':')) && velo_cmp_gt_u_s(ls, 1))) {
+#line 159 "src/main.vl"
+                const char* ffile = copy_slice_to_string(rest, 0, (ls - 1));
+#line 160 "src/main.vl"
+                int32_t flines = parse_int_from_slice(rest, ls, ((cs - 1) - ls));
+#line 161 "src/main.vl"
+                int32_t fcols = parse_int_from_slice(rest, cs, (le - cs));
+#line 165 "src/main.vl"
+                const char* fname = ffile;
+#line 166 "src/main.vl"
+                if (((((ffile != NULL && "semantic" != NULL) ? (strcmp(ffile, "semantic") == 0) : (ffile == "semantic")) || ((ffile != NULL && "parser" != NULL) ? (strcmp(ffile, "parser") == 0) : (ffile == "parser"))) || ((ffile != NULL && "parse" != NULL) ? (strcmp(ffile, "parse") == 0) : (ffile == "parse")))) {
+#line 167 "src/main.vl"
+                    fname = src_path;
+                }
+#line 170 "src/main.vl"
+                sb_append_str(sb, "{\"file\": \"");
+#line 171 "src/main.vl"
+                check_json_escape(sb, fname);
+#line 172 "src/main.vl"
+                sb_append_str(sb, "\", \"line\": ");
+#line 173 "src/main.vl"
+                sb_append_int(sb, flines);
+#line 174 "src/main.vl"
+                sb_append_str(sb, ", \"col\": ");
+#line 175 "src/main.vl"
+                sb_append_int(sb, fcols);
+#line 176 "src/main.vl"
+                sb_append_str(sb, ", \"severity\": \"");
+#line 177 "src/main.vl"
+                sb_append_str(sb, name);
+#line 178 "src/main.vl"
+                sb_append_str(sb, "\", \"message\": \"");
+#line 179 "src/main.vl"
+                check_json_escape(sb, copy_slice_to_string(rest, ((size_t)((dash + 2))), ((size_t)(((((int32_t)(rlen)) - dash) - 2)))));
+#line 180 "src/main.vl"
+                sb_append_str(sb, "\"}");
+#line 181 "src/main.vl"
+                positioned = true;
+            }
+        }
+    }
+#line 185 "src/main.vl"
+    if ((!positioned)) {
+#line 187 "src/main.vl"
+        sb_append_str(sb, "{\"file\": \"");
+#line 188 "src/main.vl"
+        check_json_escape(sb, src_path);
+#line 189 "src/main.vl"
+        sb_append_str(sb, "\", \"line\": 0, \"col\": 0, \"severity\": \"");
+#line 190 "src/main.vl"
+        sb_append_str(sb, name);
+#line 191 "src/main.vl"
+        sb_append_str(sb, "\", \"message\": \"");
+#line 192 "src/main.vl"
+        check_json_escape(sb, rest);
+#line 193 "src/main.vl"
+        sb_append_str(sb, "\"}");
+    }
+}
+
+#line 198 "src/main.vl"
+bool check_is_noise(const char* line_text) {
+#line 202 "src/main.vl"
+    if ((!check_starts_with(line_text, "[Velo"))) {
+#line 203 "src/main.vl"
+        return true;
+    }
+#line 205 "src/main.vl"
+    if (check_starts_with(line_text, "[Velo] ")) {
+#line 206 "src/main.vl"
+        return true;
+    }
+#line 208 "src/main.vl"
+    if (check_starts_with(line_text, "Semantic analysis failed with")) {
+#line 209 "src/main.vl"
+        return true;
+    }
+#line 211 "src/main.vl"
+    if (check_starts_with(line_text, "[Velo Error] Semantic analysis failed with")) {
+#line 212 "src/main.vl"
+        return true;
+    }
+#line 214 "src/main.vl"
+    size_t n = ((usize)strlen(line_text));
+#line 215 "src/main.vl"
+    bool all_blank = true;
+#line 216 "src/main.vl"
+    size_t i = 0;
+#line 217 "src/main.vl"
+    for (int32_t it = 0; ((i < n)); it++) {
+#line 218 "src/main.vl"
+        if ((!is_whitespace(line_text[i]))) {
+#line 219 "src/main.vl"
+            all_blank = false;
+#line 220 "src/main.vl"
+            i += n;
+        }
+#line 222 "src/main.vl"
+        i += 1;
+        __loop_cont_759: __attribute__((unused));
+    }
+    __loop_break_759: __attribute__((unused));
+#line 224 "src/main.vl"
+    return all_blank;
+}
+
+#line 230 "src/main.vl"
+int32_t check_count_errors(const char* captured) {
+#line 231 "src/main.vl"
+    size_t n = ((usize)strlen(captured));
+#line 232 "src/main.vl"
+    int32_t count = 0;
+#line 233 "src/main.vl"
+    size_t stop = n;
+#line 234 "src/main.vl"
+    size_t line_start = 0;
+#line 235 "src/main.vl"
+    size_t i = 0;
+#line 236 "src/main.vl"
+    for (int32_t it = 0; ((i <= stop)); it++) {
+#line 237 "src/main.vl"
+        if (((i == stop) || velo_cmp_eq_u_s(captured[i], '\n'))) {
+#line 238 "src/main.vl"
+            size_t llen = (i - line_start);
+#line 239 "src/main.vl"
+            if ((velo_cmp_gt_u_s(llen, 0) && velo_cmp_eq_u_s(captured[(i - 1)], '\r'))) {
+#line 240 "src/main.vl"
+                llen -= 1;
+            }
+#line 242 "src/main.vl"
+            if (velo_cmp_gt_u_s(llen, 0)) {
+#line 243 "src/main.vl"
+                const char* line_text = copy_slice_to_string(captured, line_start, llen);
+#line 244 "src/main.vl"
+                if ((check_starts_with(line_text, "[Velo Error] ") && (!check_is_noise(line_text)))) {
+#line 245 "src/main.vl"
+                    count += 1;
+                }
+            }
+#line 248 "src/main.vl"
+            line_start = (i + 1);
+        }
+#line 250 "src/main.vl"
+        i += 1;
+        __loop_cont_760: __attribute__((unused));
+    }
+    __loop_break_760: __attribute__((unused));
+#line 252 "src/main.vl"
+    return count;
+}
+
+#line 256 "src/main.vl"
+const char* check_build_json(const char* captured, const char* src_path, bool ok) {
+#line 257 "src/main.vl"
+    size_t n = ((usize)strlen(captured));
+#line 258 "src/main.vl"
+    StringBuilder body = create_sb((n + 256));
+#line 259 "src/main.vl"
+    bool have_diag = false;
+#line 261 "src/main.vl"
+    size_t stop = n;
+#line 262 "src/main.vl"
+    size_t line_start = 0;
+#line 263 "src/main.vl"
+    size_t i = 0;
+#line 264 "src/main.vl"
+    for (int32_t it = 0; ((i <= stop)); it++) {
+#line 265 "src/main.vl"
+        if (((i == stop) || velo_cmp_eq_u_s(captured[i], '\n'))) {
+#line 266 "src/main.vl"
+            size_t llen = (i - line_start);
+#line 267 "src/main.vl"
+            if ((velo_cmp_gt_u_s(llen, 0) && velo_cmp_eq_u_s(captured[(i - 1)], '\r'))) {
+#line 268 "src/main.vl"
+                llen -= 1;
+            }
+#line 270 "src/main.vl"
+            if (velo_cmp_gt_u_s(llen, 0)) {
+#line 271 "src/main.vl"
+                const char* line_text = copy_slice_to_string(captured, line_start, llen);
+#line 272 "src/main.vl"
+                if ((!check_is_noise(line_text))) {
+#line 273 "src/main.vl"
+                    if (have_diag) {
+#line 274 "src/main.vl"
+                        sb_append_str((&(body)), ", ");
+                    }
+#line 276 "src/main.vl"
+                    check_diag_to_json((&(body)), line_text, src_path);
+#line 277 "src/main.vl"
+                    have_diag = true;
+                }
+            }
+#line 280 "src/main.vl"
+            line_start = (i + 1);
+        }
+#line 282 "src/main.vl"
+        i += 1;
+        __loop_cont_761: __attribute__((unused));
+    }
+    __loop_break_761: __attribute__((unused));
+#line 285 "src/main.vl"
+    StringBuilder out = create_sb((n + 256));
+#line 286 "src/main.vl"
+    sb_append_str((&(out)), "{\"file\": \"");
+#line 287 "src/main.vl"
+    check_json_escape((&(out)), src_path);
+#line 288 "src/main.vl"
+    sb_append_str((&(out)), "\", \"ok\": ");
+#line 289 "src/main.vl"
+    if (ok) {
+#line 290 "src/main.vl"
+        sb_append_str((&(out)), "true");
+    } else {
+#line 292 "src/main.vl"
+        sb_append_str((&(out)), "false");
+    }
+#line 294 "src/main.vl"
+    sb_append_str((&(out)), ", \"diagnostics\": [");
+#line 295 "src/main.vl"
+    sb_append_str((&(out)), sb_to_string((&(body))));
+#line 296 "src/main.vl"
+    sb_append_str((&(out)), "]}");
+#line 297 "src/main.vl"
+    return sb_to_string((&(out)));
+}
+
+#line 301 "src/main.vl"
+void check_print_minimal_json(const char* src_path, const char* message) {
+#line 302 "src/main.vl"
+    StringBuilder out = create_sb(((((usize)strlen(src_path)) + ((usize)strlen(message))) + 128));
+#line 303 "src/main.vl"
+    sb_append_str((&(out)), "{\"file\": \"");
+#line 304 "src/main.vl"
+    check_json_escape((&(out)), src_path);
+#line 305 "src/main.vl"
+    sb_append_str((&(out)), "\", \"ok\": false, \"diagnostics\": [{\"file\": \"");
+#line 306 "src/main.vl"
+    check_json_escape((&(out)), src_path);
+#line 307 "src/main.vl"
+    sb_append_str((&(out)), "\", \"line\": 0, \"col\": 0, \"severity\": \"error\", \"message\": \"");
+#line 308 "src/main.vl"
+    check_json_escape((&(out)), message);
+#line 309 "src/main.vl"
+    sb_append_str((&(out)), "\"}]}");
+#line 310 "src/main.vl"
+    println_str(sb_to_string((&(out))));
+}
+
+#line 314 "src/main.vl"
+int32_t run_check_json_mode(const char* src_path, bool unsafe_index, bool strict_safety, bool is_freestanding) {
+#line 315 "src/main.vl"
+    const char* tmp = check_capture_path();
 #line 316 "src/main.vl"
-    return NULL;
+    if ((velo_capture_begin(tmp) != 0)) {
+#line 317 "src/main.vl"
+        check_print_minimal_json(src_path, "internal error: stdout capture failed");
+#line 318 "src/main.vl"
+        return 1;
+    }
+#line 324 "src/main.vl"
+    const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
+#line 325 "src/main.vl"
+    bool ok = (c_code != NULL);
+#line 326 "src/main.vl"
+    velo_capture_end();
+#line 327 "src/main.vl"
+    io_print_cleanup();
+#line 329 "src/main.vl"
+    const char* captured = fs_read_to_str(tmp);
+#line 330 "src/main.vl"
+    if ((captured == NULL)) {
+#line 331 "src/main.vl"
+        check_print_minimal_json(src_path, "internal error: capture file unreadable");
+#line 332 "src/main.vl"
+        fs_remove_file_str(tmp);
+#line 333 "src/main.vl"
+        return 1;
+    }
+#line 337 "src/main.vl"
+    if ((check_count_errors(captured) > 0)) {
+#line 338 "src/main.vl"
+        println_str(check_build_json(captured, src_path, false));
+#line 339 "src/main.vl"
+        fs_remove_file_str(tmp);
+#line 340 "src/main.vl"
+        {
+            int32_t __ret_val = 1;
+#line 335 "src/main.vl"
+            heap_free_str(captured);
+            return __ret_val;
+        }
+    }
+#line 342 "src/main.vl"
+    const char* out = check_build_json(captured, src_path, ok);
+#line 343 "src/main.vl"
+    println_str(out);
+#line 344 "src/main.vl"
+    fs_remove_file_str(tmp);
+#line 345 "src/main.vl"
+    if (ok) {
+#line 346 "src/main.vl"
+        {
+            int32_t __ret_val = 0;
+#line 335 "src/main.vl"
+            heap_free_str(captured);
+            return __ret_val;
+        }
+    }
+#line 348 "src/main.vl"
+    {
+        int32_t __ret_val = 1;
+#line 335 "src/main.vl"
+        heap_free_str(captured);
+        return __ret_val;
+    }
+}
+
+#line 351 "src/main.vl"
+int32_t run_check_json_opts(const char* src_path, bool unsafe_index, bool strict_safety) {
+#line 352 "src/main.vl"
+    return run_check_json_mode(src_path, unsafe_index, strict_safety, false);
+}
+
+#line 355 "src/main.vl"
+int32_t run_check_json(const char* src_path, bool unsafe_index) {
+#line 356 "src/main.vl"
+    return run_check_json_opts(src_path, unsafe_index, false);
+}
+
+#line 362 "src/main.vl"
+bool run_check_pretty_mode(const char* src_path, bool unsafe_index, bool strict_safety, bool is_freestanding) {
+#line 363 "src/main.vl"
+    const char* tmp = check_capture_path();
+#line 364 "src/main.vl"
+    if ((velo_capture_begin(tmp) != 0)) {
+#line 366 "src/main.vl"
+        const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
+#line 367 "src/main.vl"
+        return (c_code != NULL);
+    }
+#line 369 "src/main.vl"
+    const char* c_code = compile_source_to_c_mode(src_path, unsafe_index, false, strict_safety, is_freestanding);
+#line 370 "src/main.vl"
+    bool ok = (c_code != NULL);
+#line 371 "src/main.vl"
+    velo_capture_end();
+#line 372 "src/main.vl"
+    io_print_cleanup();
+#line 374 "src/main.vl"
+    const char* captured = fs_read_to_str(tmp);
+#line 375 "src/main.vl"
+    fs_remove_file_str(tmp);
+#line 376 "src/main.vl"
+    if ((captured == NULL)) {
+#line 377 "src/main.vl"
+        return ok;
+    }
+#line 380 "src/main.vl"
+    recon_emit_pretty(captured, src_path);
+#line 381 "src/main.vl"
+    {
+        bool __ret_val = (ok && (check_count_errors(captured) == 0));
+#line 379 "src/main.vl"
+        heap_free_str(captured);
+        return __ret_val;
+    }
+}
+
+#line 384 "src/main.vl"
+bool run_check_pretty_opts(const char* src_path, bool unsafe_index, bool strict_safety) {
+#line 385 "src/main.vl"
+    return run_check_pretty_mode(src_path, unsafe_index, strict_safety, false);
+}
+
+#line 388 "src/main.vl"
+bool run_check_pretty(const char* src_path, bool unsafe_index) {
+#line 389 "src/main.vl"
+    return run_check_pretty_opts(src_path, unsafe_index, false);
 }
 
 #line 24 "src/main.vl"
@@ -67771,9 +68120,9 @@ LockEntry* lockfile_find(LockFile* lock, const char* name) {
         }
 #line 38 "src/main.vl"
         cur = cur->next;
-        __loop_cont_757: __attribute__((unused));
+        __loop_cont_762: __attribute__((unused));
     }
-    __loop_break_757: __attribute__((unused));
+    __loop_break_762: __attribute__((unused));
 #line 40 "src/main.vl"
     return NULL;
 }
@@ -67803,9 +68152,9 @@ void lockfile_add_entry(LockFile* lock, const char* name, const char* source, co
         for (int32_t it = 0; ((cur->next != NULL)); it++) {
 #line 56 "src/main.vl"
             cur = cur->next;
-            __loop_cont_758: __attribute__((unused));
+            __loop_cont_763: __attribute__((unused));
         }
-        __loop_break_758: __attribute__((unused));
+        __loop_break_763: __attribute__((unused));
 #line 58 "src/main.vl"
         cur->next = entry;
     }
@@ -67878,9 +68227,9 @@ DependencySpec* manifest_find_dep_in_graph(const char* root_dir, PackageManifest
         }
 #line 96 "src/main.vl"
         cur = cur->next;
-        __loop_cont_759: __attribute__((unused));
+        __loop_cont_764: __attribute__((unused));
     }
-    __loop_break_759: __attribute__((unused));
+    __loop_break_764: __attribute__((unused));
 #line 98 "src/main.vl"
     return NULL;
 }
@@ -68029,9 +68378,9 @@ const char* lockfile_serialize(LockFile* lock) {
         sb_append_str((&(sb)), "\" }\n");
 #line 179 "src/main.vl"
         cur = cur->next;
-        __loop_cont_760: __attribute__((unused));
+        __loop_cont_765: __attribute__((unused));
     }
-    __loop_break_760: __attribute__((unused));
+    __loop_break_765: __attribute__((unused));
 #line 181 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -68046,9 +68395,9 @@ const char* extract_quoted_string(const char* s, size_t start_idx, size_t* out_e
     for (int32_t it = 0; (((i < slen) && velo_cmp_ne_u_s(s[i], '"'))); it++) {
 #line 188 "src/main.vl"
         i += 1;
-        __loop_cont_761: __attribute__((unused));
+        __loop_cont_766: __attribute__((unused));
     }
-    __loop_break_761: __attribute__((unused));
+    __loop_break_766: __attribute__((unused));
 #line 190 "src/main.vl"
     if ((i >= slen)) {
 #line 191 "src/main.vl"
@@ -68069,9 +68418,9 @@ const char* extract_quoted_string(const char* s, size_t start_idx, size_t* out_e
         }
 #line 198 "src/main.vl"
         i += 1;
-        __loop_cont_762: __attribute__((unused));
+        __loop_cont_767: __attribute__((unused));
     }
-    __loop_break_762: __attribute__((unused));
+    __loop_break_767: __attribute__((unused));
 #line 200 "src/main.vl"
     const char* res = copy_slice_to_string(s, q_start, (i - q_start));
 #line 201 "src/main.vl"
@@ -68106,13 +68455,13 @@ const char* extract_field_value(const char* s, const char* key) {
 #line 214 "src/main.vl"
                 match = false;
 #line 214 "src/main.vl"
-                goto __loop_break_764;
+                goto __loop_break_769;
             }
 #line 215 "src/main.vl"
             j += 1;
-            __loop_cont_764: __attribute__((unused));
+            __loop_cont_769: __attribute__((unused));
         }
-        __loop_break_764: __attribute__((unused));
+        __loop_break_769: __attribute__((unused));
 #line 217 "src/main.vl"
         if (match) {
 #line 218 "src/main.vl"
@@ -68121,9 +68470,9 @@ const char* extract_field_value(const char* s, const char* key) {
             for (int32_t it = 0; (((p < slen) && ((velo_cmp_eq_u_s(s[p], ' ') || velo_cmp_eq_u_s(s[p], '=')) || velo_cmp_eq_u_s(s[p], ':')))); it++) {
 #line 220 "src/main.vl"
                 p += 1;
-                __loop_cont_765: __attribute__((unused));
+                __loop_cont_770: __attribute__((unused));
             }
-            __loop_break_765: __attribute__((unused));
+            __loop_break_770: __attribute__((unused));
 #line 222 "src/main.vl"
             if (((p < slen) && velo_cmp_eq_u_s(s[p], '"'))) {
 #line 223 "src/main.vl"
@@ -68134,9 +68483,9 @@ const char* extract_field_value(const char* s, const char* key) {
         }
 #line 227 "src/main.vl"
         i += 1;
-        __loop_cont_763: __attribute__((unused));
+        __loop_cont_768: __attribute__((unused));
     }
-    __loop_break_763: __attribute__((unused));
+    __loop_break_768: __attribute__((unused));
 #line 229 "src/main.vl"
     return "";
 }
@@ -68162,9 +68511,9 @@ LockFile lockfile_parse(const char* source, const char* filename) {
         for (int32_t it = 0; (((line_end < slen) && velo_cmp_ne_u_s(source[line_end], '\n'))); it++) {
 #line 242 "src/main.vl"
             line_end += 1;
-            __loop_cont_767: __attribute__((unused));
+            __loop_cont_772: __attribute__((unused));
         }
-        __loop_break_767: __attribute__((unused));
+        __loop_break_772: __attribute__((unused));
 #line 244 "src/main.vl"
         const char* line = copy_slice_to_string(source, line_start, (line_end - line_start));
 #line 245 "src/main.vl"
@@ -68177,9 +68526,9 @@ LockFile lockfile_parse(const char* source, const char* filename) {
         for (int32_t it = 0; (((p < llen) && ((velo_cmp_eq_u_s(line[p], ' ') || velo_cmp_eq_u_s(line[p], '\t')) || velo_cmp_eq_u_s(line[p], '\r')))); it++) {
 #line 250 "src/main.vl"
             p += 1;
-            __loop_cont_768: __attribute__((unused));
+            __loop_cont_773: __attribute__((unused));
         }
-        __loop_break_768: __attribute__((unused));
+        __loop_break_773: __attribute__((unused));
 #line 252 "src/main.vl"
         if ((((p >= llen) || velo_cmp_eq_u_s(line[p], '#')) || ((((p + 1) < llen) && velo_cmp_eq_u_s(line[p], '/')) && velo_cmp_eq_u_s(line[(p + 1)], '/')))) {
         } else
@@ -68201,9 +68550,9 @@ LockFile lockfile_parse(const char* source, const char* filename) {
                 lockfile_add_entry((&(lock)), pkg_name, src_val, ver_val, hash_val);
             }
         }
-        __loop_cont_766: __attribute__((unused));
+        __loop_cont_771: __attribute__((unused));
     }
-    __loop_break_766: __attribute__((unused));
+    __loop_break_771: __attribute__((unused));
 #line 265 "src/main.vl"
     return lock;
 }
@@ -68307,9 +68656,9 @@ void add_manifest_deps_to_lock(const char* root_dir, PackageManifest* m, LockFil
         }
 #line 321 "src/main.vl"
         cur = cur->next;
-        __loop_cont_769: __attribute__((unused));
+        __loop_cont_774: __attribute__((unused));
     }
-    __loop_break_769: __attribute__((unused));
+    __loop_break_774: __attribute__((unused));
 }
 
 #line 325 "src/main.vl"
@@ -68364,9 +68713,9 @@ bool verify_lockfile_integrity(PackageManifest* m, const char* m_dir, LockFile* 
         }
 #line 351 "src/main.vl"
         lcur = lcur->next;
-        __loop_cont_770: __attribute__((unused));
+        __loop_cont_775: __attribute__((unused));
     }
-    __loop_break_770: __attribute__((unused));
+    __loop_break_775: __attribute__((unused));
 #line 353 "src/main.vl"
     DependencySpec* cur = m->first_dep;
 #line 354 "src/main.vl"
@@ -68382,9 +68731,9 @@ bool verify_lockfile_integrity(PackageManifest* m, const char* m_dir, LockFile* 
         }
 #line 360 "src/main.vl"
         cur = cur->next;
-        __loop_cont_771: __attribute__((unused));
+        __loop_cont_776: __attribute__((unused));
     }
-    __loop_break_771: __attribute__((unused));
+    __loop_break_776: __attribute__((unused));
 #line 362 "src/main.vl"
     return true;
 }
@@ -68635,9 +68984,9 @@ bool install_dependencies_rec(const char* root_dir, PackageManifest* m, bool ins
         }
 #line 166 "src/main.vl"
         cur = cur->next;
-        __loop_cont_772: __attribute__((unused));
+        __loop_cont_777: __attribute__((unused));
     }
-    __loop_break_772: __attribute__((unused));
+    __loop_break_777: __attribute__((unused));
 #line 168 "src/main.vl"
     return true;
 }
@@ -68802,13 +69151,13 @@ void print_dep_tree(const char* root_dir, const char* pkg_dir, PackageManifest* 
 #line 102 "src/main.vl"
                 is_cycle = true;
 #line 103 "src/main.vl"
-                goto __loop_break_774;
+                goto __loop_break_779;
             }
 #line 105 "src/main.vl"
             a += 1;
-            __loop_cont_774: __attribute__((unused));
+            __loop_cont_779: __attribute__((unused));
         }
-        __loop_break_774: __attribute__((unused));
+        __loop_break_779: __attribute__((unused));
 #line 108 "src/main.vl"
         if (is_cycle) {
 #line 109 "src/main.vl"
@@ -68852,9 +69201,9 @@ void print_dep_tree(const char* root_dir, const char* pkg_dir, PackageManifest* 
                             next_ancestors[ai] = ancestors[ai];
 #line 133 "src/main.vl"
                             ai += 1;
-                            __loop_cont_775: __attribute__((unused));
+                            __loop_cont_780: __attribute__((unused));
                         }
-                        __loop_break_775: __attribute__((unused));
+                        __loop_break_780: __attribute__((unused));
 #line 135 "src/main.vl"
                         next_ancestors[ancestor_count] = cur->name;
 #line 137 "src/main.vl"
@@ -68867,9 +69216,9 @@ void print_dep_tree(const char* root_dir, const char* pkg_dir, PackageManifest* 
         idx += 1;
 #line 144 "src/main.vl"
         cur = cur->next;
-        __loop_cont_773: __attribute__((unused));
+        __loop_cont_778: __attribute__((unused));
     }
-    __loop_break_773: __attribute__((unused));
+    __loop_break_778: __attribute__((unused));
 }
 
 #line 149 "src/main.vl"
@@ -69013,9 +69362,9 @@ int32_t pkg_verify_run(const char* manifest_path) {
         }
 #line 241 "src/main.vl"
         cur = cur->next;
-        __loop_cont_776: __attribute__((unused));
+        __loop_cont_781: __attribute__((unused));
     }
-    __loop_break_776: __attribute__((unused));
+    __loop_break_781: __attribute__((unused));
 #line 245 "src/main.vl"
     LockEntry* lcur = lock.first;
 #line 246 "src/main.vl"
@@ -69070,9 +69419,9 @@ int32_t pkg_verify_run(const char* manifest_path) {
         }
 #line 275 "src/main.vl"
         lcur = lcur->next;
-        __loop_cont_777: __attribute__((unused));
+        __loop_cont_782: __attribute__((unused));
     }
-    __loop_break_777: __attribute__((unused));
+    __loop_break_782: __attribute__((unused));
 #line 278 "src/main.vl"
     if ((drift_count > 0)) {
 #line 279 "src/main.vl"
@@ -69152,9 +69501,9 @@ int32_t pkg_publish_run(int32_t argc, const char** argv) {
         }
 #line 46 "src/main.vl"
         i += 1;
-        __loop_cont_778: __attribute__((unused));
+        __loop_cont_783: __attribute__((unused));
     }
-    __loop_break_778: __attribute__((unused));
+    __loop_break_783: __attribute__((unused));
 #line 49 "src/main.vl"
     if (velo_cmp_eq_u_s(((usize)strlen(m_path)), 0)) {
 #line 50 "src/main.vl"
@@ -69378,711 +69727,2422 @@ int32_t pkg_publish_run(int32_t argc, const char** argv) {
     return 0;
 }
 
-#line 15 "src/main.vl"
-const char* parse_pkg_args(int32_t argc, const char** argv, bool* out_insecure, const char** out_reg) {
-#line 16 "src/main.vl"
-    const char* m_path = "";
-#line 17 "src/main.vl"
-    out_insecure[0] = false;
-#line 18 "src/main.vl"
-    out_reg[0] = "";
 #line 19 "src/main.vl"
-    int32_t i = 3;
+void pkg_print_usage(void) {
 #line 20 "src/main.vl"
-    for (int32_t it = 0; ((i < argc)); it++) {
+    println_str("Usage:");
 #line 21 "src/main.vl"
-        const char* arg = argv[i];
+    println_str("  velo pkg init [path] [--name <p>] [--lib]  Scaffold a new Velo package");
 #line 22 "src/main.vl"
-        if (((arg != NULL && "--insecure" != NULL) ? (strcmp(arg, "--insecure") == 0) : (arg == "--insecure"))) {
+    println_str("  velo pkg add <pkg> [<ver>] [opts...]       Add a dependency to velo.pkg");
 #line 23 "src/main.vl"
-            out_insecure[0] = true;
-        } else
+    println_str("  velo pkg remove <pkg> [path]               Remove a dependency from velo.pkg");
 #line 24 "src/main.vl"
-        if ((((arg != NULL && "--registry" != NULL) ? (strcmp(arg, "--registry") == 0) : (arg == "--registry")) && ((i + 1) < argc))) {
+    println_str("  velo pkg check [path]                      Validate a velo.pkg manifest and verify velo.lock");
 #line 25 "src/main.vl"
-            out_reg[0] = argv[(i + 1)];
+    println_str("  velo pkg lock [path]                       Generate or update velo.lock with dependency hashes");
 #line 26 "src/main.vl"
-            i += 1;
-        } else
+    println_str("  velo pkg install [path]                    Install and verify dependencies against velo.lock");
 #line 27 "src/main.vl"
-        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 11) && velo_str_starts_with(arg, "--registry="))) {
+    println_str("  velo pkg update [path]                     Update dependencies and regenerate velo.lock");
 #line 28 "src/main.vl"
-            out_reg[0] = copy_slice_to_string(arg, 11, (((usize)strlen(arg)) - 11));
-        } else
+    println_str("  velo pkg tree [path]                       Display dependency tree");
 #line 29 "src/main.vl"
-        if ((velo_cmp_eq_u_s(((usize)strlen(m_path)), 0) && (!velo_str_starts_with(arg, "--")))) {
+    println_str("  velo pkg verify [path]                     Verify dependencies and report drift (read-only)");
 #line 30 "src/main.vl"
-            m_path = arg;
-        }
+    println_str("  velo pkg publish [path]                    Package and generate registry index entry to paste");
+#line 31 "src/main.vl"
+    println_str("  velo pkg search [query] [opts...]          Search a package registry catalog");
 #line 32 "src/main.vl"
-        i += 1;
-        __loop_cont_779: __attribute__((unused));
-    }
-    __loop_break_779: __attribute__((unused));
+    println_str("  velo pkg build [path] [-o <bin>]           Build project defined by velo.pkg");
+#line 33 "src/main.vl"
+    println_str("  velo pkg run [path] [-- args...]           Build and run project defined by velo.pkg");
 #line 34 "src/main.vl"
-    if (velo_cmp_eq_u_s(((usize)strlen(m_path)), 0)) {
-#line 34 "src/main.vl"
-        m_path = "velo.pkg";
-    }
-#line 35 "src/main.vl"
-    return resolve_manifest_path(m_path);
+    println_str("  velo pkg test [path] [--filter <p>]        Run package tests defined under tests/");
 }
 
-#line 39 "src/main.vl"
-void append_pkg_linker_items(StringBuilder* sb, ManifestStringItem* first, bool is_lib) {
-#line 40 "src/main.vl"
-    ManifestStringItem* cur = first;
-#line 41 "src/main.vl"
-    for (int32_t it = 0; ((cur != NULL)); it++) {
-#line 42 "src/main.vl"
-        if (velo_cmp_gt_u_s(sb->len, 0)) {
-#line 42 "src/main.vl"
-            sb_append_char(sb, ' ');
-        }
-#line 43 "src/main.vl"
-        const char* val = cur->value;
-#line 44 "src/main.vl"
-        size_t vlen = ((usize)strlen(val));
-#line 45 "src/main.vl"
-        if (is_lib) {
-#line 46 "src/main.vl"
-            if (((velo_cmp_gt_u_s(vlen, 2) && velo_cmp_eq_u_s(val[0], '-')) && velo_cmp_eq_u_s(val[1], 'l'))) {
-#line 47 "src/main.vl"
-                sb_append_str(sb, val);
-            } else {
-#line 49 "src/main.vl"
-                sb_append_str(sb, "-l");
-#line 50 "src/main.vl"
-                sb_append_str(sb, val);
-            }
-        } else {
-#line 53 "src/main.vl"
-            sb_append_str(sb, val);
-        }
-#line 55 "src/main.vl"
-        cur = cur->next;
-        __loop_cont_780: __attribute__((unused));
-    }
-    __loop_break_780: __attribute__((unused));
-}
-
-#line 60 "src/main.vl"
+#line 38 "src/main.vl"
 const char* resolve_manifest_path(const char* input_path) {
-#line 61 "src/main.vl"
+#line 39 "src/main.vl"
     if (((input_path == NULL) || velo_cmp_eq_u_s(((usize)strlen(input_path)), 0))) {
-#line 62 "src/main.vl"
+#line 40 "src/main.vl"
         return "velo.pkg";
     }
-#line 64 "src/main.vl"
+#line 42 "src/main.vl"
     if (fs_is_dir(input_path)) {
-#line 65 "src/main.vl"
+#line 43 "src/main.vl"
         return path_join_str(input_path, "velo.pkg");
     }
-#line 67 "src/main.vl"
+#line 45 "src/main.vl"
     return input_path;
 }
 
+#line 49 "src/main.vl"
+void append_pkg_linker_items(StringBuilder* sb, ManifestStringItem* first, bool is_lib) {
+#line 50 "src/main.vl"
+    ManifestStringItem* cur = first;
+#line 51 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 52 "src/main.vl"
+        if (velo_cmp_gt_u_s(sb->len, 0)) {
+#line 52 "src/main.vl"
+            sb_append_char(sb, ' ');
+        }
+#line 53 "src/main.vl"
+        const char* val = cur->value;
+#line 54 "src/main.vl"
+        size_t vlen = ((usize)strlen(val));
+#line 55 "src/main.vl"
+        if (is_lib) {
+#line 56 "src/main.vl"
+            if (((velo_cmp_gt_u_s(vlen, 2) && velo_cmp_eq_u_s(val[0], '-')) && velo_cmp_eq_u_s(val[1], 'l'))) {
+#line 57 "src/main.vl"
+                sb_append_str(sb, val);
+            } else {
+#line 59 "src/main.vl"
+                sb_append_str(sb, "-l");
+#line 60 "src/main.vl"
+                sb_append_str(sb, val);
+            }
+        } else {
+#line 63 "src/main.vl"
+            sb_append_str(sb, val);
+        }
+#line 65 "src/main.vl"
+        cur = cur->next;
+        __loop_cont_784: __attribute__((unused));
+    }
+    __loop_break_784: __attribute__((unused));
+}
+
+#line 70 "src/main.vl"
+const char* pkg_resolve_registry_url(const char* reg_override) {
 #line 71 "src/main.vl"
-const char* resolve_default_output_exe(const char* m_dir, const char* pkg_name) {
+    const char* reg_url = reg_override;
 #line 72 "src/main.vl"
-    const char* bin_dir = path_join_str(m_dir, "bin");
+    if (((reg_url == NULL) || velo_cmp_eq_u_s(((usize)strlen(reg_url)), 0))) {
 #line 73 "src/main.vl"
-    StringBuilder name_sb = create_sb(64);
-#line 74 "src/main.vl"
-    sb_append_str((&(name_sb)), pkg_name);
+        reg_url = velo_host_getenv("VELO_REGISTRY");
+    }
 #line 75 "src/main.vl"
-    sb_append_str((&(name_sb)), ".exe");
+    if (((reg_url == NULL) || velo_cmp_eq_u_s(((usize)strlen(reg_url)), 0))) {
 #line 76 "src/main.vl"
-    const char* exe_name = sb_to_string((&(name_sb)));
-#line 77 "src/main.vl"
-    if (fs_is_dir(bin_dir)) {
+        reg_url = "https://pkg.velolang.org";
+    }
 #line 78 "src/main.vl"
+    size_t n = ((usize)strlen(reg_url));
+#line 79 "src/main.vl"
+    if ((velo_cmp_gt_u_s(n, 0) && velo_cmp_eq_u_s(reg_url[(n - 1)], '/'))) {
+#line 80 "src/main.vl"
+        return copy_slice_to_string(reg_url, 0, (n - 1));
+    }
+#line 82 "src/main.vl"
+    return reg_url;
+}
+
+#line 86 "src/main.vl"
+const char* pkg_fetch_url_to_str(const char* url, bool insecure, const char** out_err) {
+#line 87 "src/main.vl"
+    out_err[0] = "";
+#line 88 "src/main.vl"
+    bool is_http = velo_str_starts_with(url, "http://");
+#line 89 "src/main.vl"
+    bool is_https = velo_str_starts_with(url, "https://");
+#line 90 "src/main.vl"
+    if ((is_http && (!insecure))) {
+#line 91 "src/main.vl"
+        out_err[0] = velo_str_concat(velo_str_concat("[Velo Error] Plaintext HTTP registry URL '", url), "' is disallowed without explicit --insecure flag.");
+#line 92 "src/main.vl"
+        return "";
+    }
+#line 94 "src/main.vl"
+    if ((is_http && insecure)) {
+#line 95 "src/main.vl"
+        println_str(velo_str_concat(velo_str_concat("[Velo Warning] Insecure connection to '", url), "': cleartext HTTP used."));
+    }
+#line 97 "src/main.vl"
+    if ((is_https && insecure)) {
+#line 98 "src/main.vl"
+        println_str(velo_str_concat(velo_str_concat("[Velo Warning] TLS certificate verification disabled via --insecure for registry '", url), "'."));
+    }
+#line 101 "src/main.vl"
+    if ((!fs_exists(".velo_cache"))) {
+#line 101 "src/main.vl"
+        fs_create_dir_all(".velo_cache");
+    }
+#line 102 "src/main.vl"
+    uint32_t pid = velo_host_getpid();
+#line 103 "src/main.vl"
+    StringBuilder tmp_sb = create_sb(96);
+#line 103 "src/main.vl"
+    sb_append_str((&(tmp_sb)), ".velo_cache/_pkg_http_");
+#line 103 "src/main.vl"
+    sb_append_int((&(tmp_sb)), ((int32_t)(pid)));
+#line 103 "src/main.vl"
+    sb_append_str((&(tmp_sb)), ".tmp");
+#line 104 "src/main.vl"
+    StringBuilder err_sb = create_sb(96);
+#line 104 "src/main.vl"
+    sb_append_str((&(err_sb)), ".velo_cache/_pkg_herr_");
+#line 104 "src/main.vl"
+    sb_append_int((&(err_sb)), ((int32_t)(pid)));
+#line 104 "src/main.vl"
+    sb_append_str((&(err_sb)), ".tmp");
+#line 105 "src/main.vl"
+    const char* tmp_file = sb_to_string((&(tmp_sb)));
+#line 106 "src/main.vl"
+    const char* err_file = sb_to_string((&(err_sb)));
+#line 108 "src/main.vl"
+    StringBuilder cmd_sb = create_sb(512);
+#line 109 "src/main.vl"
+    sb_append_str((&(cmd_sb)), "curl -sSf -L");
+#line 110 "src/main.vl"
+    if (insecure) {
+#line 110 "src/main.vl"
+        sb_append_str((&(cmd_sb)), " -k");
+    }
+#line 111 "src/main.vl"
+    sb_append_char((&(cmd_sb)), ' ');
+#line 112 "src/main.vl"
+    sb_append_str((&(cmd_sb)), quote_path(url));
+#line 113 "src/main.vl"
+    sb_append_str((&(cmd_sb)), " -o ");
+#line 114 "src/main.vl"
+    sb_append_str((&(cmd_sb)), quote_path(tmp_file));
+#line 115 "src/main.vl"
+    sb_append_str((&(cmd_sb)), " 2> ");
+#line 116 "src/main.vl"
+    sb_append_str((&(cmd_sb)), quote_path(err_file));
+#line 117 "src/main.vl"
+    int32_t rc = system(sb_to_string((&(cmd_sb))));
+#line 119 "src/main.vl"
+    const char* curl_err = "";
+#line 120 "src/main.vl"
+    if (fs_exists(err_file)) {
+#line 121 "src/main.vl"
+        const char* e = fs_read_to_str(err_file);
+#line 122 "src/main.vl"
+        if ((e != NULL)) {
+#line 122 "src/main.vl"
+            curl_err = velo_str_trim(e);
+        }
+#line 123 "src/main.vl"
+        fs_remove_file_str(err_file);
+    }
+#line 125 "src/main.vl"
+    if (((rc != 0) || (!fs_exists(tmp_file)))) {
+#line 126 "src/main.vl"
+        if (fs_exists(tmp_file)) {
+#line 126 "src/main.vl"
+            fs_remove_file_str(tmp_file);
+        }
+#line 127 "src/main.vl"
+        out_err[0] = velo_str_concat(velo_str_concat("[Velo Error] Failed to fetch '", url), "'");
+#line 128 "src/main.vl"
+        if (velo_cmp_gt_u_s(((usize)strlen(curl_err)), 0)) {
+#line 128 "src/main.vl"
+            out_err[0] = velo_str_concat(velo_str_concat(out_err[0], ": "), curl_err);
+        }
+#line 129 "src/main.vl"
+        return "";
+    }
+#line 131 "src/main.vl"
+    const char* body = fs_read_to_str(tmp_file);
+#line 132 "src/main.vl"
+    fs_remove_file_str(tmp_file);
+#line 133 "src/main.vl"
+    if ((body == NULL)) {
+#line 134 "src/main.vl"
+        out_err[0] = velo_str_concat(velo_str_concat("[Velo Error] Empty response received from '", url), "'");
+#line 135 "src/main.vl"
+        return "";
+    }
+#line 137 "src/main.vl"
+    return body;
+}
+
+#line 141 "src/main.vl"
+uint8_t ascii_lower_byte(uint8_t b) {
+#line 142 "src/main.vl"
+    if ((velo_cmp_ge_u_s(b, 65) && velo_cmp_le_u_s(b, 90))) {
+#line 142 "src/main.vl"
+        return (b + 32);
+    }
+#line 143 "src/main.vl"
+    return b;
+}
+
+#line 147 "src/main.vl"
+bool pkg_contains_ci(const char* haystack, const char* needle) {
+#line 148 "src/main.vl"
+    if (((needle == NULL) || velo_cmp_eq_u_s(((usize)strlen(needle)), 0))) {
+#line 148 "src/main.vl"
+        return true;
+    }
+#line 149 "src/main.vl"
+    if ((haystack == NULL)) {
+#line 149 "src/main.vl"
+        return false;
+    }
+#line 150 "src/main.vl"
+    size_t hlen = ((usize)strlen(haystack));
+#line 151 "src/main.vl"
+    size_t nlen = ((usize)strlen(needle));
+#line 152 "src/main.vl"
+    if ((nlen > hlen)) {
+#line 152 "src/main.vl"
+        return false;
+    }
+#line 153 "src/main.vl"
+    size_t i = 0;
+#line 154 "src/main.vl"
+    for (int32_t it = 0; ((i <= (hlen - nlen))); it++) {
+#line 155 "src/main.vl"
+        size_t j = 0;
+#line 156 "src/main.vl"
+        bool match_ok = true;
+#line 157 "src/main.vl"
+        for (int32_t it = 0; ((j < nlen)); it++) {
+#line 158 "src/main.vl"
+            if ((ascii_lower_byte(haystack[(i + j)]) != ascii_lower_byte(needle[j]))) {
+#line 159 "src/main.vl"
+                match_ok = false;
+#line 160 "src/main.vl"
+                goto __loop_break_786;
+            }
+#line 162 "src/main.vl"
+            j += 1;
+            __loop_cont_786: __attribute__((unused));
+        }
+        __loop_break_786: __attribute__((unused));
+#line 164 "src/main.vl"
+        if (match_ok) {
+#line 164 "src/main.vl"
+            return true;
+        }
+#line 165 "src/main.vl"
+        i += 1;
+        __loop_cont_785: __attribute__((unused));
+    }
+    __loop_break_785: __attribute__((unused));
+#line 167 "src/main.vl"
+    return false;
+}
+
+#line 171 "src/main.vl"
+const char* pkg_pick_latest_version_from_json(const char* index_body) {
+#line 172 "src/main.vl"
+    JsonDoc doc = json_parse_doc_str(index_body, 65536);
+#line 173 "src/main.vl"
+    if (((doc.root == NULL) || (doc.root->kind != JSON_OBJECT))) {
+#line 174 "src/main.vl"
+        json_doc_free((&(doc)));
+#line 175 "src/main.vl"
+        return "";
+    }
+#line 177 "src/main.vl"
+    JsonValue* versions_obj = json_obj_get_str(doc.root, "versions");
+#line 178 "src/main.vl"
+    if (((versions_obj == NULL) || (versions_obj->kind != JSON_OBJECT))) {
+#line 179 "src/main.vl"
+        versions_obj = doc.root;
+    }
+#line 181 "src/main.vl"
+    SemVer best_ver = (SemVer){ .major = (-1), .minor = (-1), .patch = (-1), .is_valid = false };
+#line 182 "src/main.vl"
+    const char* best_key = "";
+#line 183 "src/main.vl"
+    JsonValue* cur = versions_obj->first_child;
+#line 184 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 185 "src/main.vl"
+        const char* ver_key = json_slice_to_str(cur->key);
+#line 186 "src/main.vl"
+        if ((velo_cmp_gt_u_s(((usize)strlen(ver_key)), 0) && (cur->kind == JSON_OBJECT))) {
+#line 187 "src/main.vl"
+            SemVer parsed = semver_parse(ver_key);
+#line 188 "src/main.vl"
+            if (parsed.is_valid) {
+#line 189 "src/main.vl"
+                if (((!best_ver.is_valid) || (semver_cmp((&(parsed)), (&(best_ver))) > 0))) {
+#line 190 "src/main.vl"
+                    best_ver = parsed;
+#line 191 "src/main.vl"
+                    best_key = ver_key;
+                }
+            }
+        }
+#line 195 "src/main.vl"
+        cur = cur->next;
+        __loop_cont_787: __attribute__((unused));
+    }
+    __loop_break_787: __attribute__((unused));
+#line 197 "src/main.vl"
+    json_doc_free((&(doc)));
+#line 198 "src/main.vl"
+    return best_key;
+}
+
+#line 202 "src/main.vl"
+void pkg_append_search_json_item(StringBuilder* sb, const char* pname, const char* pver, const char* pdesc) {
+#line 203 "src/main.vl"
+    sb_append_char(sb, '{');
+#line 204 "src/main.vl"
+    sb_append_str(sb, "\"name\":\"");
+#line 204 "src/main.vl"
+    sb_append_str(sb, pname);
+#line 205 "src/main.vl"
+    sb_append_str(sb, "\",\"version\":\"");
+#line 205 "src/main.vl"
+    sb_append_str(sb, pver);
+#line 206 "src/main.vl"
+    sb_append_str(sb, "\",\"description\":\"");
+#line 206 "src/main.vl"
+    sb_append_str(sb, pdesc);
+#line 207 "src/main.vl"
+    sb_append_str(sb, "\"");
+#line 208 "src/main.vl"
+    sb_append_char(sb, '}');
+}
+
+#line 212 "src/main.vl"
+int32_t pkg_search_run(int32_t argc, const char** argv) {
+#line 213 "src/main.vl"
+    const char* query = "";
+#line 214 "src/main.vl"
+    const char* reg_override = "";
+#line 215 "src/main.vl"
+    bool insecure = false;
+#line 216 "src/main.vl"
+    bool json_out = false;
+#line 218 "src/main.vl"
+    int32_t i = 3;
+#line 219 "src/main.vl"
+    for (int32_t it = 0; ((i < argc)); it++) {
+#line 220 "src/main.vl"
+        const char* arg = argv[i];
+#line 221 "src/main.vl"
+        if (((arg != NULL && "--insecure" != NULL) ? (strcmp(arg, "--insecure") == 0) : (arg == "--insecure"))) {
+#line 221 "src/main.vl"
+            insecure = true;
+        } else
+#line 222 "src/main.vl"
+        if (((arg != NULL && "--json" != NULL) ? (strcmp(arg, "--json") == 0) : (arg == "--json"))) {
+#line 222 "src/main.vl"
+            json_out = true;
+        } else
+#line 223 "src/main.vl"
+        if ((((arg != NULL && "--registry" != NULL) ? (strcmp(arg, "--registry") == 0) : (arg == "--registry")) && ((i + 1) < argc))) {
+#line 223 "src/main.vl"
+            reg_override = argv[(i + 1)];
+#line 223 "src/main.vl"
+            i += 1;
+        } else
+#line 224 "src/main.vl"
+        if (velo_str_starts_with(arg, "--registry=")) {
+#line 224 "src/main.vl"
+            reg_override = copy_slice_to_string(arg, 11, (((usize)strlen(arg)) - 11));
+        } else
+#line 225 "src/main.vl"
+        if ((velo_cmp_eq_u_s(((usize)strlen(query)), 0) && (!velo_str_starts_with(arg, "-")))) {
+#line 225 "src/main.vl"
+            query = arg;
+        } else {
+#line 226 "src/main.vl"
+            println_str(velo_str_format("[Velo Error] Unknown or unexpected argument '%s' in 'pkg search'.", (const char*)(arg)));
+#line 226 "src/main.vl"
+            return 1;
+        }
+#line 227 "src/main.vl"
+        i += 1;
+        __loop_cont_788: __attribute__((unused));
+    }
+    __loop_break_788: __attribute__((unused));
+#line 230 "src/main.vl"
+    const char* reg_url = pkg_resolve_registry_url(reg_override);
+#line 231 "src/main.vl"
+    const char* catalog_url = velo_str_concat(reg_url, "/catalog.json");
+#line 232 "src/main.vl"
+    const char* err_msg = "";
+#line 233 "src/main.vl"
+    const char* catalog_body = pkg_fetch_url_to_str(catalog_url, insecure, (&(err_msg)));
+#line 235 "src/main.vl"
+    if (velo_cmp_eq_u_s(((usize)strlen(catalog_body)), 0)) {
+#line 236 "src/main.vl"
+        if ((velo_str_starts_with(catalog_url, "http://") && (!insecure))) {
+#line 237 "src/main.vl"
+            println_str(err_msg);
+#line 238 "src/main.vl"
+            return 1;
+        }
+#line 241 "src/main.vl"
+        if ((((velo_cmp_gt_u_s(((usize)strlen(query)), 0) && (!velo_str_contains(query, "/"))) && (!velo_str_contains(query, "\\"))) && (!velo_str_contains(query, "..")))) {
+#line 242 "src/main.vl"
+            const char* idx_url = velo_str_concat(velo_str_concat(velo_str_concat(reg_url, "/"), query), "/index.json");
+#line 243 "src/main.vl"
+            const char* idx_err = "";
+#line 244 "src/main.vl"
+            const char* idx_body = pkg_fetch_url_to_str(idx_url, insecure, (&(idx_err)));
+#line 245 "src/main.vl"
+            if (velo_cmp_gt_u_s(((usize)strlen(idx_body)), 0)) {
+#line 246 "src/main.vl"
+                const char* latest = pkg_pick_latest_version_from_json(idx_body);
+#line 247 "src/main.vl"
+                if (velo_cmp_gt_u_s(((usize)strlen(latest)), 0)) {
+#line 248 "src/main.vl"
+                    JsonDoc d2 = json_parse_doc_str(idx_body, 65536);
+#line 249 "src/main.vl"
+                    const char* desc = (((d2.root != NULL)) ? (json_slice_to_str(json_obj_get_str_val(d2.root, "description", ""))) : (""));
+#line 250 "src/main.vl"
+                    if ((d2.root != NULL)) {
+#line 250 "src/main.vl"
+                        json_doc_free((&(d2)));
+                    }
+#line 251 "src/main.vl"
+                    if (json_out) {
+#line 252 "src/main.vl"
+                        StringBuilder single_sb = create_sb(128);
+#line 253 "src/main.vl"
+                        sb_append_char((&(single_sb)), '[');
+#line 254 "src/main.vl"
+                        pkg_append_search_json_item((&(single_sb)), query, latest, desc);
+#line 255 "src/main.vl"
+                        sb_append_char((&(single_sb)), ']');
+#line 256 "src/main.vl"
+                        println_str(sb_to_string((&(single_sb))));
+                    } else {
+#line 258 "src/main.vl"
+                        println_str(velo_str_format("%s  v%s  %s", (const char*)(query), (const char*)(latest), (const char*)(desc)));
+                    }
+#line 260 "src/main.vl"
+                    return 0;
+                }
+            }
+        }
+#line 264 "src/main.vl"
+        println_str(err_msg);
+#line 265 "src/main.vl"
+        return 1;
+    }
+#line 268 "src/main.vl"
+    JsonDoc doc = json_parse_doc_str(catalog_body, 65536);
+#line 269 "src/main.vl"
+    if ((doc.root == NULL)) {
+#line 270 "src/main.vl"
+        json_doc_free((&(doc)));
+#line 271 "src/main.vl"
+        println_str(velo_str_concat(velo_str_concat("[Velo Error] Invalid JSON in registry catalog from '", catalog_url), "'"));
+#line 272 "src/main.vl"
+        return 1;
+    }
+#line 274 "src/main.vl"
+    JsonValue* arr = doc.root;
+#line 275 "src/main.vl"
+    if ((doc.root->kind == JSON_OBJECT)) {
+#line 276 "src/main.vl"
+        arr = json_obj_get_str(doc.root, "packages");
+    }
+#line 278 "src/main.vl"
+    if (((arr == NULL) || (arr->kind != JSON_ARRAY))) {
+#line 279 "src/main.vl"
+        json_doc_free((&(doc)));
+#line 280 "src/main.vl"
+        println_str("[Velo Error] Registry catalog missing 'packages' array.");
+#line 281 "src/main.vl"
+        return 1;
+    }
+#line 284 "src/main.vl"
+    size_t matches = 0;
+#line 285 "src/main.vl"
+    StringBuilder j_sb = create_sb(256);
+#line 286 "src/main.vl"
+    sb_append_char((&(j_sb)), '[');
+#line 287 "src/main.vl"
+    JsonValue* cur = arr->first_child;
+#line 288 "src/main.vl"
+    for (int32_t it = 0; ((cur != NULL)); it++) {
+#line 289 "src/main.vl"
+        if ((cur->kind == JSON_OBJECT)) {
+#line 290 "src/main.vl"
+            const char* pname = json_slice_to_str(json_obj_get_str_val(cur, "name", ""));
+#line 291 "src/main.vl"
+            const char* pver = json_slice_to_str(json_obj_get_str_val(cur, "version", ""));
+#line 292 "src/main.vl"
+            const char* pdesc = json_slice_to_str(json_obj_get_str_val(cur, "description", ""));
+#line 293 "src/main.vl"
+            if ((velo_cmp_gt_u_s(((usize)strlen(pname)), 0) && (pkg_contains_ci(pname, query) || pkg_contains_ci(pdesc, query)))) {
+#line 294 "src/main.vl"
+                if (json_out) {
+#line 295 "src/main.vl"
+                    if (velo_cmp_gt_u_s(matches, 0)) {
+#line 295 "src/main.vl"
+                        sb_append_char((&(j_sb)), ',');
+                    }
+#line 296 "src/main.vl"
+                    pkg_append_search_json_item((&(j_sb)), pname, pver, pdesc);
+                } else {
+#line 298 "src/main.vl"
+                    if (velo_cmp_gt_u_s(((usize)strlen(pdesc)), 0)) {
+#line 298 "src/main.vl"
+                        println_str(velo_str_format("%s  v%s  - %s", (const char*)(pname), (const char*)(pver), (const char*)(pdesc)));
+                    } else {
+#line 299 "src/main.vl"
+                        println_str(velo_str_format("%s  v%s", (const char*)(pname), (const char*)(pver)));
+                    }
+                }
+#line 301 "src/main.vl"
+                matches += 1;
+            }
+        }
+#line 304 "src/main.vl"
+        cur = cur->next;
+        __loop_cont_789: __attribute__((unused));
+    }
+    __loop_break_789: __attribute__((unused));
+#line 306 "src/main.vl"
+    json_doc_free((&(doc)));
+#line 307 "src/main.vl"
+    if (json_out) {
+#line 308 "src/main.vl"
+        sb_append_char((&(j_sb)), ']');
+#line 309 "src/main.vl"
+        println_str(sb_to_string((&(j_sb))));
+    } else
+#line 310 "src/main.vl"
+    if (velo_cmp_eq_u_s(matches, 0)) {
+#line 311 "src/main.vl"
+        println_str(velo_str_format("No packages matching '%s' found in registry.", (const char*)(query)));
+    }
+#line 313 "src/main.vl"
+    return 0;
+}
+
+#line 317 "src/main.vl"
+int32_t pkg_test_run(int32_t argc, const char** argv, bool unsafe_index) {
+#line 318 "src/main.vl"
+    const char* manifest_arg = "";
+#line 319 "src/main.vl"
+    const char* filter_arg = "";
+#line 320 "src/main.vl"
+    const char* cc = "gcc";
+#line 321 "src/main.vl"
+    bool debug_mode = false;
+#line 322 "src/main.vl"
+    bool release_mode = false;
+#line 323 "src/main.vl"
+    const char* opt_level = "";
+#line 324 "src/main.vl"
+    StringBuilder linker_sb = create_sb(256);
+#line 326 "src/main.vl"
+    int32_t i = 3;
+#line 327 "src/main.vl"
+    for (int32_t it = 0; ((i < argc)); it++) {
+#line 328 "src/main.vl"
+        const char* arg = argv[i];
+#line 329 "src/main.vl"
+        if ((((arg != NULL && "--cc" != NULL) ? (strcmp(arg, "--cc") == 0) : (arg == "--cc")) && ((i + 1) < argc))) {
+#line 329 "src/main.vl"
+            cc = argv[(i + 1)];
+#line 329 "src/main.vl"
+            i += 1;
+        } else
+#line 330 "src/main.vl"
+        if (velo_str_starts_with(arg, "--cc=")) {
+#line 330 "src/main.vl"
+            cc = copy_slice_to_string(arg, 5, (((usize)strlen(arg)) - 5));
+        } else
+#line 331 "src/main.vl"
+        if (((arg != NULL && "--debug" != NULL) ? (strcmp(arg, "--debug") == 0) : (arg == "--debug"))) {
+#line 331 "src/main.vl"
+            debug_mode = true;
+        } else
+#line 332 "src/main.vl"
+        if (((arg != NULL && "--release" != NULL) ? (strcmp(arg, "--release") == 0) : (arg == "--release"))) {
+#line 332 "src/main.vl"
+            release_mode = true;
+        } else
+#line 333 "src/main.vl"
+        if (((((arg != NULL && "--filter" != NULL) ? (strcmp(arg, "--filter") == 0) : (arg == "--filter")) || ((arg != NULL && "-k" != NULL) ? (strcmp(arg, "-k") == 0) : (arg == "-k"))) && ((i + 1) < argc))) {
+#line 333 "src/main.vl"
+            filter_arg = argv[(i + 1)];
+#line 333 "src/main.vl"
+            i += 1;
+        } else
+#line 334 "src/main.vl"
+        if ((((arg != NULL && "-O" != NULL) ? (strcmp(arg, "-O") == 0) : (arg == "-O")) && ((i + 1) < argc))) {
+#line 334 "src/main.vl"
+            opt_level = argv[(i + 1)];
+#line 334 "src/main.vl"
+            i += 1;
+        } else
+#line 335 "src/main.vl"
+        if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'O'))) {
+#line 335 "src/main.vl"
+            opt_level = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
+        } else
+#line 336 "src/main.vl"
+        if (((((((arg != NULL && "--unsafe-shelf-index" != NULL) ? (strcmp(arg, "--unsafe-shelf-index") != 0) : (arg != "--unsafe-shelf-index")) && ((arg != NULL && "--unsafe-array-index" != NULL) ? (strcmp(arg, "--unsafe-array-index") != 0) : (arg != "--unsafe-array-index"))) && ((arg != NULL && "--unsafe-index" != NULL) ? (strcmp(arg, "--unsafe-index") != 0) : (arg != "--unsafe-index"))) && velo_cmp_eq_u_s(((usize)strlen(manifest_arg)), 0)) && (!velo_str_starts_with(arg, "-")))) {
+#line 337 "src/main.vl"
+            manifest_arg = arg;
+        }
+#line 339 "src/main.vl"
+        i += 1;
+        __loop_cont_790: __attribute__((unused));
+    }
+    __loop_break_790: __attribute__((unused));
+#line 342 "src/main.vl"
+    if ((!is_supported_cc_backend(cc))) {
+#line 343 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Unknown C compiler backend '%s'. Expected 'gcc', 'clang', or 'cl'.", (const char*)(cc)));
+#line 344 "src/main.vl"
+        return 1;
+    }
+#line 346 "src/main.vl"
+    if ((debug_mode && release_mode)) {
+#line 347 "src/main.vl"
+        println_str("[Velo Error] Cannot specify both --debug and --release");
+#line 348 "src/main.vl"
+        return 1;
+    }
+#line 351 "src/main.vl"
+    const char* manifest_path = resolve_manifest_path(((velo_cmp_eq_u_s(((usize)strlen(manifest_arg)), 0)) ? ("velo.pkg") : (manifest_arg)));
+#line 352 "src/main.vl"
+    PackageManifest m = manifest_load(manifest_path);
+#line 353 "src/main.vl"
+    if (m.has_error) {
+#line 353 "src/main.vl"
+        println_str(m.error_msg);
+#line 353 "src/main.vl"
+        return 1;
+    }
+#line 355 "src/main.vl"
+    const char* m_dir = path_dirname_to_str(manifest_path);
+#line 356 "src/main.vl"
+    const char* lock_path = path_join_str(m_dir, "velo.lock");
+#line 357 "src/main.vl"
+    if (fs_exists(lock_path)) {
+#line 358 "src/main.vl"
+        LockFile lock = lockfile_load(lock_path);
+#line 359 "src/main.vl"
+        if (lock.has_error) {
+#line 359 "src/main.vl"
+            println_str(lock.error_msg);
+#line 359 "src/main.vl"
+            return 1;
+        }
+#line 360 "src/main.vl"
+        if ((!verify_lockfile_integrity((&(m)), m_dir, (&(lock))))) {
+#line 360 "src/main.vl"
+            return 1;
+        }
+    }
+#line 363 "src/main.vl"
+    append_pkg_linker_items((&(linker_sb)), m.link.first_lib, true);
+#line 364 "src/main.vl"
+    append_pkg_linker_items((&(linker_sb)), m.link.first_flag, false);
+#line 365 "src/main.vl"
+    const char* linker_flags = sb_to_string((&(linker_sb)));
+#line 366 "src/main.vl"
+    const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
+#line 368 "src/main.vl"
+    const char* tests_dir = path_join_str(m_dir, "tests");
+#line 369 "src/main.vl"
+    const char* test_target = ((fs_is_dir(tests_dir)) ? (tests_dir) : (m_dir));
+#line 370 "src/main.vl"
+    println_str(velo_str_format("[Velo] Running tests for package '%s' v%s...", (const char*)(m.pkg.name), (const char*)(m.pkg.version)));
+#line 371 "src/main.vl"
+    int32_t rc = 0;
+#line 372 "src/main.vl"
+    {
+        size_t __zone_wm_1 = velo_zone_push();
+#line 373 "src/main.vl"
+        rc = test_target_opts(test_target, unsafe_index, opt_flags, linker_flags, filter_arg, cc, false);
+        velo_zone_pop(__zone_wm_1);
+    }
+#line 375 "src/main.vl"
+    return rc;
+}
+
+#line 6 "src/main.vl"
+bool pkg_is_valid_ident(const char* name) {
+#line 7 "src/main.vl"
+    if (((name == NULL) || velo_cmp_eq_u_s(((usize)strlen(name)), 0))) {
+#line 7 "src/main.vl"
+        return false;
+    }
+#line 8 "src/main.vl"
+    if ((!is_ident_start(name[0]))) {
+#line 8 "src/main.vl"
+        return false;
+    }
+#line 9 "src/main.vl"
+    size_t i = 1;
+#line 10 "src/main.vl"
+    size_t n = ((usize)strlen(name));
+#line 11 "src/main.vl"
+    for (int32_t it = 0; ((i < n)); it++) {
+#line 12 "src/main.vl"
+        if ((!is_ident_part(name[i]))) {
+#line 12 "src/main.vl"
+            return false;
+        }
+#line 13 "src/main.vl"
+        i += 1;
+        __loop_cont_791: __attribute__((unused));
+    }
+    __loop_break_791: __attribute__((unused));
+#line 15 "src/main.vl"
+    return true;
+}
+
+#line 19 "src/main.vl"
+const char* pkg_sanitize_name(const char* raw) {
+#line 20 "src/main.vl"
+    if (((raw == NULL) || velo_cmp_eq_u_s(((usize)strlen(raw)), 0))) {
+#line 20 "src/main.vl"
+        return "velo_app";
+    }
+#line 21 "src/main.vl"
+    size_t n = ((usize)strlen(raw));
+#line 22 "src/main.vl"
+    StringBuilder sb = create_sb((n + 4));
+#line 23 "src/main.vl"
+    if (is_digit(raw[0])) {
+#line 23 "src/main.vl"
+        sb_append_char((&(sb)), '_');
+    }
+#line 24 "src/main.vl"
+    size_t i = 0;
+#line 25 "src/main.vl"
+    for (int32_t it = 0; ((i < n)); it++) {
+#line 26 "src/main.vl"
+        uint8_t ch = raw[i];
+#line 27 "src/main.vl"
+        if (is_ident_part(ch)) {
+#line 27 "src/main.vl"
+            sb_append_char((&(sb)), ch);
+        } else {
+#line 28 "src/main.vl"
+            sb_append_char((&(sb)), '_');
+        }
+#line 29 "src/main.vl"
+        i += 1;
+        __loop_cont_792: __attribute__((unused));
+    }
+    __loop_break_792: __attribute__((unused));
+#line 31 "src/main.vl"
+    const char* out = sb_to_string((&(sb)));
+#line 32 "src/main.vl"
+    if ((!pkg_is_valid_ident(out))) {
+#line 32 "src/main.vl"
+        return "velo_app";
+    }
+#line 33 "src/main.vl"
+    return out;
+}
+
+#line 37 "src/main.vl"
+const char* pkg_slash_escape(const char* raw) {
+#line 38 "src/main.vl"
+    if ((raw == NULL)) {
+#line 38 "src/main.vl"
+        return "";
+    }
+#line 39 "src/main.vl"
+    size_t n = ((usize)strlen(raw));
+#line 40 "src/main.vl"
+    StringBuilder sb = create_sb((n + 8));
+#line 41 "src/main.vl"
+    size_t i = 0;
+#line 42 "src/main.vl"
+    for (int32_t it = 0; ((i < n)); it++) {
+#line 43 "src/main.vl"
+        if (velo_cmp_eq_u_s(raw[i], '\\')) {
+#line 43 "src/main.vl"
+            sb_append_char((&(sb)), '/');
+        } else {
+#line 44 "src/main.vl"
+            sb_append_char((&(sb)), raw[i]);
+        }
+#line 45 "src/main.vl"
+        i += 1;
+        __loop_cont_793: __attribute__((unused));
+    }
+    __loop_break_793: __attribute__((unused));
+#line 47 "src/main.vl"
+    return sb_to_string((&(sb)));
+}
+
+#line 51 "src/main.vl"
+bool pkg_find_deps_block(const char* src, size_t* out_open, size_t* out_close) {
+#line 52 "src/main.vl"
+    size_t n = ((usize)strlen(src));
+#line 53 "src/main.vl"
+    size_t i = 0;
+#line 54 "src/main.vl"
+    int32_t depth = 0;
+#line 55 "src/main.vl"
+    for (int32_t it = 0; ((i < n)); it++) {
+#line 56 "src/main.vl"
+        uint8_t ch = src[i];
+#line 57 "src/main.vl"
+        if ((velo_cmp_eq_u_s(ch, '#') || ((velo_cmp_eq_u_s(ch, '/') && ((i + 1) < n)) && velo_cmp_eq_u_s(src[(i + 1)], '/')))) {
+#line 58 "src/main.vl"
+            for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(src[i], '\n'))); it++) {
+#line 58 "src/main.vl"
+                i += 1;
+                __loop_cont_795: __attribute__((unused));
+            }
+            __loop_break_795: __attribute__((unused));
+#line 59 "src/main.vl"
+            goto __loop_cont_794;
+        }
+#line 61 "src/main.vl"
+        if (velo_cmp_eq_u_s(ch, '"')) {
+#line 62 "src/main.vl"
+            i += 1;
+#line 63 "src/main.vl"
+            for (int32_t it = 0; (((i < n) && velo_cmp_ne_u_s(src[i], '"'))); it++) {
+#line 64 "src/main.vl"
+                if ((velo_cmp_eq_u_s(src[i], '\\') && ((i + 1) < n))) {
+#line 64 "src/main.vl"
+                    i += 2;
+                } else {
+#line 64 "src/main.vl"
+                    i += 1;
+                }
+                __loop_cont_796: __attribute__((unused));
+            }
+            __loop_break_796: __attribute__((unused));
+#line 66 "src/main.vl"
+            if ((i < n)) {
+#line 66 "src/main.vl"
+                i += 1;
+            }
+#line 67 "src/main.vl"
+            goto __loop_cont_794;
+        }
+#line 69 "src/main.vl"
+        if (velo_cmp_eq_u_s(ch, '{')) {
+#line 69 "src/main.vl"
+            depth += 1;
+#line 69 "src/main.vl"
+            i += 1;
+#line 69 "src/main.vl"
+            goto __loop_cont_794;
+        }
+#line 70 "src/main.vl"
+        if (velo_cmp_eq_u_s(ch, '}')) {
+#line 70 "src/main.vl"
+            depth -= 1;
+#line 70 "src/main.vl"
+            i += 1;
+#line 70 "src/main.vl"
+            goto __loop_cont_794;
+        }
+#line 71 "src/main.vl"
+        if (((depth == 0) && is_ident_start(ch))) {
+#line 72 "src/main.vl"
+            size_t start = i;
+#line 73 "src/main.vl"
+            for (int32_t it = 0; (((i < n) && is_ident_part(src[i]))); it++) {
+#line 73 "src/main.vl"
+                i += 1;
+                __loop_cont_797: __attribute__((unused));
+            }
+            __loop_break_797: __attribute__((unused));
+#line 74 "src/main.vl"
+            const char* word = copy_slice_to_string(src, start, (i - start));
+#line 75 "src/main.vl"
+            if (((word != NULL && "deps" != NULL) ? (strcmp(word, "deps") == 0) : (word == "deps"))) {
+#line 76 "src/main.vl"
+                size_t j = i;
+#line 77 "src/main.vl"
+                for (int32_t it = 0; (((j < n) && is_whitespace(src[j]))); it++) {
+#line 77 "src/main.vl"
+                    j += 1;
+                    __loop_cont_798: __attribute__((unused));
+                }
+                __loop_break_798: __attribute__((unused));
+#line 78 "src/main.vl"
+                if (((j < n) && velo_cmp_eq_u_s(src[j], '{'))) {
+#line 79 "src/main.vl"
+                    out_open[0] = j;
+#line 80 "src/main.vl"
+                    size_t k = (j + 1);
+#line 81 "src/main.vl"
+                    int32_t d = 1;
+#line 82 "src/main.vl"
+                    for (int32_t it = 0; (((k < n) && (d > 0))); it++) {
+#line 83 "src/main.vl"
+                        uint8_t c = src[k];
+#line 84 "src/main.vl"
+                        if ((velo_cmp_eq_u_s(c, '#') || ((velo_cmp_eq_u_s(c, '/') && ((k + 1) < n)) && velo_cmp_eq_u_s(src[(k + 1)], '/')))) {
+#line 85 "src/main.vl"
+                            for (int32_t it = 0; (((k < n) && velo_cmp_ne_u_s(src[k], '\n'))); it++) {
+#line 85 "src/main.vl"
+                                k += 1;
+                                __loop_cont_800: __attribute__((unused));
+                            }
+                            __loop_break_800: __attribute__((unused));
+#line 85 "src/main.vl"
+                            goto __loop_cont_799;
+                        }
+#line 87 "src/main.vl"
+                        if (velo_cmp_eq_u_s(c, '"')) {
+#line 88 "src/main.vl"
+                            k += 1;
+#line 89 "src/main.vl"
+                            for (int32_t it = 0; (((k < n) && velo_cmp_ne_u_s(src[k], '"'))); it++) {
+#line 90 "src/main.vl"
+                                if ((velo_cmp_eq_u_s(src[k], '\\') && ((k + 1) < n))) {
+#line 90 "src/main.vl"
+                                    k += 2;
+                                } else {
+#line 90 "src/main.vl"
+                                    k += 1;
+                                }
+                                __loop_cont_801: __attribute__((unused));
+                            }
+                            __loop_break_801: __attribute__((unused));
+#line 92 "src/main.vl"
+                            if ((k < n)) {
+#line 92 "src/main.vl"
+                                k += 1;
+                            }
+#line 93 "src/main.vl"
+                            goto __loop_cont_799;
+                        }
+#line 95 "src/main.vl"
+                        if (velo_cmp_eq_u_s(c, '{')) {
+#line 95 "src/main.vl"
+                            d += 1;
+                        } else
+#line 96 "src/main.vl"
+                        if (velo_cmp_eq_u_s(c, '}')) {
+#line 96 "src/main.vl"
+                            d -= 1;
+#line 96 "src/main.vl"
+                            if ((d == 0)) {
+#line 96 "src/main.vl"
+                                out_close[0] = k;
+#line 96 "src/main.vl"
+                                return true;
+                            }
+                        }
+#line 97 "src/main.vl"
+                        k += 1;
+                        __loop_cont_799: __attribute__((unused));
+                    }
+                    __loop_break_799: __attribute__((unused));
+#line 99 "src/main.vl"
+                    return false;
+                }
+            }
+#line 102 "src/main.vl"
+            goto __loop_cont_794;
+        }
+#line 104 "src/main.vl"
+        i += 1;
+        __loop_cont_794: __attribute__((unused));
+    }
+    __loop_break_794: __attribute__((unused));
+#line 106 "src/main.vl"
+    return false;
+}
+
+#line 110 "src/main.vl"
+bool pkg_line_matches_dep(const char* line, const char* dep_name) {
+#line 111 "src/main.vl"
+    size_t n = ((usize)strlen(line));
+#line 112 "src/main.vl"
+    size_t i = 0;
+#line 113 "src/main.vl"
+    for (int32_t it = 0; (((i < n) && (velo_cmp_eq_u_s(line[i], ' ') || velo_cmp_eq_u_s(line[i], '\t')))); it++) {
+#line 113 "src/main.vl"
+        i += 1;
+        __loop_cont_802: __attribute__((unused));
+    }
+    __loop_break_802: __attribute__((unused));
+#line 114 "src/main.vl"
+    size_t dlen = ((usize)strlen(dep_name));
+#line 115 "src/main.vl"
+    if (((i + dlen) > n)) {
+#line 115 "src/main.vl"
+        return false;
+    }
+#line 116 "src/main.vl"
+    size_t j = 0;
+#line 117 "src/main.vl"
+    for (int32_t it = 0; ((j < dlen)); it++) {
+#line 118 "src/main.vl"
+        if ((line[(i + j)] != dep_name[j])) {
+#line 118 "src/main.vl"
+            return false;
+        }
+#line 119 "src/main.vl"
+        j += 1;
+        __loop_cont_803: __attribute__((unused));
+    }
+    __loop_break_803: __attribute__((unused));
+#line 121 "src/main.vl"
+    size_t k = (i + dlen);
+#line 122 "src/main.vl"
+    for (int32_t it = 0; (((k < n) && (velo_cmp_eq_u_s(line[k], ' ') || velo_cmp_eq_u_s(line[k], '\t')))); it++) {
+#line 122 "src/main.vl"
+        k += 1;
+        __loop_cont_804: __attribute__((unused));
+    }
+    __loop_break_804: __attribute__((unused));
+#line 123 "src/main.vl"
+    return ((k < n) && velo_cmp_eq_u_s(line[k], ':'));
+}
+
+#line 127 "src/main.vl"
+const char* pkg_rewrite_deps_text(const char* src, const char* dep_name, const char* new_line, bool is_remove) {
+#line 128 "src/main.vl"
+    size_t open_pos = 0;
+#line 129 "src/main.vl"
+    size_t close_pos = 0;
+#line 130 "src/main.vl"
+    if ((!pkg_find_deps_block(src, (&(open_pos)), (&(close_pos))))) {
+#line 131 "src/main.vl"
+        if (is_remove) {
+#line 131 "src/main.vl"
+            return src;
+        }
+#line 132 "src/main.vl"
+        StringBuilder sb = create_sb(((((usize)strlen(src)) + ((usize)strlen(new_line))) + 32));
+#line 133 "src/main.vl"
+        sb_append_str((&(sb)), velo_str_trim(src));
+#line 134 "src/main.vl"
+        sb_append_str((&(sb)), "\n\ndeps ");
+#line 134 "src/main.vl"
+        sb_append_char((&(sb)), '{');
+#line 134 "src/main.vl"
+        sb_append_str((&(sb)), "\n    ");
+#line 135 "src/main.vl"
+        sb_append_str((&(sb)), new_line);
+#line 136 "src/main.vl"
+        sb_append_str((&(sb)), "\n");
+#line 136 "src/main.vl"
+        sb_append_char((&(sb)), '}');
+#line 136 "src/main.vl"
+        sb_append_str((&(sb)), "\n");
+#line 137 "src/main.vl"
+        return sb_to_string((&(sb)));
+    }
+#line 140 "src/main.vl"
+    const char* prefix = copy_slice_to_string(src, 0, (open_pos + 1));
+#line 141 "src/main.vl"
+    const char* inner = copy_slice_to_string(src, (open_pos + 1), (close_pos - (open_pos + 1)));
+#line 142 "src/main.vl"
+    const char* suffix = copy_slice_to_string(src, close_pos, (((usize)strlen(src)) - close_pos));
+#line 144 "src/main.vl"
+    StringBuilder mid_sb = create_sb(((((usize)strlen(inner)) + ((usize)strlen(new_line))) + 32));
+#line 145 "src/main.vl"
+    size_t ilen = ((usize)strlen(inner));
+#line 146 "src/main.vl"
+    size_t pos = 0;
+#line 147 "src/main.vl"
+    bool replaced = false;
+#line 148 "src/main.vl"
+    for (int32_t it = 0; ((pos < ilen)); it++) {
+#line 149 "src/main.vl"
+        size_t end = pos;
+#line 150 "src/main.vl"
+        for (int32_t it = 0; (((end < ilen) && velo_cmp_ne_u_s(inner[end], '\n'))); it++) {
+#line 150 "src/main.vl"
+            end += 1;
+            __loop_cont_806: __attribute__((unused));
+        }
+        __loop_break_806: __attribute__((unused));
+#line 151 "src/main.vl"
+        bool has_nl = ((end < ilen) && velo_cmp_eq_u_s(inner[end], '\n'));
+#line 152 "src/main.vl"
+        size_t line_len = (end - pos);
+#line 153 "src/main.vl"
+        bool has_cr = (velo_cmp_gt_u_s(line_len, 0) && velo_cmp_eq_u_s(inner[((pos + line_len) - 1)], '\r'));
+#line 154 "src/main.vl"
+        if (has_cr) {
+#line 154 "src/main.vl"
+            line_len -= 1;
+        }
+#line 155 "src/main.vl"
+        const char* line = copy_slice_to_string(inner, pos, line_len);
+#line 157 "src/main.vl"
+        if (pkg_line_matches_dep(line, dep_name)) {
+#line 158 "src/main.vl"
+            replaced = true;
+#line 159 "src/main.vl"
+            if ((!is_remove)) {
+#line 160 "src/main.vl"
+                sb_append_str((&(mid_sb)), "    ");
+#line 161 "src/main.vl"
+                sb_append_str((&(mid_sb)), new_line);
+#line 162 "src/main.vl"
+                if (has_nl) {
+#line 162 "src/main.vl"
+                    sb_append_char((&(mid_sb)), '\n');
+                }
+            }
+        } else {
+#line 165 "src/main.vl"
+            sb_append_str((&(mid_sb)), line);
+#line 166 "src/main.vl"
+            if (has_cr) {
+#line 166 "src/main.vl"
+                sb_append_char((&(mid_sb)), '\r');
+            }
+#line 167 "src/main.vl"
+            if (has_nl) {
+#line 167 "src/main.vl"
+                sb_append_char((&(mid_sb)), '\n');
+            }
+        }
+#line 169 "src/main.vl"
+        pos = ((has_nl) ? ((end + 1)) : (end));
+        __loop_cont_805: __attribute__((unused));
+    }
+    __loop_break_805: __attribute__((unused));
+#line 172 "src/main.vl"
+    if (((!is_remove) && (!replaced))) {
+#line 173 "src/main.vl"
+        const char* cur_mid = sb_to_string((&(mid_sb)));
+#line 174 "src/main.vl"
+        size_t mlen = ((usize)strlen(cur_mid));
+#line 175 "src/main.vl"
+        if ((velo_cmp_eq_u_s(mlen, 0) || velo_cmp_ne_u_s(cur_mid[(mlen - 1)], '\n'))) {
+#line 176 "src/main.vl"
+            sb_append_char((&(mid_sb)), '\n');
+        }
+#line 178 "src/main.vl"
+        sb_append_str((&(mid_sb)), "    ");
+#line 179 "src/main.vl"
+        sb_append_str((&(mid_sb)), new_line);
+#line 180 "src/main.vl"
+        sb_append_char((&(mid_sb)), '\n');
+    }
+#line 183 "src/main.vl"
+    return velo_str_concat(velo_str_concat(prefix, sb_to_string((&(mid_sb)))), suffix);
+}
+
+#line 16 "src/main.vl"
+int32_t pkg_init_run(int32_t argc, const char** argv) {
+#line 17 "src/main.vl"
+    const char* target_dir = "";
+#line 18 "src/main.vl"
+    const char* explicit_name = "";
+#line 19 "src/main.vl"
+    bool is_lib = false;
+#line 21 "src/main.vl"
+    int32_t i = 3;
+#line 22 "src/main.vl"
+    for (int32_t it = 0; ((i < argc)); it++) {
+#line 23 "src/main.vl"
+        const char* arg = argv[i];
+#line 24 "src/main.vl"
+        if (((arg != NULL && "--lib" != NULL) ? (strcmp(arg, "--lib") == 0) : (arg == "--lib"))) {
+#line 24 "src/main.vl"
+            is_lib = true;
+        } else
+#line 25 "src/main.vl"
+        if ((((arg != NULL && "--name" != NULL) ? (strcmp(arg, "--name") == 0) : (arg == "--name")) && ((i + 1) < argc))) {
+#line 25 "src/main.vl"
+            explicit_name = argv[(i + 1)];
+#line 25 "src/main.vl"
+            i += 1;
+        } else
+#line 26 "src/main.vl"
+        if (velo_str_starts_with(arg, "--name=")) {
+#line 26 "src/main.vl"
+            explicit_name = copy_slice_to_string(arg, 7, (((usize)strlen(arg)) - 7));
+        } else
+#line 27 "src/main.vl"
+        if ((velo_cmp_eq_u_s(((usize)strlen(target_dir)), 0) && (!velo_str_starts_with(arg, "-")))) {
+#line 27 "src/main.vl"
+            target_dir = arg;
+        } else {
+#line 28 "src/main.vl"
+            println_str(velo_str_format("[Velo Error] Unknown argument '%s' in 'pkg init'.", (const char*)(arg)));
+#line 28 "src/main.vl"
+            return 1;
+        }
+#line 29 "src/main.vl"
+        i += 1;
+        __loop_cont_807: __attribute__((unused));
+    }
+    __loop_break_807: __attribute__((unused));
+#line 32 "src/main.vl"
+    if (velo_cmp_eq_u_s(((usize)strlen(target_dir)), 0)) {
+#line 32 "src/main.vl"
+        target_dir = ".";
+    }
+#line 33 "src/main.vl"
+    const char* pkg_name = explicit_name;
+#line 34 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(pkg_name)), 0)) {
+#line 35 "src/main.vl"
+        if ((!pkg_is_valid_ident(pkg_name))) {
+#line 36 "src/main.vl"
+            println_str(velo_str_format("[Velo Error] Invalid package name '%s': must match [a-zA-Z_][a-zA-Z0-9_]*.", (const char*)(pkg_name)));
+#line 36 "src/main.vl"
+            return 1;
+        }
+    } else {
+#line 39 "src/main.vl"
+        const char* raw_stem = ((((target_dir != NULL && "." != NULL) ? (strcmp(target_dir, ".") == 0) : (target_dir == "."))) ? ("") : (path_stem_to_str(target_dir)));
+#line 40 "src/main.vl"
+        if ((velo_cmp_eq_u_s(((usize)strlen(raw_stem)), 0) || ((raw_stem != NULL && "." != NULL) ? (strcmp(raw_stem, ".") == 0) : (raw_stem == ".")))) {
+#line 41 "src/main.vl"
+            const char* pwd = velo_host_getenv("PWD");
+#line 42 "src/main.vl"
+            if (((pwd != NULL) && velo_cmp_gt_u_s(((usize)strlen(pwd)), 0))) {
+#line 42 "src/main.vl"
+                raw_stem = path_stem_to_str(pwd);
+            }
+        }
+#line 44 "src/main.vl"
+        pkg_name = pkg_sanitize_name(raw_stem);
+    }
+#line 47 "src/main.vl"
+    const char* manifest_path = path_join_str(target_dir, "velo.pkg");
+#line 48 "src/main.vl"
+    if (fs_exists(manifest_path)) {
+#line 49 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Package manifest already exists: %s", (const char*)(manifest_path)));
+#line 50 "src/main.vl"
+        return 1;
+    }
+#line 53 "src/main.vl"
+    const char* src_dir = path_join_str(target_dir, "src");
+#line 54 "src/main.vl"
+    const char* tests_dir = path_join_str(target_dir, "tests");
+#line 55 "src/main.vl"
+    fs_create_dir_all(src_dir);
+#line 56 "src/main.vl"
+    fs_create_dir_all(tests_dir);
+#line 58 "src/main.vl"
+    const char* entry_rel = ((is_lib) ? ("src/lib.vl") : ("src/main.vl"));
+#line 59 "src/main.vl"
+    StringBuilder msb = create_sb(256);
+#line 60 "src/main.vl"
+    sb_append_str((&(msb)), "pkg ");
+#line 60 "src/main.vl"
+    sb_append_char((&(msb)), '{');
+#line 61 "src/main.vl"
+    sb_append_str((&(msb)), "\n    name: \"");
+#line 61 "src/main.vl"
+    sb_append_str((&(msb)), pkg_name);
+#line 62 "src/main.vl"
+    sb_append_str((&(msb)), "\"\n    version: \"0.1.0\"\n    entry: \"");
+#line 62 "src/main.vl"
+    sb_append_str((&(msb)), entry_rel);
+#line 63 "src/main.vl"
+    sb_append_str((&(msb)), "\"\n    description: \"A Velo package\"\n    license: \"MIT\"\n");
+#line 63 "src/main.vl"
+    sb_append_char((&(msb)), '}');
+#line 64 "src/main.vl"
+    sb_append_str((&(msb)), "\n\ndeps ");
+#line 64 "src/main.vl"
+    sb_append_char((&(msb)), '{');
+#line 64 "src/main.vl"
+    sb_append_str((&(msb)), "\n");
+#line 64 "src/main.vl"
+    sb_append_char((&(msb)), '}');
+#line 64 "src/main.vl"
+    sb_append_str((&(msb)), "\n");
+#line 65 "src/main.vl"
+    if ((!fs_write_str(manifest_path, sb_to_string((&(msb)))))) {
+#line 66 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Failed to write %s", (const char*)(manifest_path)));
+#line 67 "src/main.vl"
+        return 1;
+    }
+#line 70 "src/main.vl"
+    const char* entry_file = path_join_str(target_dir, entry_rel);
+#line 71 "src/main.vl"
+    StringBuilder esb = create_sb(160);
+#line 72 "src/main.vl"
+    if (is_lib) {
+#line 73 "src/main.vl"
+        sb_append_str((&(esb)), "view act ");
+#line 73 "src/main.vl"
+        sb_append_str((&(esb)), pkg_name);
+#line 73 "src/main.vl"
+        sb_append_str((&(esb)), "_greeting() -> string ");
+#line 74 "src/main.vl"
+        sb_append_char((&(esb)), '{');
+#line 74 "src/main.vl"
+        sb_append_str((&(esb)), "\n    return \"hello from ");
+#line 74 "src/main.vl"
+        sb_append_str((&(esb)), pkg_name);
+#line 74 "src/main.vl"
+        sb_append_str((&(esb)), "\"\n");
+#line 74 "src/main.vl"
+        sb_append_char((&(esb)), '}');
+#line 74 "src/main.vl"
+        sb_append_str((&(esb)), "\n");
+    } else {
+#line 76 "src/main.vl"
+        sb_append_str((&(esb)), "use std.io\n\nact main() ");
+#line 77 "src/main.vl"
+        sb_append_char((&(esb)), '{');
+#line 77 "src/main.vl"
+        sb_append_str((&(esb)), "\n    println_str(\"Hello from ");
+#line 77 "src/main.vl"
+        sb_append_str((&(esb)), pkg_name);
+#line 77 "src/main.vl"
+        sb_append_str((&(esb)), "!\")\n");
+#line 77 "src/main.vl"
+        sb_append_char((&(esb)), '}');
+#line 77 "src/main.vl"
+        sb_append_str((&(esb)), "\n");
+    }
+#line 79 "src/main.vl"
+    fs_write_str(entry_file, sb_to_string((&(esb))));
+#line 81 "src/main.vl"
+    const char* test_file = path_join_str(tests_dir, velo_str_concat(pkg_name, "_test.vl"));
+#line 82 "src/main.vl"
+    StringBuilder tsb = create_sb(160);
+#line 83 "src/main.vl"
+    if (is_lib) {
+#line 84 "src/main.vl"
+        sb_append_str((&(tsb)), "use \"../src/lib.vl\"\n\ntest \"");
+#line 84 "src/main.vl"
+        sb_append_str((&(tsb)), pkg_name);
+#line 84 "src/main.vl"
+        sb_append_str((&(tsb)), " greeting\" ");
+#line 85 "src/main.vl"
+        sb_append_char((&(tsb)), '{');
+#line 85 "src/main.vl"
+        sb_append_str((&(tsb)), "\n    assert(");
+#line 85 "src/main.vl"
+        sb_append_str((&(tsb)), pkg_name);
+#line 85 "src/main.vl"
+        sb_append_str((&(tsb)), "_greeting() == \"hello from ");
+#line 85 "src/main.vl"
+        sb_append_str((&(tsb)), pkg_name);
+#line 85 "src/main.vl"
+        sb_append_str((&(tsb)), "\")\n");
+#line 85 "src/main.vl"
+        sb_append_char((&(tsb)), '}');
+#line 85 "src/main.vl"
+        sb_append_str((&(tsb)), "\n");
+    } else {
+#line 87 "src/main.vl"
+        sb_append_str((&(tsb)), "test \"");
+#line 87 "src/main.vl"
+        sb_append_str((&(tsb)), pkg_name);
+#line 87 "src/main.vl"
+        sb_append_str((&(tsb)), " smoke\" ");
+#line 88 "src/main.vl"
+        sb_append_char((&(tsb)), '{');
+#line 88 "src/main.vl"
+        sb_append_str((&(tsb)), "\n    assert(1 + 1 == 2)\n");
+#line 88 "src/main.vl"
+        sb_append_char((&(tsb)), '}');
+#line 88 "src/main.vl"
+        sb_append_str((&(tsb)), "\n");
+    }
+#line 90 "src/main.vl"
+    fs_write_str(test_file, sb_to_string((&(tsb))));
+#line 92 "src/main.vl"
+    const char* kind_label = ((is_lib) ? ("library") : ("application"));
+#line 93 "src/main.vl"
+    println_str(velo_str_format("[Velo] Initialized %s package '%s' in %s", (const char*)(kind_label), (const char*)(pkg_name), (const char*)(target_dir)));
+#line 94 "src/main.vl"
+    return 0;
+}
+
+#line 98 "src/main.vl"
+int32_t pkg_add_run(int32_t argc, const char** argv) {
+#line 99 "src/main.vl"
+    const char* spec = "";
+#line 100 "src/main.vl"
+    const char* ver_arg = "";
+#line 101 "src/main.vl"
+    const char* manifest_arg = "";
+#line 102 "src/main.vl"
+    const char* local_path = "";
+#line 103 "src/main.vl"
+    const char* git_url = "";
+#line 104 "src/main.vl"
+    const char* git_tag = "";
+#line 105 "src/main.vl"
+    const char* reg_override = "";
+#line 106 "src/main.vl"
+    bool insecure = false;
+#line 108 "src/main.vl"
+    int32_t i = 3;
+#line 109 "src/main.vl"
+    for (int32_t it = 0; ((i < argc)); it++) {
+#line 110 "src/main.vl"
+        const char* arg = argv[i];
+#line 111 "src/main.vl"
+        if (((((arg != NULL && "--local" != NULL) ? (strcmp(arg, "--local") == 0) : (arg == "--local")) || ((arg != NULL && "--path" != NULL) ? (strcmp(arg, "--path") == 0) : (arg == "--path"))) && ((i + 1) < argc))) {
+#line 111 "src/main.vl"
+            local_path = argv[(i + 1)];
+#line 111 "src/main.vl"
+            i += 1;
+        } else
+#line 112 "src/main.vl"
+        if ((((arg != NULL && "--git" != NULL) ? (strcmp(arg, "--git") == 0) : (arg == "--git")) && ((i + 1) < argc))) {
+#line 112 "src/main.vl"
+            git_url = argv[(i + 1)];
+#line 112 "src/main.vl"
+            i += 1;
+        } else
+#line 113 "src/main.vl"
+        if ((((arg != NULL && "--tag" != NULL) ? (strcmp(arg, "--tag") == 0) : (arg == "--tag")) && ((i + 1) < argc))) {
+#line 113 "src/main.vl"
+            git_tag = argv[(i + 1)];
+#line 113 "src/main.vl"
+            i += 1;
+        } else
+#line 114 "src/main.vl"
+        if ((((((arg != NULL && "-m" != NULL) ? (strcmp(arg, "-m") == 0) : (arg == "-m")) || ((arg != NULL && "--manifest" != NULL) ? (strcmp(arg, "--manifest") == 0) : (arg == "--manifest"))) || ((arg != NULL && "--dir" != NULL) ? (strcmp(arg, "--dir") == 0) : (arg == "--dir"))) && ((i + 1) < argc))) {
+#line 114 "src/main.vl"
+            manifest_arg = argv[(i + 1)];
+#line 114 "src/main.vl"
+            i += 1;
+        } else
+#line 115 "src/main.vl"
+        if ((((arg != NULL && "--registry" != NULL) ? (strcmp(arg, "--registry") == 0) : (arg == "--registry")) && ((i + 1) < argc))) {
+#line 115 "src/main.vl"
+            reg_override = argv[(i + 1)];
+#line 115 "src/main.vl"
+            i += 1;
+        } else
+#line 116 "src/main.vl"
+        if (velo_str_starts_with(arg, "--registry=")) {
+#line 116 "src/main.vl"
+            reg_override = copy_slice_to_string(arg, 11, (((usize)strlen(arg)) - 11));
+        } else
+#line 117 "src/main.vl"
+        if (((arg != NULL && "--insecure" != NULL) ? (strcmp(arg, "--insecure") == 0) : (arg == "--insecure"))) {
+#line 117 "src/main.vl"
+            insecure = true;
+        } else
+#line 118 "src/main.vl"
+        if (velo_str_starts_with(arg, "-")) {
+#line 118 "src/main.vl"
+            println_str(velo_str_format("[Velo Error] Unknown flag '%s' in 'pkg add'.", (const char*)(arg)));
+#line 118 "src/main.vl"
+            return 1;
+        } else
+#line 119 "src/main.vl"
+        if (velo_cmp_eq_u_s(((usize)strlen(spec)), 0)) {
+#line 119 "src/main.vl"
+            spec = arg;
+        } else
+#line 120 "src/main.vl"
+        if (((((velo_cmp_eq_u_s(((usize)strlen(ver_arg)), 0) && velo_cmp_eq_u_s(((usize)strlen(local_path)), 0)) && velo_cmp_eq_u_s(((usize)strlen(git_url)), 0)) && (!velo_str_ends_with(arg, ".pkg"))) && (!fs_is_dir(arg)))) {
+#line 121 "src/main.vl"
+            ver_arg = arg;
+        } else
+#line 122 "src/main.vl"
+        if (velo_cmp_eq_u_s(((usize)strlen(manifest_arg)), 0)) {
+#line 123 "src/main.vl"
+            manifest_arg = arg;
+        } else {
+#line 125 "src/main.vl"
+            println_str(velo_str_format("[Velo Error] Unexpected argument '%s' in 'pkg add'.", (const char*)(arg)));
+#line 125 "src/main.vl"
+            return 1;
+        }
+#line 127 "src/main.vl"
+        i += 1;
+        __loop_cont_808: __attribute__((unused));
+    }
+    __loop_break_808: __attribute__((unused));
+#line 130 "src/main.vl"
+    if (velo_cmp_eq_u_s(((usize)strlen(spec)), 0)) {
+#line 131 "src/main.vl"
+        println_str("[Velo Error] 'pkg add' requires a package name.");
+#line 132 "src/main.vl"
+        return 1;
+    }
+#line 135 "src/main.vl"
+    const char* dep_name = spec;
+#line 136 "src/main.vl"
+    size_t slen = ((usize)strlen(spec));
+#line 137 "src/main.vl"
+    size_t at_idx = 0;
+#line 138 "src/main.vl"
+    bool has_at = false;
+#line 139 "src/main.vl"
+    for (int32_t it = 0; ((at_idx < slen)); it++) {
+#line 140 "src/main.vl"
+        if (velo_cmp_eq_u_s(spec[at_idx], '@')) {
+#line 140 "src/main.vl"
+            has_at = true;
+#line 140 "src/main.vl"
+            goto __loop_break_809;
+        }
+#line 141 "src/main.vl"
+        at_idx += 1;
+        __loop_cont_809: __attribute__((unused));
+    }
+    __loop_break_809: __attribute__((unused));
+#line 143 "src/main.vl"
+    if (has_at) {
+#line 144 "src/main.vl"
+        dep_name = copy_slice_to_string(spec, 0, at_idx);
+#line 145 "src/main.vl"
+        const char* spec_ver = copy_slice_to_string(spec, (at_idx + 1), (slen - (at_idx + 1)));
+#line 146 "src/main.vl"
+        if (velo_cmp_eq_u_s(((usize)strlen(ver_arg)), 0)) {
+#line 146 "src/main.vl"
+            ver_arg = spec_ver;
+        }
+    }
+#line 149 "src/main.vl"
+    if ((!pkg_is_valid_ident(dep_name))) {
+#line 150 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Invalid dependency name '%s': must match [a-zA-Z_][a-zA-Z0-9_]*.", (const char*)(dep_name)));
+#line 150 "src/main.vl"
+        return 1;
+    }
+#line 152 "src/main.vl"
+    if ((velo_cmp_gt_u_s(((usize)strlen(local_path)), 0) && velo_cmp_gt_u_s(((usize)strlen(git_url)), 0))) {
+#line 153 "src/main.vl"
+        println_str("[Velo Error] Cannot combine --local/--path with --git.");
+#line 153 "src/main.vl"
+        return 1;
+    }
+#line 156 "src/main.vl"
+    const char* manifest_path = resolve_manifest_path(((velo_cmp_eq_u_s(((usize)strlen(manifest_arg)), 0)) ? ("velo.pkg") : (manifest_arg)));
+#line 157 "src/main.vl"
+    PackageManifest m = manifest_load(manifest_path);
+#line 158 "src/main.vl"
+    if (m.has_error) {
+#line 158 "src/main.vl"
+        println_str(m.error_msg);
+#line 158 "src/main.vl"
+        return 1;
+    }
+#line 160 "src/main.vl"
+    const char* dep_line = "";
+#line 161 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(local_path)), 0)) {
+#line 162 "src/main.vl"
+        dep_line = velo_str_concat(velo_str_concat(velo_str_concat(dep_name, ": local \""), pkg_slash_escape(local_path)), "\"");
+    } else
+#line 163 "src/main.vl"
+    if (velo_cmp_gt_u_s(((usize)strlen(git_url)), 0)) {
+#line 164 "src/main.vl"
+        dep_line = velo_str_concat(velo_str_concat(velo_str_concat(dep_name, ": git \""), git_url), "\"");
+#line 165 "src/main.vl"
+        if (velo_cmp_gt_u_s(((usize)strlen(git_tag)), 0)) {
+#line 165 "src/main.vl"
+            dep_line = velo_str_concat(velo_str_concat(velo_str_concat(dep_line, " @ \""), git_tag), "\"");
+        }
+    } else {
+#line 167 "src/main.vl"
+        const char* req_str = ver_arg;
+#line 168 "src/main.vl"
+        if (velo_cmp_eq_u_s(((usize)strlen(req_str)), 0)) {
+#line 169 "src/main.vl"
+            const char* reg_url = pkg_resolve_registry_url(reg_override);
+#line 170 "src/main.vl"
+            const char* idx_url = velo_str_concat(velo_str_concat(velo_str_concat(reg_url, "/"), dep_name), "/index.json");
+#line 171 "src/main.vl"
+            const char* err_msg = "";
+#line 172 "src/main.vl"
+            const char* idx_body = pkg_fetch_url_to_str(idx_url, insecure, (&(err_msg)));
+#line 173 "src/main.vl"
+            if (velo_cmp_eq_u_s(((usize)strlen(idx_body)), 0)) {
+#line 173 "src/main.vl"
+                println_str(err_msg);
+#line 173 "src/main.vl"
+                return 1;
+            }
+#line 174 "src/main.vl"
+            const char* latest = pkg_pick_latest_version_from_json(idx_body);
+#line 175 "src/main.vl"
+            if (velo_cmp_eq_u_s(((usize)strlen(latest)), 0)) {
+#line 176 "src/main.vl"
+                println_str(velo_str_format("[Velo Error] No valid versions found for package '%s' at '%s'.", (const char*)(dep_name), (const char*)(idx_url)));
+#line 177 "src/main.vl"
+                return 1;
+            }
+#line 179 "src/main.vl"
+            req_str = velo_str_concat("^", latest);
+        } else {
+#line 181 "src/main.vl"
+            SemVerReq req = semver_parse_req(req_str);
+#line 182 "src/main.vl"
+            if ((!req.is_valid)) {
+#line 183 "src/main.vl"
+                println_str(velo_str_concat(velo_str_format("[Velo Error] Invalid semver requirement '%s': ", (const char*)(req_str)), req.error_msg));
+#line 184 "src/main.vl"
+                return 1;
+            }
+        }
+#line 187 "src/main.vl"
+        dep_line = velo_str_concat(velo_str_concat(velo_str_concat(dep_name, ": \""), req_str), "\"");
+    }
+#line 190 "src/main.vl"
+    const char* orig_src = fs_read_to_str(manifest_path);
+#line 191 "src/main.vl"
+    if ((orig_src == NULL)) {
+#line 191 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Failed to read %s", (const char*)(manifest_path)));
+#line 191 "src/main.vl"
+        return 1;
+    }
+#line 192 "src/main.vl"
+    const char* updated_src = pkg_rewrite_deps_text(orig_src, dep_name, dep_line, false);
+#line 193 "src/main.vl"
+    PackageManifest verify_m = manifest_parse(updated_src, manifest_path);
+#line 194 "src/main.vl"
+    if (verify_m.has_error) {
+#line 194 "src/main.vl"
+        println_str(verify_m.error_msg);
+#line 194 "src/main.vl"
+        return 1;
+    }
+#line 195 "src/main.vl"
+    if ((!fs_write_str(manifest_path, updated_src))) {
+#line 196 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Failed to update %s", (const char*)(manifest_path)));
+#line 196 "src/main.vl"
+        return 1;
+    }
+#line 198 "src/main.vl"
+    println_str(velo_str_format("[Velo] Added dependency '%s' to %s", (const char*)(dep_line), (const char*)(manifest_path)));
+#line 199 "src/main.vl"
+    return 0;
+}
+
+#line 203 "src/main.vl"
+int32_t pkg_remove_run(int32_t argc, const char** argv) {
+#line 204 "src/main.vl"
+    if ((argc < 4)) {
+#line 205 "src/main.vl"
+        println_str("[Velo Error] 'pkg remove' requires a dependency name.");
+#line 206 "src/main.vl"
+        return 1;
+    }
+#line 208 "src/main.vl"
+    const char* dep_name = argv[3];
+#line 209 "src/main.vl"
+    const char* m_path = "velo.pkg";
+#line 210 "src/main.vl"
+    if ((argc > 4)) {
+#line 210 "src/main.vl"
+        m_path = argv[4];
+    }
+#line 211 "src/main.vl"
+    m_path = resolve_manifest_path(m_path);
+#line 213 "src/main.vl"
+    PackageManifest m = manifest_load(m_path);
+#line 214 "src/main.vl"
+    if (m.has_error) {
+#line 214 "src/main.vl"
+        println_str(m.error_msg);
+#line 214 "src/main.vl"
+        return 1;
+    }
+#line 215 "src/main.vl"
+    if ((manifest_find_dep((&(m)), dep_name) == NULL)) {
+#line 216 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Dependency '%s' is not listed in %s.", (const char*)(dep_name), (const char*)(m_path)));
+#line 217 "src/main.vl"
+        return 1;
+    }
+#line 219 "src/main.vl"
+    const char* orig_src = fs_read_to_str(m_path);
+#line 220 "src/main.vl"
+    if ((orig_src == NULL)) {
+#line 220 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Failed to read %s", (const char*)(m_path)));
+#line 220 "src/main.vl"
+        return 1;
+    }
+#line 221 "src/main.vl"
+    const char* updated_src = pkg_rewrite_deps_text(orig_src, dep_name, "", true);
+#line 222 "src/main.vl"
+    PackageManifest verify_m = manifest_parse(updated_src, m_path);
+#line 223 "src/main.vl"
+    if (verify_m.has_error) {
+#line 223 "src/main.vl"
+        println_str(verify_m.error_msg);
+#line 223 "src/main.vl"
+        return 1;
+    }
+#line 224 "src/main.vl"
+    if ((!fs_write_str(m_path, updated_src))) {
+#line 225 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Failed to write %s", (const char*)(m_path)));
+#line 225 "src/main.vl"
+        return 1;
+    }
+#line 227 "src/main.vl"
+    println_str(velo_str_format("[Velo] Removed dependency '%s' from %s.", (const char*)(dep_name), (const char*)(m_path)));
+#line 228 "src/main.vl"
+    return 0;
+}
+
+#line 17 "src/main.vl"
+const char* parse_pkg_args(int32_t argc, const char** argv, bool* out_insecure, const char** out_reg) {
+#line 18 "src/main.vl"
+    const char* m_path = "";
+#line 19 "src/main.vl"
+    out_insecure[0] = false;
+#line 20 "src/main.vl"
+    out_reg[0] = "";
+#line 21 "src/main.vl"
+    int32_t i = 3;
+#line 22 "src/main.vl"
+    for (int32_t it = 0; ((i < argc)); it++) {
+#line 23 "src/main.vl"
+        const char* arg = argv[i];
+#line 24 "src/main.vl"
+        if (((arg != NULL && "--insecure" != NULL) ? (strcmp(arg, "--insecure") == 0) : (arg == "--insecure"))) {
+#line 25 "src/main.vl"
+            out_insecure[0] = true;
+        } else
+#line 26 "src/main.vl"
+        if ((((arg != NULL && "--registry" != NULL) ? (strcmp(arg, "--registry") == 0) : (arg == "--registry")) && ((i + 1) < argc))) {
+#line 27 "src/main.vl"
+            out_reg[0] = argv[(i + 1)];
+#line 28 "src/main.vl"
+            i += 1;
+        } else
+#line 29 "src/main.vl"
+        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 11) && velo_str_starts_with(arg, "--registry="))) {
+#line 30 "src/main.vl"
+            out_reg[0] = copy_slice_to_string(arg, 11, (((usize)strlen(arg)) - 11));
+        } else
+#line 31 "src/main.vl"
+        if ((velo_cmp_eq_u_s(((usize)strlen(m_path)), 0) && (!velo_str_starts_with(arg, "--")))) {
+#line 32 "src/main.vl"
+            m_path = arg;
+        }
+#line 34 "src/main.vl"
+        i += 1;
+        __loop_cont_810: __attribute__((unused));
+    }
+    __loop_break_810: __attribute__((unused));
+#line 36 "src/main.vl"
+    if (velo_cmp_eq_u_s(((usize)strlen(m_path)), 0)) {
+#line 36 "src/main.vl"
+        m_path = "velo.pkg";
+    }
+#line 37 "src/main.vl"
+    return resolve_manifest_path(m_path);
+}
+
+#line 41 "src/main.vl"
+const char* resolve_default_output_exe(const char* m_dir, const char* pkg_name) {
+#line 42 "src/main.vl"
+    const char* bin_dir = path_join_str(m_dir, "bin");
+#line 43 "src/main.vl"
+    StringBuilder name_sb = create_sb(64);
+#line 44 "src/main.vl"
+    sb_append_str((&(name_sb)), pkg_name);
+#line 45 "src/main.vl"
+    sb_append_str((&(name_sb)), ".exe");
+#line 46 "src/main.vl"
+    const char* exe_name = sb_to_string((&(name_sb)));
+#line 47 "src/main.vl"
+    if (fs_is_dir(bin_dir)) {
+#line 48 "src/main.vl"
         return path_join_str(bin_dir, exe_name);
     }
-#line 80 "src/main.vl"
+#line 50 "src/main.vl"
     return path_join_str(m_dir, exe_name);
 }
 
-#line 84 "src/main.vl"
+#line 54 "src/main.vl"
 int32_t handle_pkg_command(int32_t argc, const char** argv, bool unsafe_index) {
-#line 85 "src/main.vl"
+#line 55 "src/main.vl"
     const char* sub_cmd = "check";
-#line 86 "src/main.vl"
+#line 56 "src/main.vl"
     if ((argc > 2)) {
-#line 87 "src/main.vl"
+#line 57 "src/main.vl"
         sub_cmd = argv[2];
     }
-#line 90 "src/main.vl"
+#line 60 "src/main.vl"
     if (((((sub_cmd != NULL && "help" != NULL) ? (strcmp(sub_cmd, "help") == 0) : (sub_cmd == "help")) || ((sub_cmd != NULL && "--help" != NULL) ? (strcmp(sub_cmd, "--help") == 0) : (sub_cmd == "--help"))) || ((sub_cmd != NULL && "-h" != NULL) ? (strcmp(sub_cmd, "-h") == 0) : (sub_cmd == "-h")))) {
-#line 91 "src/main.vl"
-        println_str("Usage:");
-#line 92 "src/main.vl"
-        println_str("  velo pkg check [path]              Validate a velo.pkg manifest and verify velo.lock");
-#line 93 "src/main.vl"
-        println_str("  velo pkg lock [path]               Generate or update velo.lock with dependency hashes");
-#line 94 "src/main.vl"
-        println_str("  velo pkg install [path]            Install and verify dependencies against velo.lock");
-#line 95 "src/main.vl"
-        println_str("  velo pkg update [path]             Update dependencies and regenerate velo.lock");
-#line 96 "src/main.vl"
-        println_str("  velo pkg tree [path]               Display dependency tree");
-#line 97 "src/main.vl"
-        println_str("  velo pkg verify [path]             Verify dependencies and report drift (read-only)");
-#line 98 "src/main.vl"
-        println_str("  velo pkg publish [path]            Package and generate registry index entry to paste");
-#line 99 "src/main.vl"
-        println_str("  velo pkg build [path] [-o <bin>]   Build project defined by velo.pkg");
-#line 100 "src/main.vl"
-        println_str("  velo pkg run [path] [-- args...]   Build and run project defined by velo.pkg");
-#line 101 "src/main.vl"
+#line 61 "src/main.vl"
+        pkg_print_usage();
+#line 62 "src/main.vl"
         return 0;
     }
-#line 104 "src/main.vl"
+#line 65 "src/main.vl"
+    if (((sub_cmd != NULL && "init" != NULL) ? (strcmp(sub_cmd, "init") == 0) : (sub_cmd == "init"))) {
+#line 66 "src/main.vl"
+        return pkg_init_run(argc, argv);
+    }
+#line 69 "src/main.vl"
+    if (((sub_cmd != NULL && "add" != NULL) ? (strcmp(sub_cmd, "add") == 0) : (sub_cmd == "add"))) {
+#line 70 "src/main.vl"
+        return pkg_add_run(argc, argv);
+    }
+#line 73 "src/main.vl"
+    if (((sub_cmd != NULL && "remove" != NULL) ? (strcmp(sub_cmd, "remove") == 0) : (sub_cmd == "remove"))) {
+#line 74 "src/main.vl"
+        return pkg_remove_run(argc, argv);
+    }
+#line 77 "src/main.vl"
+    if (((sub_cmd != NULL && "search" != NULL) ? (strcmp(sub_cmd, "search") == 0) : (sub_cmd == "search"))) {
+#line 78 "src/main.vl"
+        return pkg_search_run(argc, argv);
+    }
+#line 81 "src/main.vl"
+    if (((sub_cmd != NULL && "test" != NULL) ? (strcmp(sub_cmd, "test") == 0) : (sub_cmd == "test"))) {
+#line 82 "src/main.vl"
+        return pkg_test_run(argc, argv, unsafe_index);
+    }
+#line 85 "src/main.vl"
     if (((sub_cmd != NULL && "check" != NULL) ? (strcmp(sub_cmd, "check") == 0) : (sub_cmd == "check"))) {
-#line 105 "src/main.vl"
+#line 86 "src/main.vl"
         const char* m_path = "velo.pkg";
-#line 106 "src/main.vl"
+#line 87 "src/main.vl"
         if ((argc > 3)) {
-#line 107 "src/main.vl"
+#line 88 "src/main.vl"
             m_path = argv[3];
         }
-#line 109 "src/main.vl"
+#line 90 "src/main.vl"
         m_path = resolve_manifest_path(m_path);
-#line 110 "src/main.vl"
+#line 91 "src/main.vl"
         PackageManifest m = manifest_load(m_path);
-#line 111 "src/main.vl"
+#line 92 "src/main.vl"
         if (m.has_error) {
-#line 112 "src/main.vl"
+#line 93 "src/main.vl"
             println_str(m.error_msg);
-#line 113 "src/main.vl"
+#line 94 "src/main.vl"
             return 1;
         }
-#line 115 "src/main.vl"
+#line 96 "src/main.vl"
         const char* m_dir = path_dirname_to_str(m_path);
-#line 116 "src/main.vl"
+#line 97 "src/main.vl"
         const char* lock_path = path_join_str(m_dir, "velo.lock");
-#line 117 "src/main.vl"
+#line 98 "src/main.vl"
         if (fs_exists(lock_path)) {
-#line 118 "src/main.vl"
+#line 99 "src/main.vl"
             LockFile lock = lockfile_load(lock_path);
-#line 119 "src/main.vl"
+#line 100 "src/main.vl"
             if (lock.has_error) {
-#line 120 "src/main.vl"
+#line 101 "src/main.vl"
                 println_str(lock.error_msg);
-#line 121 "src/main.vl"
+#line 102 "src/main.vl"
                 return 1;
             }
-#line 123 "src/main.vl"
+#line 104 "src/main.vl"
             if ((!verify_lockfile_integrity((&(m)), m_dir, (&(lock))))) {
-#line 124 "src/main.vl"
+#line 105 "src/main.vl"
                 return 1;
             }
-#line 126 "src/main.vl"
+#line 107 "src/main.vl"
             println_str(velo_str_format("[Velo] Verified velo.lock checksums (%lld dependencies).", (long long)(m.dep_count)));
         }
-#line 128 "src/main.vl"
+#line 109 "src/main.vl"
         print_str("[Velo] Valid package manifest: ");
-#line 129 "src/main.vl"
+#line 110 "src/main.vl"
         print_str(m.pkg.name);
-#line 130 "src/main.vl"
+#line 111 "src/main.vl"
         print_str(" v");
-#line 131 "src/main.vl"
+#line 112 "src/main.vl"
         print_str(m.pkg.version);
-#line 132 "src/main.vl"
+#line 113 "src/main.vl"
         print_str(" (");
-#line 133 "src/main.vl"
+#line 114 "src/main.vl"
         print_str(m.pkg.entry);
-#line 134 "src/main.vl"
+#line 115 "src/main.vl"
         println_str(")");
-#line 135 "src/main.vl"
+#line 116 "src/main.vl"
         return 0;
     }
-#line 138 "src/main.vl"
+#line 119 "src/main.vl"
     if (((sub_cmd != NULL && "lock" != NULL) ? (strcmp(sub_cmd, "lock") == 0) : (sub_cmd == "lock"))) {
-#line 139 "src/main.vl"
+#line 120 "src/main.vl"
         bool insecure = false;
-#line 140 "src/main.vl"
+#line 121 "src/main.vl"
         const char* reg_override = "";
-#line 141 "src/main.vl"
+#line 122 "src/main.vl"
         const char* m_path = parse_pkg_args(argc, argv, (&(insecure)), (&(reg_override)));
-#line 142 "src/main.vl"
+#line 123 "src/main.vl"
         PackageManifest m = manifest_load(m_path);
-#line 143 "src/main.vl"
+#line 124 "src/main.vl"
         if (m.has_error) {
-#line 143 "src/main.vl"
+#line 124 "src/main.vl"
             println_str(m.error_msg);
-#line 143 "src/main.vl"
+#line 124 "src/main.vl"
             return 1;
         }
-#line 144 "src/main.vl"
+#line 125 "src/main.vl"
         const char* m_dir = path_dirname_to_str(m_path);
-#line 145 "src/main.vl"
+#line 126 "src/main.vl"
         if ((!install_all_dependencies((&(m)), m_dir, insecure, reg_override))) {
-#line 146 "src/main.vl"
+#line 127 "src/main.vl"
             return 1;
         }
-#line 148 "src/main.vl"
+#line 129 "src/main.vl"
         LockFile lock = generate_lockfile_from_manifest((&(m)), m_dir);
-#line 149 "src/main.vl"
+#line 130 "src/main.vl"
         const char* lock_text = lockfile_serialize((&(lock)));
-#line 150 "src/main.vl"
+#line 131 "src/main.vl"
         const char* lock_path = path_join_str(m_dir, "velo.lock");
-#line 151 "src/main.vl"
+#line 132 "src/main.vl"
         if ((!fs_write_str(lock_path, lock_text))) {
-#line 152 "src/main.vl"
+#line 133 "src/main.vl"
             println_str(velo_str_format("[Velo Error] Failed to write lockfile: %s", (const char*)(lock_path)));
-#line 153 "src/main.vl"
+#line 134 "src/main.vl"
+            return 1;
+        }
+#line 136 "src/main.vl"
+        println_str(velo_str_format("[Velo] Successfully generated velo.lock with %lld dependencies.", (long long)(lock.count)));
+#line 137 "src/main.vl"
+        return 0;
+    }
+#line 140 "src/main.vl"
+    if (((sub_cmd != NULL && "install" != NULL) ? (strcmp(sub_cmd, "install") == 0) : (sub_cmd == "install"))) {
+#line 141 "src/main.vl"
+        bool insecure = false;
+#line 142 "src/main.vl"
+        const char* reg_override = "";
+#line 143 "src/main.vl"
+        const char* m_path = parse_pkg_args(argc, argv, (&(insecure)), (&(reg_override)));
+#line 144 "src/main.vl"
+        PackageManifest m = manifest_load(m_path);
+#line 145 "src/main.vl"
+        if (m.has_error) {
+#line 145 "src/main.vl"
+            println_str(m.error_msg);
+#line 145 "src/main.vl"
+            return 1;
+        }
+#line 146 "src/main.vl"
+        const char* m_dir = path_dirname_to_str(m_path);
+#line 147 "src/main.vl"
+        const char* lock_path = path_join_str(m_dir, "velo.lock");
+#line 150 "src/main.vl"
+        if ((!install_all_dependencies((&(m)), m_dir, insecure, reg_override))) {
+#line 151 "src/main.vl"
             return 1;
         }
 #line 155 "src/main.vl"
-        println_str(velo_str_format("[Velo] Successfully generated velo.lock with %lld dependencies.", (long long)(lock.count)));
-#line 156 "src/main.vl"
-        return 0;
-    }
-#line 159 "src/main.vl"
-    if (((sub_cmd != NULL && "install" != NULL) ? (strcmp(sub_cmd, "install") == 0) : (sub_cmd == "install"))) {
-#line 160 "src/main.vl"
-        bool insecure = false;
-#line 161 "src/main.vl"
-        const char* reg_override = "";
-#line 162 "src/main.vl"
-        const char* m_path = parse_pkg_args(argc, argv, (&(insecure)), (&(reg_override)));
-#line 163 "src/main.vl"
-        PackageManifest m = manifest_load(m_path);
-#line 164 "src/main.vl"
-        if (m.has_error) {
-#line 164 "src/main.vl"
-            println_str(m.error_msg);
-#line 164 "src/main.vl"
-            return 1;
-        }
-#line 165 "src/main.vl"
-        const char* m_dir = path_dirname_to_str(m_path);
-#line 166 "src/main.vl"
-        const char* lock_path = path_join_str(m_dir, "velo.lock");
-#line 169 "src/main.vl"
-        if ((!install_all_dependencies((&(m)), m_dir, insecure, reg_override))) {
-#line 170 "src/main.vl"
-            return 1;
-        }
-#line 174 "src/main.vl"
         if ((!fs_exists(lock_path))) {
-#line 175 "src/main.vl"
+#line 156 "src/main.vl"
             LockFile lock = generate_lockfile_from_manifest((&(m)), m_dir);
-#line 176 "src/main.vl"
+#line 157 "src/main.vl"
             const char* lock_text = lockfile_serialize((&(lock)));
-#line 177 "src/main.vl"
+#line 158 "src/main.vl"
             if ((!fs_write_str(lock_path, lock_text))) {
-#line 178 "src/main.vl"
+#line 159 "src/main.vl"
                 println_str(velo_str_format("[Velo Error] Failed to write lockfile: %s", (const char*)(lock_path)));
-#line 179 "src/main.vl"
+#line 160 "src/main.vl"
                 return 1;
             }
-#line 181 "src/main.vl"
+#line 162 "src/main.vl"
             println_str(velo_str_format("[Velo] Created velo.lock with %lld dependencies.", (long long)(lock.count)));
-#line 182 "src/main.vl"
+#line 163 "src/main.vl"
             println_str("[Velo] All dependencies installed and locked successfully.");
-#line 183 "src/main.vl"
+#line 164 "src/main.vl"
             return 0;
         }
-#line 187 "src/main.vl"
+#line 168 "src/main.vl"
         LockFile lock = lockfile_load(lock_path);
-#line 188 "src/main.vl"
+#line 169 "src/main.vl"
         if (lock.has_error) {
-#line 188 "src/main.vl"
+#line 169 "src/main.vl"
             println_str(lock.error_msg);
-#line 188 "src/main.vl"
+#line 169 "src/main.vl"
+            return 1;
+        }
+#line 170 "src/main.vl"
+        if ((!verify_lockfile_integrity((&(m)), m_dir, (&(lock))))) {
+#line 171 "src/main.vl"
+            return 1;
+        }
+#line 173 "src/main.vl"
+        println_str(velo_str_format("[Velo] All %lld dependencies verified against velo.lock.", (long long)(m.dep_count)));
+#line 174 "src/main.vl"
+        println_str("[Velo] Dependencies installation complete.");
+#line 175 "src/main.vl"
+        return 0;
+    }
+#line 178 "src/main.vl"
+    if (((sub_cmd != NULL && "update" != NULL) ? (strcmp(sub_cmd, "update") == 0) : (sub_cmd == "update"))) {
+#line 179 "src/main.vl"
+        bool insecure = false;
+#line 180 "src/main.vl"
+        const char* reg_override = "";
+#line 181 "src/main.vl"
+        const char* m_path = parse_pkg_args(argc, argv, (&(insecure)), (&(reg_override)));
+#line 182 "src/main.vl"
+        PackageManifest m = manifest_load(m_path);
+#line 183 "src/main.vl"
+        if (m.has_error) {
+#line 183 "src/main.vl"
+            println_str(m.error_msg);
+#line 183 "src/main.vl"
+            return 1;
+        }
+#line 184 "src/main.vl"
+        const char* m_dir = path_dirname_to_str(m_path);
+#line 186 "src/main.vl"
+        if ((!install_all_dependencies((&(m)), m_dir, insecure, reg_override))) {
+#line 187 "src/main.vl"
             return 1;
         }
 #line 189 "src/main.vl"
-        if ((!verify_lockfile_integrity((&(m)), m_dir, (&(lock))))) {
-#line 190 "src/main.vl"
-            return 1;
-        }
-#line 192 "src/main.vl"
-        println_str(velo_str_format("[Velo] All %lld dependencies verified against velo.lock.", (long long)(m.dep_count)));
-#line 193 "src/main.vl"
-        println_str("[Velo] Dependencies installation complete.");
-#line 194 "src/main.vl"
-        return 0;
-    }
-#line 197 "src/main.vl"
-    if (((sub_cmd != NULL && "update" != NULL) ? (strcmp(sub_cmd, "update") == 0) : (sub_cmd == "update"))) {
-#line 198 "src/main.vl"
-        bool insecure = false;
-#line 199 "src/main.vl"
-        const char* reg_override = "";
-#line 200 "src/main.vl"
-        const char* m_path = parse_pkg_args(argc, argv, (&(insecure)), (&(reg_override)));
-#line 201 "src/main.vl"
-        PackageManifest m = manifest_load(m_path);
-#line 202 "src/main.vl"
-        if (m.has_error) {
-#line 202 "src/main.vl"
-            println_str(m.error_msg);
-#line 202 "src/main.vl"
-            return 1;
-        }
-#line 203 "src/main.vl"
-        const char* m_dir = path_dirname_to_str(m_path);
-#line 205 "src/main.vl"
-        if ((!install_all_dependencies((&(m)), m_dir, insecure, reg_override))) {
-#line 206 "src/main.vl"
-            return 1;
-        }
-#line 208 "src/main.vl"
         LockFile lock = generate_lockfile_from_manifest((&(m)), m_dir);
-#line 209 "src/main.vl"
+#line 190 "src/main.vl"
         const char* lock_text = lockfile_serialize((&(lock)));
-#line 210 "src/main.vl"
+#line 191 "src/main.vl"
         const char* lock_path = path_join_str(m_dir, "velo.lock");
-#line 211 "src/main.vl"
+#line 192 "src/main.vl"
         if ((!fs_write_str(lock_path, lock_text))) {
-#line 212 "src/main.vl"
+#line 193 "src/main.vl"
             println_str(velo_str_format("[Velo Error] Failed to write lockfile: %s", (const char*)(lock_path)));
-#line 213 "src/main.vl"
+#line 194 "src/main.vl"
             return 1;
         }
-#line 215 "src/main.vl"
+#line 196 "src/main.vl"
         println_str(velo_str_format("[Velo] Successfully updated velo.lock with %lld dependencies.", (long long)(lock.count)));
-#line 216 "src/main.vl"
+#line 197 "src/main.vl"
         return 0;
     }
-#line 219 "src/main.vl"
+#line 200 "src/main.vl"
     if (((sub_cmd != NULL && "tree" != NULL) ? (strcmp(sub_cmd, "tree") == 0) : (sub_cmd == "tree"))) {
-#line 220 "src/main.vl"
+#line 201 "src/main.vl"
         const char* m_path = "velo.pkg";
-#line 221 "src/main.vl"
+#line 202 "src/main.vl"
         if ((argc > 3)) {
-#line 222 "src/main.vl"
+#line 203 "src/main.vl"
             m_path = argv[3];
         }
-#line 224 "src/main.vl"
+#line 205 "src/main.vl"
         return pkg_tree_run(resolve_manifest_path(m_path));
     }
-#line 227 "src/main.vl"
+#line 208 "src/main.vl"
     if (((sub_cmd != NULL && "verify" != NULL) ? (strcmp(sub_cmd, "verify") == 0) : (sub_cmd == "verify"))) {
-#line 228 "src/main.vl"
+#line 209 "src/main.vl"
         const char* m_path = "velo.pkg";
-#line 229 "src/main.vl"
+#line 210 "src/main.vl"
         if ((argc > 3)) {
-#line 230 "src/main.vl"
+#line 211 "src/main.vl"
             m_path = argv[3];
         }
-#line 232 "src/main.vl"
+#line 213 "src/main.vl"
         return pkg_verify_run(resolve_manifest_path(m_path));
     }
-#line 235 "src/main.vl"
+#line 216 "src/main.vl"
     if (((sub_cmd != NULL && "publish" != NULL) ? (strcmp(sub_cmd, "publish") == 0) : (sub_cmd == "publish"))) {
-#line 236 "src/main.vl"
+#line 217 "src/main.vl"
         return pkg_publish_run(argc, argv);
     }
-#line 239 "src/main.vl"
+#line 220 "src/main.vl"
     if ((((sub_cmd != NULL && "build" != NULL) ? (strcmp(sub_cmd, "build") == 0) : (sub_cmd == "build")) || ((sub_cmd != NULL && "run" != NULL) ? (strcmp(sub_cmd, "run") == 0) : (sub_cmd == "run")))) {
-#line 240 "src/main.vl"
+#line 221 "src/main.vl"
         const char* manifest_path = "";
-#line 241 "src/main.vl"
+#line 222 "src/main.vl"
         const char* output_exe = "";
-#line 242 "src/main.vl"
+#line 223 "src/main.vl"
         const char* cc = "gcc";
-#line 243 "src/main.vl"
+#line 224 "src/main.vl"
         bool debug_mode = false;
-#line 244 "src/main.vl"
+#line 225 "src/main.vl"
         bool release_mode = false;
-#line 245 "src/main.vl"
+#line 226 "src/main.vl"
         const char* opt_level = "";
-#line 246 "src/main.vl"
+#line 227 "src/main.vl"
         StringBuilder linker_sb = create_sb(256);
-#line 247 "src/main.vl"
+#line 228 "src/main.vl"
         StringBuilder run_args_sb = create_sb(256);
-#line 248 "src/main.vl"
+#line 229 "src/main.vl"
         bool after_double_dash = false;
-#line 250 "src/main.vl"
+#line 231 "src/main.vl"
         int32_t i = 3;
-#line 251 "src/main.vl"
+#line 232 "src/main.vl"
         for (int32_t it = 0; ((i < argc)); it++) {
-#line 252 "src/main.vl"
+#line 233 "src/main.vl"
             const char* arg = argv[i];
-#line 253 "src/main.vl"
+#line 234 "src/main.vl"
             if (after_double_dash) {
-#line 254 "src/main.vl"
+#line 235 "src/main.vl"
                 if (velo_cmp_gt_u_s(run_args_sb.len, 0)) {
-#line 254 "src/main.vl"
+#line 235 "src/main.vl"
                     sb_append_char((&(run_args_sb)), ' ');
                 }
-#line 255 "src/main.vl"
+#line 236 "src/main.vl"
                 sb_append_str((&(run_args_sb)), arg);
             } else
-#line 256 "src/main.vl"
+#line 237 "src/main.vl"
             if (((arg != NULL && "--" != NULL) ? (strcmp(arg, "--") == 0) : (arg == "--"))) {
-#line 257 "src/main.vl"
+#line 238 "src/main.vl"
                 after_double_dash = true;
             } else
-#line 258 "src/main.vl"
+#line 239 "src/main.vl"
             if ((((arg != NULL && "--cc" != NULL) ? (strcmp(arg, "--cc") == 0) : (arg == "--cc")) && ((i + 1) < argc))) {
-#line 259 "src/main.vl"
+#line 240 "src/main.vl"
                 cc = argv[(i + 1)];
+#line 241 "src/main.vl"
+                i += 1;
+            } else
+#line 242 "src/main.vl"
+            if ((((((velo_cmp_gt_u_s(((usize)strlen(arg)), 5) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], '-')) && velo_cmp_eq_u_s(arg[2], 'c')) && velo_cmp_eq_u_s(arg[3], 'c')) && velo_cmp_eq_u_s(arg[4], '='))) {
+#line 243 "src/main.vl"
+                cc = copy_slice_to_string(arg, 5, (((usize)strlen(arg)) - 5));
+            } else
+#line 244 "src/main.vl"
+            if ((((arg != NULL && "-o" != NULL) ? (strcmp(arg, "-o") == 0) : (arg == "-o")) && ((i + 1) < argc))) {
+#line 245 "src/main.vl"
+                output_exe = argv[(i + 1)];
+#line 246 "src/main.vl"
+                i += 1;
+            } else
+#line 247 "src/main.vl"
+            if (((arg != NULL && "--debug" != NULL) ? (strcmp(arg, "--debug") == 0) : (arg == "--debug"))) {
+#line 248 "src/main.vl"
+                debug_mode = true;
+            } else
+#line 249 "src/main.vl"
+            if (((arg != NULL && "--release" != NULL) ? (strcmp(arg, "--release") == 0) : (arg == "--release"))) {
+#line 250 "src/main.vl"
+                release_mode = true;
+            } else
+#line 251 "src/main.vl"
+            if ((((arg != NULL && "-O" != NULL) ? (strcmp(arg, "-O") == 0) : (arg == "-O")) && ((i + 1) < argc))) {
+#line 252 "src/main.vl"
+                opt_level = argv[(i + 1)];
+#line 253 "src/main.vl"
+                i += 1;
+            } else
+#line 254 "src/main.vl"
+            if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'O'))) {
+#line 255 "src/main.vl"
+                opt_level = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
+            } else
+#line 256 "src/main.vl"
+            if ((((arg != NULL && "-l" != NULL) ? (strcmp(arg, "-l") == 0) : (arg == "-l")) && ((i + 1) < argc))) {
+#line 257 "src/main.vl"
+                if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
+#line 257 "src/main.vl"
+                    sb_append_char((&(linker_sb)), ' ');
+                }
+#line 258 "src/main.vl"
+                sb_append_str((&(linker_sb)), "-l");
+#line 259 "src/main.vl"
+                sb_append_str((&(linker_sb)), argv[(i + 1)]);
 #line 260 "src/main.vl"
                 i += 1;
             } else
 #line 261 "src/main.vl"
-            if ((((((velo_cmp_gt_u_s(((usize)strlen(arg)), 5) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], '-')) && velo_cmp_eq_u_s(arg[2], 'c')) && velo_cmp_eq_u_s(arg[3], 'c')) && velo_cmp_eq_u_s(arg[4], '='))) {
-#line 262 "src/main.vl"
-                cc = copy_slice_to_string(arg, 5, (((usize)strlen(arg)) - 5));
-            } else
-#line 263 "src/main.vl"
-            if ((((arg != NULL && "-o" != NULL) ? (strcmp(arg, "-o") == 0) : (arg == "-o")) && ((i + 1) < argc))) {
-#line 264 "src/main.vl"
-                output_exe = argv[(i + 1)];
-#line 265 "src/main.vl"
-                i += 1;
-            } else
-#line 266 "src/main.vl"
-            if (((arg != NULL && "--debug" != NULL) ? (strcmp(arg, "--debug") == 0) : (arg == "--debug"))) {
-#line 267 "src/main.vl"
-                debug_mode = true;
-            } else
-#line 268 "src/main.vl"
-            if (((arg != NULL && "--release" != NULL) ? (strcmp(arg, "--release") == 0) : (arg == "--release"))) {
-#line 269 "src/main.vl"
-                release_mode = true;
-            } else
-#line 270 "src/main.vl"
-            if ((((arg != NULL && "-O" != NULL) ? (strcmp(arg, "-O") == 0) : (arg == "-O")) && ((i + 1) < argc))) {
-#line 271 "src/main.vl"
-                opt_level = argv[(i + 1)];
-#line 272 "src/main.vl"
-                i += 1;
-            } else
-#line 273 "src/main.vl"
-            if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'O'))) {
-#line 274 "src/main.vl"
-                opt_level = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
-            } else
-#line 275 "src/main.vl"
-            if ((((arg != NULL && "-l" != NULL) ? (strcmp(arg, "-l") == 0) : (arg == "-l")) && ((i + 1) < argc))) {
-#line 276 "src/main.vl"
-                if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 276 "src/main.vl"
-                    sb_append_char((&(linker_sb)), ' ');
-                }
-#line 277 "src/main.vl"
-                sb_append_str((&(linker_sb)), "-l");
-#line 278 "src/main.vl"
-                sb_append_str((&(linker_sb)), argv[(i + 1)]);
-#line 279 "src/main.vl"
-                i += 1;
-            } else
-#line 280 "src/main.vl"
             if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'l'))) {
-#line 281 "src/main.vl"
+#line 262 "src/main.vl"
                 if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 281 "src/main.vl"
+#line 262 "src/main.vl"
                     sb_append_char((&(linker_sb)), ' ');
                 }
-#line 282 "src/main.vl"
+#line 263 "src/main.vl"
                 sb_append_str((&(linker_sb)), arg);
             } else
-#line 283 "src/main.vl"
+#line 264 "src/main.vl"
             if ((((arg != NULL && "-L" != NULL) ? (strcmp(arg, "-L") == 0) : (arg == "-L")) && ((i + 1) < argc))) {
-#line 284 "src/main.vl"
+#line 265 "src/main.vl"
                 if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 284 "src/main.vl"
+#line 265 "src/main.vl"
                     sb_append_char((&(linker_sb)), ' ');
                 }
-#line 285 "src/main.vl"
+#line 266 "src/main.vl"
                 sb_append_str((&(linker_sb)), "-L");
-#line 286 "src/main.vl"
+#line 267 "src/main.vl"
                 sb_append_str((&(linker_sb)), quote_path(path_to_native_str(argv[(i + 1)])));
-#line 287 "src/main.vl"
+#line 268 "src/main.vl"
                 i += 1;
             } else
-#line 288 "src/main.vl"
+#line 269 "src/main.vl"
             if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'L'))) {
-#line 289 "src/main.vl"
+#line 270 "src/main.vl"
                 if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 289 "src/main.vl"
+#line 270 "src/main.vl"
                     sb_append_char((&(linker_sb)), ' ');
                 }
-#line 290 "src/main.vl"
+#line 271 "src/main.vl"
                 sb_append_str((&(linker_sb)), "-L");
-#line 291 "src/main.vl"
+#line 272 "src/main.vl"
                 const char* raw_arg = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
-#line 292 "src/main.vl"
+#line 273 "src/main.vl"
                 sb_append_str((&(linker_sb)), quote_path(path_to_native_str(raw_arg)));
             } else
-#line 293 "src/main.vl"
+#line 274 "src/main.vl"
             if (((((arg != NULL && "--unsafe-shelf-index" != NULL) ? (strcmp(arg, "--unsafe-shelf-index") != 0) : (arg != "--unsafe-shelf-index")) && ((arg != NULL && "--unsafe-array-index" != NULL) ? (strcmp(arg, "--unsafe-array-index") != 0) : (arg != "--unsafe-array-index"))) && ((arg != NULL && "--unsafe-index" != NULL) ? (strcmp(arg, "--unsafe-index") != 0) : (arg != "--unsafe-index")))) {
-#line 294 "src/main.vl"
+#line 275 "src/main.vl"
                 if (velo_cmp_eq_u_s(((usize)strlen(manifest_path)), 0)) {
-#line 295 "src/main.vl"
+#line 276 "src/main.vl"
                     bool is_pkg_file = (fs_is_file(arg) || velo_str_ends_with(arg, ".pkg"));
-#line 296 "src/main.vl"
+#line 277 "src/main.vl"
                     bool is_dir = fs_is_dir(arg);
-#line 297 "src/main.vl"
+#line 278 "src/main.vl"
                     if (((is_pkg_file || is_dir) || (!fs_exists("velo.pkg")))) {
-#line 298 "src/main.vl"
+#line 279 "src/main.vl"
                         manifest_path = arg;
                     } else {
-#line 300 "src/main.vl"
+#line 281 "src/main.vl"
                         manifest_path = "velo.pkg";
-#line 301 "src/main.vl"
+#line 282 "src/main.vl"
                         if (velo_cmp_gt_u_s(run_args_sb.len, 0)) {
-#line 301 "src/main.vl"
+#line 282 "src/main.vl"
                             sb_append_char((&(run_args_sb)), ' ');
                         }
-#line 302 "src/main.vl"
+#line 283 "src/main.vl"
                         sb_append_str((&(run_args_sb)), arg);
                     }
                 } else {
-#line 305 "src/main.vl"
+#line 286 "src/main.vl"
                     if (velo_cmp_gt_u_s(run_args_sb.len, 0)) {
-#line 305 "src/main.vl"
+#line 286 "src/main.vl"
                         sb_append_char((&(run_args_sb)), ' ');
                     }
-#line 306 "src/main.vl"
+#line 287 "src/main.vl"
                     sb_append_str((&(run_args_sb)), arg);
                 }
             }
-#line 309 "src/main.vl"
+#line 290 "src/main.vl"
             i += 1;
-            __loop_cont_781: __attribute__((unused));
+            __loop_cont_811: __attribute__((unused));
         }
-        __loop_break_781: __attribute__((unused));
-#line 312 "src/main.vl"
+        __loop_break_811: __attribute__((unused));
+#line 293 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(manifest_path)), 0)) {
-#line 313 "src/main.vl"
+#line 294 "src/main.vl"
             manifest_path = "velo.pkg";
         }
-#line 315 "src/main.vl"
+#line 296 "src/main.vl"
         manifest_path = resolve_manifest_path(manifest_path);
-#line 317 "src/main.vl"
+#line 298 "src/main.vl"
         if (((((cc != NULL && "gcc" != NULL) ? (strcmp(cc, "gcc") != 0) : (cc != "gcc")) && ((cc != NULL && "cl" != NULL) ? (strcmp(cc, "cl") != 0) : (cc != "cl"))) && ((cc != NULL && "clang" != NULL) ? (strcmp(cc, "clang") != 0) : (cc != "clang")))) {
-#line 318 "src/main.vl"
+#line 299 "src/main.vl"
             println_str(velo_str_format("[Velo Error] Unknown C compiler backend '%s'. Expected 'gcc', 'clang', or 'cl'.", (const char*)(cc)));
-#line 319 "src/main.vl"
+#line 300 "src/main.vl"
             return 1;
         }
-#line 321 "src/main.vl"
+#line 302 "src/main.vl"
         if ((debug_mode && release_mode)) {
-#line 322 "src/main.vl"
+#line 303 "src/main.vl"
             println_str("[Velo Error] Cannot specify both --debug and --release");
-#line 323 "src/main.vl"
+#line 304 "src/main.vl"
             return 1;
         }
-#line 326 "src/main.vl"
+#line 307 "src/main.vl"
         PackageManifest m = manifest_load(manifest_path);
-#line 327 "src/main.vl"
+#line 308 "src/main.vl"
         if (m.has_error) {
-#line 328 "src/main.vl"
+#line 309 "src/main.vl"
             println_str(m.error_msg);
-#line 329 "src/main.vl"
+#line 310 "src/main.vl"
             return 1;
         }
-#line 332 "src/main.vl"
+#line 313 "src/main.vl"
         const char* m_dir = path_dirname_to_str(manifest_path);
-#line 333 "src/main.vl"
+#line 314 "src/main.vl"
         const char* entry_path = path_join_str(m_dir, m.pkg.entry);
-#line 334 "src/main.vl"
+#line 315 "src/main.vl"
         if ((!fs_exists(entry_path))) {
-#line 335 "src/main.vl"
+#line 316 "src/main.vl"
             println_str(velo_str_format("[Velo Error] Entry source file not found: %s", (const char*)(entry_path)));
-#line 336 "src/main.vl"
+#line 317 "src/main.vl"
             return 1;
         }
-#line 339 "src/main.vl"
+#line 320 "src/main.vl"
         const char* lock_path = path_join_str(m_dir, "velo.lock");
-#line 340 "src/main.vl"
+#line 321 "src/main.vl"
         if (fs_exists(lock_path)) {
-#line 341 "src/main.vl"
+#line 322 "src/main.vl"
             LockFile lock = lockfile_load(lock_path);
-#line 342 "src/main.vl"
+#line 323 "src/main.vl"
             if (lock.has_error) {
-#line 342 "src/main.vl"
+#line 323 "src/main.vl"
                 println_str(lock.error_msg);
-#line 342 "src/main.vl"
+#line 323 "src/main.vl"
                 return 1;
             }
-#line 343 "src/main.vl"
+#line 324 "src/main.vl"
             if ((!verify_lockfile_integrity((&(m)), m_dir, (&(lock))))) {
-#line 344 "src/main.vl"
+#line 325 "src/main.vl"
                 return 1;
             }
         }
-#line 348 "src/main.vl"
+#line 329 "src/main.vl"
         append_pkg_linker_items((&(linker_sb)), m.link.first_lib, true);
-#line 349 "src/main.vl"
+#line 330 "src/main.vl"
         append_pkg_linker_items((&(linker_sb)), m.link.first_flag, false);
-#line 350 "src/main.vl"
+#line 331 "src/main.vl"
         const char* linker_flags = sb_to_string((&(linker_sb)));
-#line 351 "src/main.vl"
+#line 332 "src/main.vl"
         const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
-#line 353 "src/main.vl"
+#line 334 "src/main.vl"
         if (((sub_cmd != NULL && "build" != NULL) ? (strcmp(sub_cmd, "build") == 0) : (sub_cmd == "build"))) {
-#line 354 "src/main.vl"
+#line 335 "src/main.vl"
             if (velo_cmp_eq_u_s(((usize)strlen(output_exe)), 0)) {
-#line 355 "src/main.vl"
+#line 336 "src/main.vl"
                 output_exe = resolve_default_output_exe(m_dir, m.pkg.name);
             }
-#line 357 "src/main.vl"
+#line 338 "src/main.vl"
             bool ok = false;
-#line 358 "src/main.vl"
+#line 339 "src/main.vl"
             {
                 size_t __zone_wm_1 = velo_zone_push();
-#line 359 "src/main.vl"
+#line 340 "src/main.vl"
                 ok = build_executable(entry_path, output_exe, unsafe_index, opt_flags, linker_flags, cc);
-#line 360 "src/main.vl"
+#line 341 "src/main.vl"
                 if (ok) {
-#line 361 "src/main.vl"
+#line 342 "src/main.vl"
                     println_str("[Velo] Successfully built binary!");
                 } else {
-#line 363 "src/main.vl"
+#line 344 "src/main.vl"
                     println_str("[Velo Error] Build failed.");
                 }
                 velo_zone_pop(__zone_wm_1);
             }
-#line 366 "src/main.vl"
+#line 347 "src/main.vl"
             if (ok) {
-#line 366 "src/main.vl"
+#line 347 "src/main.vl"
                 return 0;
             }
-#line 367 "src/main.vl"
+#line 348 "src/main.vl"
             return 1;
         }
-#line 371 "src/main.vl"
+#line 352 "src/main.vl"
         StringBuilder exe_sb = create_sb(128);
-#line 372 "src/main.vl"
+#line 353 "src/main.vl"
         sb_append_str((&(exe_sb)), ".velo_cache/");
-#line 373 "src/main.vl"
+#line 354 "src/main.vl"
         sb_append_str((&(exe_sb)), m.pkg.name);
-#line 374 "src/main.vl"
+#line 355 "src/main.vl"
         sb_append_str((&(exe_sb)), ".exe");
-#line 375 "src/main.vl"
+#line 356 "src/main.vl"
         const char* run_exe_path = sb_to_string((&(exe_sb)));
-#line 377 "src/main.vl"
+#line 358 "src/main.vl"
         bool ok = false;
-#line 378 "src/main.vl"
+#line 359 "src/main.vl"
         {
             size_t __zone_wm_2 = velo_zone_push();
-#line 379 "src/main.vl"
+#line 360 "src/main.vl"
             ok = build_executable(entry_path, run_exe_path, unsafe_index, opt_flags, linker_flags, cc);
             velo_zone_pop(__zone_wm_2);
         }
-#line 381 "src/main.vl"
+#line 362 "src/main.vl"
         if ((!ok)) {
-#line 382 "src/main.vl"
+#line 363 "src/main.vl"
             return 1;
         }
-#line 384 "src/main.vl"
+#line 365 "src/main.vl"
         const char* run_args = sb_to_string((&(run_args_sb)));
-#line 385 "src/main.vl"
+#line 366 "src/main.vl"
         const char* run_cmd = assemble_runner_cmd(cc, run_exe_path, run_args);
-#line 386 "src/main.vl"
+#line 367 "src/main.vl"
         return os_system(run_cmd);
     }
-#line 389 "src/main.vl"
+#line 370 "src/main.vl"
     println_str(velo_str_format("[Velo Error] Unknown 'pkg' subcommand '%s'.", (const char*)(sub_cmd)));
-#line 390 "src/main.vl"
+#line 371 "src/main.vl"
     return 1;
 }
 
@@ -70105,152 +72165,148 @@ void print_usage(void) {
 #line 17 "src/main.vl"
     println_str("  velo test [path] [--cc gcc|clang|cl] [--filter <pattern>] Run native tests");
 #line 18 "src/main.vl"
-    println_str("  velo pkg check [path]              Validate a velo.pkg package manifest");
+    println_str("  velo pkg init [path] [--lib]       Scaffold a new Velo package");
 #line 19 "src/main.vl"
-    println_str("  velo pkg lock [path]               Generate or update velo.lock with dependency hashes");
+    println_str("  velo pkg add <pkg> [<ver>]         Add a dependency to velo.pkg");
 #line 20 "src/main.vl"
-    println_str("  velo pkg install [path]            Install and verify dependencies against velo.lock");
+    println_str("  velo pkg remove <pkg> [path]       Remove a dependency from velo.pkg");
 #line 21 "src/main.vl"
-    println_str("  velo pkg update [path]             Update dependencies and regenerate velo.lock");
+    println_str("  velo pkg check [path]              Validate a velo.pkg package manifest");
 #line 22 "src/main.vl"
-    println_str("  velo pkg tree [path]               Display dependency tree");
+    println_str("  velo pkg lock [path]               Generate or update velo.lock with dependency hashes");
 #line 23 "src/main.vl"
-    println_str("  velo pkg verify [path]             Verify dependencies and report drift (read-only)");
+    println_str("  velo pkg install [path]            Install and verify dependencies against velo.lock");
 #line 24 "src/main.vl"
-    println_str("  velo pkg publish [path]            Package and generate registry index entry to paste");
+    println_str("  velo pkg update [path]             Update dependencies and regenerate velo.lock");
 #line 25 "src/main.vl"
-    println_str("  velo pkg build [path] [-o <bin>]   Build project defined by velo.pkg");
+    println_str("  velo pkg tree [path]               Display dependency tree");
 #line 26 "src/main.vl"
-    println_str("  velo pkg run [path] [-- args...]   Build and run project defined by velo.pkg");
+    println_str("  velo pkg verify [path]             Verify dependencies and report drift (read-only)");
 #line 27 "src/main.vl"
-    println_str("  velo fmt [path] [--check]          Format Velo source files canonically");
+    println_str("  velo pkg publish [path]            Package and generate registry index entry to paste");
 #line 28 "src/main.vl"
-    println_str("  velo explain <code-or-id>          Explain compiler diagnostic code");
+    println_str("  velo pkg search [query]            Search a package registry catalog");
 #line 29 "src/main.vl"
-    println_str("  velo repl                          Start interactive Velo REPL");
+    println_str("  velo pkg build [path] [-o <bin>]   Build project defined by velo.pkg");
 #line 30 "src/main.vl"
-    println_str("  velo lsp                           Start Velo Language Server (LSP stdio)");
+    println_str("  velo pkg run [path] [-- args...]   Build and run project defined by velo.pkg");
 #line 31 "src/main.vl"
-    println_str("  velo version                       Display compiler version");
+    println_str("  velo pkg test [path]               Run package tests defined under tests/");
 #line 32 "src/main.vl"
+    println_str("  velo fmt [path] [--check]          Format Velo source files canonically");
+#line 33 "src/main.vl"
+    println_str("  velo explain <code-or-id>          Explain compiler diagnostic code");
+#line 34 "src/main.vl"
+    println_str("  velo repl                          Start interactive Velo REPL");
+#line 35 "src/main.vl"
+    println_str("  velo lsp                           Start Velo Language Server (LSP stdio)");
+#line 36 "src/main.vl"
+    println_str("  velo version                       Display compiler version");
+#line 37 "src/main.vl"
     println_str("  velo help                          Display this help manual");
 }
 
-#line 36 "src/main.vl"
+#line 41 "src/main.vl"
 int32_t handle_run_cmd_mode(int32_t argc, const char** argv, bool unsafe_index, bool no_line_directives, bool strict_safety, bool is_freestanding) {
-#line 37 "src/main.vl"
+#line 42 "src/main.vl"
     if ((argc < 3)) {
-#line 38 "src/main.vl"
+#line 43 "src/main.vl"
         println_str("[Velo Error] 'run' requires a source file path");
-#line 39 "src/main.vl"
+#line 44 "src/main.vl"
         return 1;
     }
-#line 41 "src/main.vl"
-    const char* source_file = "";
-#line 42 "src/main.vl"
-    const char* cc = "gcc";
-#line 43 "src/main.vl"
-    bool debug_mode = false;
-#line 44 "src/main.vl"
-    bool release_mode = false;
-#line 45 "src/main.vl"
-    bool profile_mode = false;
 #line 46 "src/main.vl"
-    bool unsafe_heap = false;
+    const char* source_file = "";
 #line 47 "src/main.vl"
-    const char* opt_level = "";
+    const char* cc = "gcc";
 #line 48 "src/main.vl"
-    StringBuilder linker_sb = create_sb(256);
+    bool debug_mode = false;
 #line 49 "src/main.vl"
-    int32_t i = 2;
+    bool release_mode = false;
 #line 50 "src/main.vl"
-    for (int32_t it = 0; ((i < argc)); it++) {
+    bool profile_mode = false;
 #line 51 "src/main.vl"
-        const char* arg = argv[i];
+    bool unsafe_heap = false;
 #line 52 "src/main.vl"
-        if ((((arg != NULL && "--cc" != NULL) ? (strcmp(arg, "--cc") == 0) : (arg == "--cc")) && ((i + 1) < argc))) {
+    const char* opt_level = "";
 #line 53 "src/main.vl"
-            cc = argv[(i + 1)];
+    StringBuilder linker_sb = create_sb(256);
 #line 54 "src/main.vl"
+    int32_t i = 2;
+#line 55 "src/main.vl"
+    for (int32_t it = 0; ((i < argc)); it++) {
+#line 56 "src/main.vl"
+        const char* arg = argv[i];
+#line 57 "src/main.vl"
+        if ((((arg != NULL && "--cc" != NULL) ? (strcmp(arg, "--cc") == 0) : (arg == "--cc")) && ((i + 1) < argc))) {
+#line 58 "src/main.vl"
+            cc = argv[(i + 1)];
+#line 59 "src/main.vl"
             i += 1;
         } else
-#line 55 "src/main.vl"
+#line 60 "src/main.vl"
         if ((((((velo_cmp_gt_u_s(((usize)strlen(arg)), 5) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], '-')) && velo_cmp_eq_u_s(arg[2], 'c')) && velo_cmp_eq_u_s(arg[3], 'c')) && velo_cmp_eq_u_s(arg[4], '='))) {
-#line 56 "src/main.vl"
+#line 61 "src/main.vl"
             cc = copy_slice_to_string(arg, 5, (((usize)strlen(arg)) - 5));
         } else
-#line 57 "src/main.vl"
+#line 62 "src/main.vl"
         if (((arg != NULL && "--debug" != NULL) ? (strcmp(arg, "--debug") == 0) : (arg == "--debug"))) {
-#line 58 "src/main.vl"
+#line 63 "src/main.vl"
             debug_mode = true;
         } else
-#line 59 "src/main.vl"
+#line 64 "src/main.vl"
         if (((arg != NULL && "--release" != NULL) ? (strcmp(arg, "--release") == 0) : (arg == "--release"))) {
-#line 60 "src/main.vl"
+#line 65 "src/main.vl"
             release_mode = true;
         } else
-#line 61 "src/main.vl"
+#line 66 "src/main.vl"
         if (((arg != NULL && "--profile" != NULL) ? (strcmp(arg, "--profile") == 0) : (arg == "--profile"))) {
-#line 62 "src/main.vl"
+#line 67 "src/main.vl"
             profile_mode = true;
         } else
-#line 63 "src/main.vl"
+#line 68 "src/main.vl"
         if (((arg != NULL && "--unsafe-heap" != NULL) ? (strcmp(arg, "--unsafe-heap") == 0) : (arg == "--unsafe-heap"))) {
-#line 64 "src/main.vl"
+#line 69 "src/main.vl"
             unsafe_heap = true;
         } else
-#line 65 "src/main.vl"
+#line 70 "src/main.vl"
         if ((((arg != NULL && "-O" != NULL) ? (strcmp(arg, "-O") == 0) : (arg == "-O")) && ((i + 1) < argc))) {
-#line 66 "src/main.vl"
+#line 71 "src/main.vl"
             opt_level = argv[(i + 1)];
-#line 67 "src/main.vl"
+#line 72 "src/main.vl"
             i += 1;
         } else
-#line 68 "src/main.vl"
+#line 73 "src/main.vl"
         if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'O'))) {
-#line 69 "src/main.vl"
+#line 74 "src/main.vl"
             opt_level = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
         } else
-#line 70 "src/main.vl"
-        if ((((arg != NULL && "-l" != NULL) ? (strcmp(arg, "-l") == 0) : (arg == "-l")) && ((i + 1) < argc))) {
-#line 71 "src/main.vl"
-            if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 71 "src/main.vl"
-                sb_append_char((&(linker_sb)), ' ');
-            }
-#line 72 "src/main.vl"
-            sb_append_str((&(linker_sb)), "-l");
-#line 73 "src/main.vl"
-            sb_append_str((&(linker_sb)), argv[(i + 1)]);
-#line 74 "src/main.vl"
-            i += 1;
-        } else
 #line 75 "src/main.vl"
-        if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'l'))) {
+        if ((((arg != NULL && "-l" != NULL) ? (strcmp(arg, "-l") == 0) : (arg == "-l")) && ((i + 1) < argc))) {
 #line 76 "src/main.vl"
             if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
 #line 76 "src/main.vl"
                 sb_append_char((&(linker_sb)), ' ');
             }
 #line 77 "src/main.vl"
-            sb_append_str((&(linker_sb)), arg);
-        } else
+            sb_append_str((&(linker_sb)), "-l");
 #line 78 "src/main.vl"
-        if ((((arg != NULL && "-L" != NULL) ? (strcmp(arg, "-L") == 0) : (arg == "-L")) && ((i + 1) < argc))) {
+            sb_append_str((&(linker_sb)), argv[(i + 1)]);
 #line 79 "src/main.vl"
-            if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 79 "src/main.vl"
-                sb_append_char((&(linker_sb)), ' ');
-            }
-#line 80 "src/main.vl"
-            sb_append_str((&(linker_sb)), "-L");
-#line 81 "src/main.vl"
-            sb_append_str((&(linker_sb)), quote_path(path_to_native_str(argv[(i + 1)])));
-#line 82 "src/main.vl"
             i += 1;
         } else
+#line 80 "src/main.vl"
+        if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'l'))) {
+#line 81 "src/main.vl"
+            if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
+#line 81 "src/main.vl"
+                sb_append_char((&(linker_sb)), ' ');
+            }
+#line 82 "src/main.vl"
+            sb_append_str((&(linker_sb)), arg);
+        } else
 #line 83 "src/main.vl"
-        if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'L'))) {
+        if ((((arg != NULL && "-L" != NULL) ? (strcmp(arg, "-L") == 0) : (arg == "-L")) && ((i + 1) < argc))) {
 #line 84 "src/main.vl"
             if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
 #line 84 "src/main.vl"
@@ -70259,270 +72315,270 @@ int32_t handle_run_cmd_mode(int32_t argc, const char** argv, bool unsafe_index, 
 #line 85 "src/main.vl"
             sb_append_str((&(linker_sb)), "-L");
 #line 86 "src/main.vl"
-            const char* raw_arg = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
+            sb_append_str((&(linker_sb)), quote_path(path_to_native_str(argv[(i + 1)])));
 #line 87 "src/main.vl"
-            sb_append_str((&(linker_sb)), quote_path(path_to_native_str(raw_arg)));
+            i += 1;
         } else
 #line 88 "src/main.vl"
-        if ((((((((arg != NULL && "-c" != NULL) ? (strcmp(arg, "-c") == 0) : (arg == "-c")) || ((arg != NULL && "--target" != NULL) ? (strcmp(arg, "--target") == 0) : (arg == "--target"))) || velo_str_starts_with(arg, "--target=")) || ((arg != NULL && "-T" != NULL) ? (strcmp(arg, "-T") == 0) : (arg == "-T"))) || ((arg != NULL && "--linker-script" != NULL) ? (strcmp(arg, "--linker-script") == 0) : (arg == "--linker-script"))) || velo_str_starts_with(arg, "--linker-script="))) {
+        if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'L'))) {
 #line 89 "src/main.vl"
-            println_str(velo_str_format("[Velo Error] '%s' is only supported with 'velo build'", (const char*)(arg)));
+            if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
+#line 89 "src/main.vl"
+                sb_append_char((&(linker_sb)), ' ');
+            }
 #line 90 "src/main.vl"
+            sb_append_str((&(linker_sb)), "-L");
+#line 91 "src/main.vl"
+            const char* raw_arg = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
+#line 92 "src/main.vl"
+            sb_append_str((&(linker_sb)), quote_path(path_to_native_str(raw_arg)));
+        } else
+#line 93 "src/main.vl"
+        if ((((((((arg != NULL && "-c" != NULL) ? (strcmp(arg, "-c") == 0) : (arg == "-c")) || ((arg != NULL && "--target" != NULL) ? (strcmp(arg, "--target") == 0) : (arg == "--target"))) || velo_str_starts_with(arg, "--target=")) || ((arg != NULL && "-T" != NULL) ? (strcmp(arg, "-T") == 0) : (arg == "-T"))) || ((arg != NULL && "--linker-script" != NULL) ? (strcmp(arg, "--linker-script") == 0) : (arg == "--linker-script"))) || velo_str_starts_with(arg, "--linker-script="))) {
+#line 94 "src/main.vl"
+            println_str(velo_str_format("[Velo Error] '%s' is only supported with 'velo build'", (const char*)(arg)));
+#line 95 "src/main.vl"
             return 1;
         } else
-#line 91 "src/main.vl"
+#line 96 "src/main.vl"
         if ((((((((((arg != NULL && "--unsafe-shelf-index" != NULL) ? (strcmp(arg, "--unsafe-shelf-index") != 0) : (arg != "--unsafe-shelf-index")) && ((arg != NULL && "--unsafe-array-index" != NULL) ? (strcmp(arg, "--unsafe-array-index") != 0) : (arg != "--unsafe-array-index"))) && ((arg != NULL && "--unsafe-index" != NULL) ? (strcmp(arg, "--unsafe-index") != 0) : (arg != "--unsafe-index"))) && ((arg != NULL && "--unsafe-heap" != NULL) ? (strcmp(arg, "--unsafe-heap") != 0) : (arg != "--unsafe-heap"))) && ((arg != NULL && "--no-line-directives" != NULL) ? (strcmp(arg, "--no-line-directives") != 0) : (arg != "--no-line-directives"))) && ((arg != NULL && "--strict-safety" != NULL) ? (strcmp(arg, "--strict-safety") != 0) : (arg != "--strict-safety"))) && ((arg != NULL && "--freestanding" != NULL) ? (strcmp(arg, "--freestanding") != 0) : (arg != "--freestanding"))) && velo_cmp_eq_u_s(((usize)strlen(source_file)), 0))) {
-#line 92 "src/main.vl"
+#line 97 "src/main.vl"
             source_file = arg;
         }
-#line 94 "src/main.vl"
+#line 99 "src/main.vl"
         i += 1;
-        __loop_cont_782: __attribute__((unused));
+        __loop_cont_812: __attribute__((unused));
     }
-    __loop_break_782: __attribute__((unused));
-#line 96 "src/main.vl"
-    if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
-#line 97 "src/main.vl"
-        println_str("[Velo Error] 'run' requires a source file path");
-#line 98 "src/main.vl"
-        return 1;
-    }
-#line 100 "src/main.vl"
-    if ((!is_supported_cc_backend(cc))) {
+    __loop_break_812: __attribute__((unused));
 #line 101 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Unknown C compiler backend '%s'. Expected 'gcc', 'clang', or 'cl'.", (const char*)(cc)));
+    if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 102 "src/main.vl"
+        println_str("[Velo Error] 'run' requires a source file path");
+#line 103 "src/main.vl"
         return 1;
     }
-#line 104 "src/main.vl"
-    if ((((debug_mode && release_mode) || (debug_mode && profile_mode)) || (release_mode && profile_mode))) {
 #line 105 "src/main.vl"
-        println_str("[Velo Error] Cannot combine conflicting build modes (--debug, --release, --profile)");
+    if ((!is_supported_cc_backend(cc))) {
 #line 106 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Unknown C compiler backend '%s'. Expected 'gcc', 'clang', or 'cl'.", (const char*)(cc)));
+#line 107 "src/main.vl"
         return 1;
     }
-#line 108 "src/main.vl"
-    const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
 #line 109 "src/main.vl"
-    if (profile_mode) {
+    if ((((debug_mode && release_mode) || (debug_mode && profile_mode)) || (release_mode && profile_mode))) {
 #line 110 "src/main.vl"
-        StringBuilder p_sb = create_sb((((usize)strlen(opt_flags)) + 16));
+        println_str("[Velo Error] Cannot combine conflicting build modes (--debug, --release, --profile)");
 #line 111 "src/main.vl"
-        sb_append_str((&(p_sb)), opt_flags);
-#line 111 "src/main.vl"
-        sb_append_str((&(p_sb)), " -pg");
-#line 111 "src/main.vl"
-        opt_flags = sb_to_string((&(p_sb)));
+        return 1;
     }
 #line 113 "src/main.vl"
-    if (unsafe_heap) {
+    const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
 #line 114 "src/main.vl"
+    if (profile_mode) {
+#line 115 "src/main.vl"
+        StringBuilder p_sb = create_sb((((usize)strlen(opt_flags)) + 16));
+#line 116 "src/main.vl"
+        sb_append_str((&(p_sb)), opt_flags);
+#line 116 "src/main.vl"
+        sb_append_str((&(p_sb)), " -pg");
+#line 116 "src/main.vl"
+        opt_flags = sb_to_string((&(p_sb)));
+    }
+#line 118 "src/main.vl"
+    if (unsafe_heap) {
+#line 119 "src/main.vl"
         StringBuilder u_sb = create_sb((((usize)strlen(opt_flags)) + 32));
-#line 115 "src/main.vl"
+#line 120 "src/main.vl"
         sb_append_str((&(u_sb)), opt_flags);
-#line 115 "src/main.vl"
+#line 120 "src/main.vl"
         sb_append_str((&(u_sb)), " -DVELO_UNSAFE_HEAP");
-#line 115 "src/main.vl"
+#line 120 "src/main.vl"
         opt_flags = sb_to_string((&(u_sb)));
     }
-#line 117 "src/main.vl"
+#line 122 "src/main.vl"
     const char* linker_flags = sb_to_string((&(linker_sb)));
-#line 118 "src/main.vl"
+#line 123 "src/main.vl"
     int32_t exit_code = 0;
-#line 119 "src/main.vl"
+#line 124 "src/main.vl"
     {
         size_t __zone_wm_1 = velo_zone_push();
-#line 120 "src/main.vl"
+#line 125 "src/main.vl"
         exit_code = run_source_file_mode(source_file, unsafe_index, opt_flags, linker_flags, cc, no_line_directives, strict_safety, is_freestanding);
         velo_zone_pop(__zone_wm_1);
     }
-#line 122 "src/main.vl"
+#line 127 "src/main.vl"
     return exit_code;
 }
 
-#line 125 "src/main.vl"
+#line 130 "src/main.vl"
 int32_t handle_run_cmd_opts(int32_t argc, const char** argv, bool unsafe_index, bool no_line_directives, bool strict_safety) {
-#line 126 "src/main.vl"
+#line 131 "src/main.vl"
     return handle_run_cmd_mode(argc, argv, unsafe_index, no_line_directives, strict_safety, false);
 }
 
-#line 129 "src/main.vl"
+#line 134 "src/main.vl"
 int32_t handle_run_cmd(int32_t argc, const char** argv, bool unsafe_index, bool no_line_directives) {
-#line 130 "src/main.vl"
+#line 135 "src/main.vl"
     return handle_run_cmd_opts(argc, argv, unsafe_index, no_line_directives, false);
 }
 
-#line 134 "src/main.vl"
+#line 139 "src/main.vl"
 int32_t handle_build_cmd_mode(int32_t argc, const char** argv, bool unsafe_index, bool no_line_directives, bool strict_safety, bool is_freestanding) {
-#line 135 "src/main.vl"
+#line 140 "src/main.vl"
     if ((argc < 3)) {
-#line 136 "src/main.vl"
+#line 141 "src/main.vl"
         println_str("[Velo Error] 'build' requires a source file path");
-#line 137 "src/main.vl"
+#line 142 "src/main.vl"
         return 1;
     }
-#line 139 "src/main.vl"
-    const char* source_file = "";
-#line 140 "src/main.vl"
-    const char* output_exe = "";
-#line 141 "src/main.vl"
-    const char* cc = "gcc";
-#line 142 "src/main.vl"
-    bool debug_mode = false;
-#line 143 "src/main.vl"
-    bool release_mode = false;
 #line 144 "src/main.vl"
-    bool profile_mode = false;
+    const char* source_file = "";
 #line 145 "src/main.vl"
-    bool unsafe_heap = false;
+    const char* output_exe = "";
 #line 146 "src/main.vl"
-    bool verify_determinism = false;
+    const char* cc = "gcc";
 #line 147 "src/main.vl"
-    bool compile_only = false;
+    bool debug_mode = false;
 #line 148 "src/main.vl"
-    const char* target_triple = "";
+    bool release_mode = false;
 #line 149 "src/main.vl"
-    const char* linker_script = "";
+    bool profile_mode = false;
 #line 150 "src/main.vl"
-    const char* opt_level = "";
+    bool unsafe_heap = false;
 #line 151 "src/main.vl"
-    StringBuilder linker_sb = create_sb(256);
+    bool verify_determinism = false;
 #line 152 "src/main.vl"
-    int32_t i = 2;
+    bool compile_only = false;
 #line 153 "src/main.vl"
-    for (int32_t it = 0; ((i < argc)); it++) {
+    const char* target_triple = "";
 #line 154 "src/main.vl"
-        const char* arg = argv[i];
+    const char* linker_script = "";
 #line 155 "src/main.vl"
-        if ((((arg != NULL && "--cc" != NULL) ? (strcmp(arg, "--cc") == 0) : (arg == "--cc")) && ((i + 1) < argc))) {
+    const char* opt_level = "";
 #line 156 "src/main.vl"
-            cc = argv[(i + 1)];
+    StringBuilder linker_sb = create_sb(256);
 #line 157 "src/main.vl"
-            i += 1;
-        } else
+    int32_t i = 2;
 #line 158 "src/main.vl"
-        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 5) && velo_str_starts_with(arg, "--cc="))) {
+    for (int32_t it = 0; ((i < argc)); it++) {
 #line 159 "src/main.vl"
-            cc = copy_slice_to_string(arg, 5, (((usize)strlen(arg)) - 5));
-        } else
+        const char* arg = argv[i];
 #line 160 "src/main.vl"
-        if ((((arg != NULL && "-o" != NULL) ? (strcmp(arg, "-o") == 0) : (arg == "-o")) && ((i + 1) < argc))) {
+        if ((((arg != NULL && "--cc" != NULL) ? (strcmp(arg, "--cc") == 0) : (arg == "--cc")) && ((i + 1) < argc))) {
 #line 161 "src/main.vl"
-            output_exe = argv[(i + 1)];
+            cc = argv[(i + 1)];
 #line 162 "src/main.vl"
             i += 1;
         } else
 #line 163 "src/main.vl"
-        if (((arg != NULL && "-c" != NULL) ? (strcmp(arg, "-c") == 0) : (arg == "-c"))) {
+        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 5) && velo_str_starts_with(arg, "--cc="))) {
 #line 164 "src/main.vl"
-            compile_only = true;
+            cc = copy_slice_to_string(arg, 5, (((usize)strlen(arg)) - 5));
         } else
 #line 165 "src/main.vl"
-        if ((((arg != NULL && "--target" != NULL) ? (strcmp(arg, "--target") == 0) : (arg == "--target")) && ((i + 1) < argc))) {
+        if ((((arg != NULL && "-o" != NULL) ? (strcmp(arg, "-o") == 0) : (arg == "-o")) && ((i + 1) < argc))) {
 #line 166 "src/main.vl"
-            target_triple = argv[(i + 1)];
+            output_exe = argv[(i + 1)];
 #line 167 "src/main.vl"
             i += 1;
         } else
 #line 168 "src/main.vl"
-        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 9) && velo_str_starts_with(arg, "--target="))) {
+        if (((arg != NULL && "-c" != NULL) ? (strcmp(arg, "-c") == 0) : (arg == "-c"))) {
 #line 169 "src/main.vl"
-            target_triple = copy_slice_to_string(arg, 9, (((usize)strlen(arg)) - 9));
+            compile_only = true;
         } else
 #line 170 "src/main.vl"
-        if (((((arg != NULL && "-T" != NULL) ? (strcmp(arg, "-T") == 0) : (arg == "-T")) || ((arg != NULL && "--linker-script" != NULL) ? (strcmp(arg, "--linker-script") == 0) : (arg == "--linker-script"))) && ((i + 1) < argc))) {
+        if ((((arg != NULL && "--target" != NULL) ? (strcmp(arg, "--target") == 0) : (arg == "--target")) && ((i + 1) < argc))) {
 #line 171 "src/main.vl"
-            linker_script = argv[(i + 1)];
+            target_triple = argv[(i + 1)];
 #line 172 "src/main.vl"
             i += 1;
         } else
 #line 173 "src/main.vl"
-        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_str_starts_with(arg, "-T"))) {
+        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 9) && velo_str_starts_with(arg, "--target="))) {
 #line 174 "src/main.vl"
-            linker_script = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
+            target_triple = copy_slice_to_string(arg, 9, (((usize)strlen(arg)) - 9));
         } else
 #line 175 "src/main.vl"
-        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 16) && velo_str_starts_with(arg, "--linker-script="))) {
+        if (((((arg != NULL && "-T" != NULL) ? (strcmp(arg, "-T") == 0) : (arg == "-T")) || ((arg != NULL && "--linker-script" != NULL) ? (strcmp(arg, "--linker-script") == 0) : (arg == "--linker-script"))) && ((i + 1) < argc))) {
 #line 176 "src/main.vl"
+            linker_script = argv[(i + 1)];
+#line 177 "src/main.vl"
+            i += 1;
+        } else
+#line 178 "src/main.vl"
+        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_str_starts_with(arg, "-T"))) {
+#line 179 "src/main.vl"
+            linker_script = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
+        } else
+#line 180 "src/main.vl"
+        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 16) && velo_str_starts_with(arg, "--linker-script="))) {
+#line 181 "src/main.vl"
             linker_script = copy_slice_to_string(arg, 16, (((usize)strlen(arg)) - 16));
         } else
-#line 177 "src/main.vl"
+#line 182 "src/main.vl"
         if (((arg != NULL && "--debug" != NULL) ? (strcmp(arg, "--debug") == 0) : (arg == "--debug"))) {
-#line 178 "src/main.vl"
+#line 183 "src/main.vl"
             debug_mode = true;
         } else
-#line 179 "src/main.vl"
+#line 184 "src/main.vl"
         if (((arg != NULL && "--release" != NULL) ? (strcmp(arg, "--release") == 0) : (arg == "--release"))) {
-#line 180 "src/main.vl"
+#line 185 "src/main.vl"
             release_mode = true;
         } else
-#line 181 "src/main.vl"
+#line 186 "src/main.vl"
         if (((arg != NULL && "--profile" != NULL) ? (strcmp(arg, "--profile") == 0) : (arg == "--profile"))) {
-#line 182 "src/main.vl"
+#line 187 "src/main.vl"
             profile_mode = true;
         } else
-#line 183 "src/main.vl"
+#line 188 "src/main.vl"
         if (((arg != NULL && "--unsafe-heap" != NULL) ? (strcmp(arg, "--unsafe-heap") == 0) : (arg == "--unsafe-heap"))) {
-#line 184 "src/main.vl"
+#line 189 "src/main.vl"
             unsafe_heap = true;
         } else
-#line 185 "src/main.vl"
+#line 190 "src/main.vl"
         if (((arg != NULL && "--verify-determinism" != NULL) ? (strcmp(arg, "--verify-determinism") == 0) : (arg == "--verify-determinism"))) {
-#line 186 "src/main.vl"
+#line 191 "src/main.vl"
             verify_determinism = true;
         } else
-#line 187 "src/main.vl"
+#line 192 "src/main.vl"
         if ((((arg != NULL && "-O" != NULL) ? (strcmp(arg, "-O") == 0) : (arg == "-O")) && ((i + 1) < argc))) {
-#line 188 "src/main.vl"
+#line 193 "src/main.vl"
             opt_level = argv[(i + 1)];
-#line 189 "src/main.vl"
+#line 194 "src/main.vl"
             i += 1;
         } else
-#line 190 "src/main.vl"
+#line 195 "src/main.vl"
         if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'O'))) {
-#line 191 "src/main.vl"
+#line 196 "src/main.vl"
             opt_level = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
         } else
-#line 192 "src/main.vl"
-        if ((((arg != NULL && "-l" != NULL) ? (strcmp(arg, "-l") == 0) : (arg == "-l")) && ((i + 1) < argc))) {
-#line 193 "src/main.vl"
-            if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 193 "src/main.vl"
-                sb_append_char((&(linker_sb)), ' ');
-            }
-#line 194 "src/main.vl"
-            sb_append_str((&(linker_sb)), "-l");
-#line 195 "src/main.vl"
-            sb_append_str((&(linker_sb)), argv[(i + 1)]);
-#line 196 "src/main.vl"
-            i += 1;
-        } else
 #line 197 "src/main.vl"
-        if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'l'))) {
+        if ((((arg != NULL && "-l" != NULL) ? (strcmp(arg, "-l") == 0) : (arg == "-l")) && ((i + 1) < argc))) {
 #line 198 "src/main.vl"
             if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
 #line 198 "src/main.vl"
                 sb_append_char((&(linker_sb)), ' ');
             }
 #line 199 "src/main.vl"
-            sb_append_str((&(linker_sb)), arg);
-        } else
+            sb_append_str((&(linker_sb)), "-l");
 #line 200 "src/main.vl"
-        if ((((arg != NULL && "-L" != NULL) ? (strcmp(arg, "-L") == 0) : (arg == "-L")) && ((i + 1) < argc))) {
+            sb_append_str((&(linker_sb)), argv[(i + 1)]);
 #line 201 "src/main.vl"
-            if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 201 "src/main.vl"
-                sb_append_char((&(linker_sb)), ' ');
-            }
-#line 202 "src/main.vl"
-            sb_append_str((&(linker_sb)), "-L");
-#line 203 "src/main.vl"
-            sb_append_str((&(linker_sb)), quote_path(path_to_native_str(argv[(i + 1)])));
-#line 204 "src/main.vl"
             i += 1;
         } else
+#line 202 "src/main.vl"
+        if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'l'))) {
+#line 203 "src/main.vl"
+            if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
+#line 203 "src/main.vl"
+                sb_append_char((&(linker_sb)), ' ');
+            }
+#line 204 "src/main.vl"
+            sb_append_str((&(linker_sb)), arg);
+        } else
 #line 205 "src/main.vl"
-        if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'L'))) {
+        if ((((arg != NULL && "-L" != NULL) ? (strcmp(arg, "-L") == 0) : (arg == "-L")) && ((i + 1) < argc))) {
 #line 206 "src/main.vl"
             if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
 #line 206 "src/main.vl"
@@ -70531,174 +72587,188 @@ int32_t handle_build_cmd_mode(int32_t argc, const char** argv, bool unsafe_index
 #line 207 "src/main.vl"
             sb_append_str((&(linker_sb)), "-L");
 #line 208 "src/main.vl"
-            const char* raw_arg = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
+            sb_append_str((&(linker_sb)), quote_path(path_to_native_str(argv[(i + 1)])));
 #line 209 "src/main.vl"
-            sb_append_str((&(linker_sb)), quote_path(path_to_native_str(raw_arg)));
+            i += 1;
         } else
 #line 210 "src/main.vl"
-        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 4) && velo_str_starts_with(arg, "-Wl,"))) {
+        if (((velo_cmp_gt_u_s(((usize)strlen(arg)), 2) && velo_cmp_eq_u_s(arg[0], '-')) && velo_cmp_eq_u_s(arg[1], 'L'))) {
 #line 211 "src/main.vl"
             if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
 #line 211 "src/main.vl"
                 sb_append_char((&(linker_sb)), ' ');
             }
 #line 212 "src/main.vl"
+            sb_append_str((&(linker_sb)), "-L");
+#line 213 "src/main.vl"
+            const char* raw_arg = copy_slice_to_string(arg, 2, (((usize)strlen(arg)) - 2));
+#line 214 "src/main.vl"
+            sb_append_str((&(linker_sb)), quote_path(path_to_native_str(raw_arg)));
+        } else
+#line 215 "src/main.vl"
+        if ((velo_cmp_gt_u_s(((usize)strlen(arg)), 4) && velo_str_starts_with(arg, "-Wl,"))) {
+#line 216 "src/main.vl"
+            if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
+#line 216 "src/main.vl"
+                sb_append_char((&(linker_sb)), ' ');
+            }
+#line 217 "src/main.vl"
             sb_append_str((&(linker_sb)), arg);
         } else
-#line 213 "src/main.vl"
+#line 218 "src/main.vl"
         if (((((((((arg != NULL && "--unsafe-shelf-index" != NULL) ? (strcmp(arg, "--unsafe-shelf-index") != 0) : (arg != "--unsafe-shelf-index")) && ((arg != NULL && "--unsafe-array-index" != NULL) ? (strcmp(arg, "--unsafe-array-index") != 0) : (arg != "--unsafe-array-index"))) && ((arg != NULL && "--unsafe-index" != NULL) ? (strcmp(arg, "--unsafe-index") != 0) : (arg != "--unsafe-index"))) && ((arg != NULL && "--unsafe-heap" != NULL) ? (strcmp(arg, "--unsafe-heap") != 0) : (arg != "--unsafe-heap"))) && ((arg != NULL && "--no-line-directives" != NULL) ? (strcmp(arg, "--no-line-directives") != 0) : (arg != "--no-line-directives"))) && ((arg != NULL && "--strict-safety" != NULL) ? (strcmp(arg, "--strict-safety") != 0) : (arg != "--strict-safety"))) && ((arg != NULL && "--freestanding" != NULL) ? (strcmp(arg, "--freestanding") != 0) : (arg != "--freestanding")))) {
-#line 214 "src/main.vl"
+#line 219 "src/main.vl"
             if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
-#line 215 "src/main.vl"
+#line 220 "src/main.vl"
                 source_file = arg;
             } else
-#line 216 "src/main.vl"
+#line 221 "src/main.vl"
             if ((((velo_str_ends_with(arg, ".o") || velo_str_ends_with(arg, ".a")) || velo_str_ends_with(arg, ".s")) || velo_str_ends_with(arg, ".S"))) {
-#line 217 "src/main.vl"
+#line 222 "src/main.vl"
                 if (velo_cmp_gt_u_s(linker_sb.len, 0)) {
-#line 217 "src/main.vl"
+#line 222 "src/main.vl"
                     sb_append_char((&(linker_sb)), ' ');
                 }
-#line 218 "src/main.vl"
+#line 223 "src/main.vl"
                 sb_append_str((&(linker_sb)), quote_path(path_to_native_str(arg)));
             }
         }
-#line 221 "src/main.vl"
+#line 226 "src/main.vl"
         i += 1;
-        __loop_cont_783: __attribute__((unused));
+        __loop_cont_813: __attribute__((unused));
     }
-    __loop_break_783: __attribute__((unused));
-#line 223 "src/main.vl"
+    __loop_break_813: __attribute__((unused));
+#line 228 "src/main.vl"
     if ((verify_determinism && velo_cmp_eq_u_s(((usize)strlen(source_file)), 0))) {
-#line 224 "src/main.vl"
+#line 229 "src/main.vl"
         if (fs_exists("src/main.vl")) {
-#line 225 "src/main.vl"
+#line 230 "src/main.vl"
             source_file = "src/main.vl";
         }
     }
-#line 228 "src/main.vl"
-    if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
-#line 229 "src/main.vl"
-        println_str("[Velo Error] 'build' requires a source file path");
-#line 230 "src/main.vl"
-        return 1;
-    }
-#line 232 "src/main.vl"
-    if ((!is_supported_cc_backend(cc))) {
 #line 233 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Unknown C compiler backend '%s'. Expected 'gcc', 'clang', or 'cl'.", (const char*)(cc)));
+    if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 234 "src/main.vl"
+        println_str("[Velo Error] 'build' requires a source file path");
+#line 235 "src/main.vl"
         return 1;
     }
-#line 236 "src/main.vl"
-    if ((velo_cmp_gt_u_s(((usize)strlen(target_triple)), 0) && (!is_cross_target_safe_triple(target_triple)))) {
 #line 237 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Invalid target triple '%s'.", (const char*)(target_triple)));
+    if ((!is_supported_cc_backend(cc))) {
 #line 238 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Unknown C compiler backend '%s'. Expected 'gcc', 'clang', or 'cl'.", (const char*)(cc)));
+#line 239 "src/main.vl"
         return 1;
     }
-#line 240 "src/main.vl"
-    if ((velo_cmp_gt_u_s(((usize)strlen(linker_script)), 0) && (!fs_exists(linker_script)))) {
 #line 241 "src/main.vl"
-        println_str(velo_str_format("[Velo Error] Linker script does not exist: %s", (const char*)(linker_script)));
+    if ((velo_cmp_gt_u_s(((usize)strlen(target_triple)), 0) && (!is_cross_target_safe_triple(target_triple)))) {
 #line 242 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Invalid target triple '%s'.", (const char*)(target_triple)));
+#line 243 "src/main.vl"
         return 1;
     }
-#line 244 "src/main.vl"
-    if ((((cc != NULL && "cl" != NULL) ? (strcmp(cc, "cl") == 0) : (cc == "cl")) && (velo_cmp_gt_u_s(((usize)strlen(target_triple)), 0) || velo_cmp_gt_u_s(((usize)strlen(linker_script)), 0)))) {
 #line 245 "src/main.vl"
-        println_str("[Velo Error] '--target' and '--linker-script' are not supported with '--cc cl'.");
+    if ((velo_cmp_gt_u_s(((usize)strlen(linker_script)), 0) && (!fs_exists(linker_script)))) {
 #line 246 "src/main.vl"
+        println_str(velo_str_format("[Velo Error] Linker script does not exist: %s", (const char*)(linker_script)));
+#line 247 "src/main.vl"
         return 1;
     }
-#line 248 "src/main.vl"
-    if ((((debug_mode && release_mode) || (debug_mode && profile_mode)) || (release_mode && profile_mode))) {
 #line 249 "src/main.vl"
-        println_str("[Velo Error] Cannot combine conflicting build modes (--debug, --release, --profile)");
+    if ((((cc != NULL && "cl" != NULL) ? (strcmp(cc, "cl") == 0) : (cc == "cl")) && (velo_cmp_gt_u_s(((usize)strlen(target_triple)), 0) || velo_cmp_gt_u_s(((usize)strlen(linker_script)), 0)))) {
 #line 250 "src/main.vl"
+        println_str("[Velo Error] '--target' and '--linker-script' are not supported with '--cc cl'.");
+#line 251 "src/main.vl"
         return 1;
     }
-#line 252 "src/main.vl"
-    const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
 #line 253 "src/main.vl"
-    if (profile_mode) {
+    if ((((debug_mode && release_mode) || (debug_mode && profile_mode)) || (release_mode && profile_mode))) {
 #line 254 "src/main.vl"
-        StringBuilder p_sb = create_sb((((usize)strlen(opt_flags)) + 16));
+        println_str("[Velo Error] Cannot combine conflicting build modes (--debug, --release, --profile)");
 #line 255 "src/main.vl"
-        sb_append_str((&(p_sb)), opt_flags);
-#line 255 "src/main.vl"
-        sb_append_str((&(p_sb)), " -pg");
-#line 255 "src/main.vl"
-        opt_flags = sb_to_string((&(p_sb)));
+        return 1;
     }
 #line 257 "src/main.vl"
-    if (unsafe_heap) {
+    const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
 #line 258 "src/main.vl"
+    if (profile_mode) {
+#line 259 "src/main.vl"
+        StringBuilder p_sb = create_sb((((usize)strlen(opt_flags)) + 16));
+#line 260 "src/main.vl"
+        sb_append_str((&(p_sb)), opt_flags);
+#line 260 "src/main.vl"
+        sb_append_str((&(p_sb)), " -pg");
+#line 260 "src/main.vl"
+        opt_flags = sb_to_string((&(p_sb)));
+    }
+#line 262 "src/main.vl"
+    if (unsafe_heap) {
+#line 263 "src/main.vl"
         StringBuilder u_sb = create_sb((((usize)strlen(opt_flags)) + 32));
-#line 259 "src/main.vl"
+#line 264 "src/main.vl"
         sb_append_str((&(u_sb)), opt_flags);
-#line 259 "src/main.vl"
+#line 264 "src/main.vl"
         sb_append_str((&(u_sb)), " -DVELO_UNSAFE_HEAP");
-#line 259 "src/main.vl"
+#line 264 "src/main.vl"
         opt_flags = sb_to_string((&(u_sb)));
     }
-#line 261 "src/main.vl"
+#line 266 "src/main.vl"
     const char* linker_flags = sb_to_string((&(linker_sb)));
-#line 262 "src/main.vl"
+#line 267 "src/main.vl"
     if (verify_determinism) {
-#line 263 "src/main.vl"
+#line 268 "src/main.vl"
         int32_t det_rc = 0;
-#line 264 "src/main.vl"
+#line 269 "src/main.vl"
         {
             size_t __zone_wm_1 = velo_zone_push();
-#line 265 "src/main.vl"
+#line 270 "src/main.vl"
             det_rc = verify_build_determinism(source_file, output_exe, unsafe_index, opt_flags, linker_flags, cc, no_line_directives, strict_safety);
             velo_zone_pop(__zone_wm_1);
         }
-#line 267 "src/main.vl"
+#line 272 "src/main.vl"
         return det_rc;
     }
-#line 269 "src/main.vl"
+#line 274 "src/main.vl"
     bool ok = false;
-#line 270 "src/main.vl"
+#line 275 "src/main.vl"
     {
         size_t __zone_wm_2 = velo_zone_push();
-#line 271 "src/main.vl"
+#line 276 "src/main.vl"
         ok = build_executable_target_mode(source_file, output_exe, unsafe_index, opt_flags, linker_flags, cc, no_line_directives, strict_safety, is_freestanding, compile_only, target_triple, linker_script);
-#line 272 "src/main.vl"
+#line 277 "src/main.vl"
         if (ok) {
-#line 273 "src/main.vl"
+#line 278 "src/main.vl"
             if (compile_only) {
-#line 274 "src/main.vl"
+#line 279 "src/main.vl"
                 println_str("[Velo] Successfully compiled object file!");
             } else {
-#line 276 "src/main.vl"
+#line 281 "src/main.vl"
                 println_str("[Velo] Successfully built binary!");
             }
         } else {
-#line 279 "src/main.vl"
+#line 284 "src/main.vl"
             println_str("[Velo Error] Build failed.");
         }
         velo_zone_pop(__zone_wm_2);
     }
-#line 282 "src/main.vl"
+#line 287 "src/main.vl"
     if (ok) {
-#line 283 "src/main.vl"
+#line 288 "src/main.vl"
         return 0;
     }
-#line 285 "src/main.vl"
+#line 290 "src/main.vl"
     return 1;
 }
 
-#line 288 "src/main.vl"
+#line 293 "src/main.vl"
 int32_t handle_build_cmd_opts(int32_t argc, const char** argv, bool unsafe_index, bool no_line_directives, bool strict_safety) {
-#line 289 "src/main.vl"
+#line 294 "src/main.vl"
     return handle_build_cmd_mode(argc, argv, unsafe_index, no_line_directives, strict_safety, false);
 }
 
-#line 292 "src/main.vl"
+#line 297 "src/main.vl"
 int32_t handle_build_cmd(int32_t argc, const char** argv, bool unsafe_index, bool no_line_directives) {
-#line 293 "src/main.vl"
+#line 298 "src/main.vl"
     return handle_build_cmd_opts(argc, argv, unsafe_index, no_line_directives, false);
 }
 
@@ -70720,12 +72790,12 @@ int32_t read_lsp_line(BufferedReader* r, uint8_t* out_buf, size_t max_len) {
                 return (-1);
             }
 #line 17 "src/main.vl"
-            goto __loop_break_784;
+            goto __loop_break_814;
         }
 #line 19 "src/main.vl"
         if ((b == ((uint8_t)(10)))) {
 #line 20 "src/main.vl"
-            goto __loop_break_784;
+            goto __loop_break_814;
         }
 #line 22 "src/main.vl"
         if ((b != ((uint8_t)(13)))) {
@@ -70734,9 +72804,9 @@ int32_t read_lsp_line(BufferedReader* r, uint8_t* out_buf, size_t max_len) {
 #line 24 "src/main.vl"
             count += 1;
         }
-        __loop_cont_784: __attribute__((unused));
+        __loop_cont_814: __attribute__((unused));
     }
-    __loop_break_784: __attribute__((unused));
+    __loop_break_814: __attribute__((unused));
 #line 27 "src/main.vl"
     out_buf[count] = ((uint8_t)(0));
 #line 28 "src/main.vl"
@@ -70777,9 +72847,9 @@ bool line_starts_with_ci(uint8_t* buf, size_t len, const char* prefix) {
         }
 #line 42 "src/main.vl"
         i += 1;
-        __loop_cont_785: __attribute__((unused));
+        __loop_cont_815: __attribute__((unused));
     }
-    __loop_break_785: __attribute__((unused));
+    __loop_break_815: __attribute__((unused));
 #line 44 "src/main.vl"
     return true;
 }
@@ -70792,9 +72862,9 @@ size_t parse_header_length(uint8_t* buf, size_t len) {
     for (int32_t it = 0; (((i < len) && (buf[i] != ((uint8_t)(':'))))); it++) {
 #line 51 "src/main.vl"
         i += 1;
-        __loop_cont_786: __attribute__((unused));
+        __loop_cont_816: __attribute__((unused));
     }
-    __loop_break_786: __attribute__((unused));
+    __loop_break_816: __attribute__((unused));
 #line 53 "src/main.vl"
     if (((i < len) && (buf[i] == ((uint8_t)(':'))))) {
 #line 54 "src/main.vl"
@@ -70804,9 +72874,9 @@ size_t parse_header_length(uint8_t* buf, size_t len) {
     for (int32_t it = 0; (((i < len) && ((buf[i] == ((uint8_t)(' '))) || (buf[i] == ((uint8_t)('\t')))))); it++) {
 #line 57 "src/main.vl"
         i += 1;
-        __loop_cont_787: __attribute__((unused));
+        __loop_cont_817: __attribute__((unused));
     }
-    __loop_break_787: __attribute__((unused));
+    __loop_break_817: __attribute__((unused));
 #line 59 "src/main.vl"
     size_t result = 0;
 #line 60 "src/main.vl"
@@ -70815,9 +72885,9 @@ size_t parse_header_length(uint8_t* buf, size_t len) {
         result = ((result * 10) + ((size_t)((buf[i] - ((uint8_t)('0'))))));
 #line 62 "src/main.vl"
         i += 1;
-        __loop_cont_788: __attribute__((unused));
+        __loop_cont_818: __attribute__((unused));
     }
-    __loop_break_788: __attribute__((unused));
+    __loop_break_818: __attribute__((unused));
 #line 64 "src/main.vl"
     return result;
 }
@@ -70842,7 +72912,7 @@ const char* read_lsp_message(BufferedReader* r, uint8_t* line_buf) {
 #line 78 "src/main.vl"
             if (has_len) {
 #line 79 "src/main.vl"
-                goto __loop_break_789;
+                goto __loop_break_819;
             }
         } else {
 #line 82 "src/main.vl"
@@ -70853,9 +72923,9 @@ const char* read_lsp_message(BufferedReader* r, uint8_t* line_buf) {
                 has_len = true;
             }
         }
-        __loop_cont_789: __attribute__((unused));
+        __loop_cont_819: __attribute__((unused));
     }
-    __loop_break_789: __attribute__((unused));
+    __loop_break_819: __attribute__((unused));
 #line 89 "src/main.vl"
     if (((!has_len) || velo_cmp_eq_u_s(content_len, 0))) {
 #line 90 "src/main.vl"
@@ -70885,9 +72955,9 @@ const char* read_lsp_message(BufferedReader* r, uint8_t* line_buf) {
         }
 #line 106 "src/main.vl"
         read_total += n;
-        __loop_cont_790: __attribute__((unused));
+        __loop_cont_820: __attribute__((unused));
     }
-    __loop_break_790: __attribute__((unused));
+    __loop_break_820: __attribute__((unused));
 #line 108 "src/main.vl"
     body_buf[content_len] = ((uint8_t)(0));
 #line 109 "src/main.vl"
@@ -70955,9 +73025,9 @@ void lsp_json_escape(StringBuilder* sb, const char* s) {
         }
 #line 142 "src/main.vl"
         i += 1;
-        __loop_cont_791: __attribute__((unused));
+        __loop_cont_821: __attribute__((unused));
     }
-    __loop_break_791: __attribute__((unused));
+    __loop_break_821: __attribute__((unused));
 }
 
 #line 147 "src/main.vl"
@@ -70993,9 +73063,9 @@ void lsp_append_id(StringBuilder* sb, JsonValue* id_node) {
             sb_append_char(sb, b);
 #line 162 "src/main.vl"
             i += 1;
-            __loop_cont_792: __attribute__((unused));
+            __loop_cont_822: __attribute__((unused));
         }
-        __loop_break_792: __attribute__((unused));
+        __loop_break_822: __attribute__((unused));
 #line 164 "src/main.vl"
         sb_append_char(sb, '"');
     } else {
@@ -71088,9 +73158,9 @@ const char* lsp_path_to_uri(const char* path) {
         }
 #line 218 "src/main.vl"
         i += 1;
-        __loop_cont_793: __attribute__((unused));
+        __loop_cont_823: __attribute__((unused));
     }
-    __loop_break_793: __attribute__((unused));
+    __loop_break_823: __attribute__((unused));
 #line 220 "src/main.vl"
     return sb_to_string((&(sb)));
 }
@@ -71302,9 +73372,9 @@ void lsp_publish_collected_diagnostics(const char* uri, int32_t version) {
         }
 #line 101 "src/main.vl"
         cur = cur->next;
-        __loop_cont_794: __attribute__((unused));
+        __loop_cont_824: __attribute__((unused));
     }
-    __loop_break_794: __attribute__((unused));
+    __loop_break_824: __attribute__((unused));
 #line 104 "src/main.vl"
     sb_append_str((&(sb)), "]}}");
 #line 105 "src/main.vl"
@@ -71378,9 +73448,9 @@ void lsp_analyze_document(const char* uri, const char* text, int32_t version) {
                         }
 #line 151 "src/main.vl"
                         cur = cur->next;
-                        __loop_cont_795: __attribute__((unused));
+                        __loop_cont_825: __attribute__((unused));
                     }
-                    __loop_break_795: __attribute__((unused));
+                    __loop_break_825: __attribute__((unused));
 #line 155 "src/main.vl"
                     StmtNode* decl = prog->first_decl;
 #line 156 "src/main.vl"
@@ -71420,9 +73490,9 @@ void lsp_analyze_document(const char* uri, const char* text, int32_t version) {
                         }
 #line 176 "src/main.vl"
                         decl = nxt;
-                        __loop_cont_796: __attribute__((unused));
+                        __loop_cont_826: __attribute__((unused));
                     }
-                    __loop_break_796: __attribute__((unused));
+                    __loop_break_826: __attribute__((unused));
 #line 179 "src/main.vl"
                     if (((!p.had_error) && (d.first_decl != NULL))) {
 #line 180 "src/main.vl"
@@ -71477,9 +73547,9 @@ const char* lsp_slice_to_heap_str(StrSlice s) {
         buf[i] = s.ptr[i];
 #line 37 "src/main.vl"
         i += 1;
-        __loop_cont_797: __attribute__((unused));
+        __loop_cont_827: __attribute__((unused));
     }
-    __loop_break_797: __attribute__((unused));
+    __loop_break_827: __attribute__((unused));
 #line 39 "src/main.vl"
     buf[s.len] = ((uint8_t)(0));
 #line 40 "src/main.vl"
@@ -71499,9 +73569,9 @@ LspDoc* lsp_find_doc(LspServerState* state, StrSlice uri_slice) {
         }
 #line 50 "src/main.vl"
         cur = cur->next;
-        __loop_cont_798: __attribute__((unused));
+        __loop_cont_828: __attribute__((unused));
     }
-    __loop_break_798: __attribute__((unused));
+    __loop_break_828: __attribute__((unused));
 #line 52 "src/main.vl"
     return NULL;
 }
@@ -71533,9 +73603,9 @@ void lsp_store_doc(LspServerState* state, const char* uri, const char* text, int
         }
 #line 70 "src/main.vl"
         cur = cur->next;
-        __loop_cont_799: __attribute__((unused));
+        __loop_cont_829: __attribute__((unused));
     }
-    __loop_break_799: __attribute__((unused));
+    __loop_break_829: __attribute__((unused));
 #line 72 "src/main.vl"
     LspDoc* node = ((LspDoc*)velo_heap_alloc(sizeof(LspDoc), (size_t)(1)));
 #line 73 "src/main.vl"
@@ -71587,9 +73657,9 @@ void lsp_close_doc(LspServerState* state, StrSlice uri_slice) {
         prev = cur;
 #line 101 "src/main.vl"
         cur = cur->next;
-        __loop_cont_800: __attribute__((unused));
+        __loop_cont_830: __attribute__((unused));
     }
-    __loop_break_800: __attribute__((unused));
+    __loop_break_830: __attribute__((unused));
 }
 
 #line 106 "src/main.vl"
@@ -71816,7 +73886,7 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
 #line 217 "src/main.vl"
         if ((cur_line == line0)) {
 #line 217 "src/main.vl"
-            goto __loop_break_801;
+            goto __loop_break_831;
         }
 #line 218 "src/main.vl"
         if ((text[i] == ((uint8_t)('\n')))) {
@@ -71827,9 +73897,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
         }
 #line 222 "src/main.vl"
         i += 1;
-        __loop_cont_801: __attribute__((unused));
+        __loop_cont_831: __attribute__((unused));
     }
-    __loop_break_801: __attribute__((unused));
+    __loop_break_831: __attribute__((unused));
 #line 224 "src/main.vl"
     if (((cur_line != line0) || (line_start >= tlen))) {
 #line 224 "src/main.vl"
@@ -71841,9 +73911,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
     for (int32_t it = 0; ((((line_end < tlen) && (text[line_end] != ((uint8_t)('\n')))) && (text[line_end] != ((uint8_t)('\r'))))); it++) {
 #line 228 "src/main.vl"
         line_end += 1;
-        __loop_cont_802: __attribute__((unused));
+        __loop_cont_832: __attribute__((unused));
     }
-    __loop_break_802: __attribute__((unused));
+    __loop_break_832: __attribute__((unused));
 #line 230 "src/main.vl"
     size_t line_len = (line_end - line_start);
 #line 231 "src/main.vl"
@@ -71881,18 +73951,18 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
     for (int32_t it = 0; ((velo_cmp_gt_u_s(s_pos, 0) && is_ident_part(text[((line_start + s_pos) - 1)]))); it++) {
 #line 248 "src/main.vl"
         s_pos -= 1;
-        __loop_cont_803: __attribute__((unused));
+        __loop_cont_833: __attribute__((unused));
     }
-    __loop_break_803: __attribute__((unused));
+    __loop_break_833: __attribute__((unused));
 #line 250 "src/main.vl"
     size_t e_pos = pos;
 #line 251 "src/main.vl"
     for (int32_t it = 0; (((e_pos < line_len) && is_ident_part(text[(line_start + e_pos)]))); it++) {
 #line 252 "src/main.vl"
         e_pos += 1;
-        __loop_cont_804: __attribute__((unused));
+        __loop_cont_834: __attribute__((unused));
     }
-    __loop_break_804: __attribute__((unused));
+    __loop_break_834: __attribute__((unused));
 #line 255 "src/main.vl"
     size_t word_len = (e_pos - s_pos);
 #line 256 "src/main.vl"
@@ -71915,9 +73985,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
         for (int32_t it = 0; (((next_pos < line_len) && ((text[(line_start + next_pos)] == ((uint8_t)(' '))) || (text[(line_start + next_pos)] == ((uint8_t)('\t')))))); it++) {
 #line 266 "src/main.vl"
             next_pos += 1;
-            __loop_cont_805: __attribute__((unused));
+            __loop_cont_835: __attribute__((unused));
         }
-        __loop_break_805: __attribute__((unused));
+        __loop_break_835: __attribute__((unused));
 #line 268 "src/main.vl"
         if (((next_pos < line_len) && is_ident_part(text[(line_start + next_pos)]))) {
 #line 269 "src/main.vl"
@@ -71928,9 +73998,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
             for (int32_t it = 0; (((e_pos < line_len) && is_ident_part(text[(line_start + e_pos)]))); it++) {
 #line 272 "src/main.vl"
                 e_pos += 1;
-                __loop_cont_806: __attribute__((unused));
+                __loop_cont_836: __attribute__((unused));
             }
-            __loop_break_806: __attribute__((unused));
+            __loop_break_836: __attribute__((unused));
         }
     }
 #line 277 "src/main.vl"
@@ -71948,9 +74018,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
         out_name[k] = text[((line_start + s_pos) + k)];
 #line 282 "src/main.vl"
         k += 1;
-        __loop_cont_807: __attribute__((unused));
+        __loop_cont_837: __attribute__((unused));
     }
-    __loop_break_807: __attribute__((unused));
+    __loop_break_837: __attribute__((unused));
 #line 284 "src/main.vl"
     out_name[final_len] = ((uint8_t)(0));
 #line 285 "src/main.vl"
@@ -72035,9 +74105,9 @@ void lsp_sym_append_func(StringBuilder* sb, StmtNode* decl, int32_t e_line) {
         pcount += 1;
 #line 61 "src/main.vl"
         pcur = pcur->next;
-        __loop_cont_808: __attribute__((unused));
+        __loop_cont_838: __attribute__((unused));
     }
-    __loop_break_808: __attribute__((unused));
+    __loop_break_838: __attribute__((unused));
 #line 63 "src/main.vl"
     sb_append_str(sb, ") -> ");
 #line 64 "src/main.vl"
@@ -72124,9 +74194,9 @@ void lsp_sym_append_data(StringBuilder* sb, StmtNode* decl, int32_t e_line) {
         fcount += 1;
 #line 110 "src/main.vl"
         fcur = fcur->next;
-        __loop_cont_809: __attribute__((unused));
+        __loop_cont_839: __attribute__((unused));
     }
-    __loop_break_809: __attribute__((unused));
+    __loop_break_839: __attribute__((unused));
 #line 112 "src/main.vl"
     sb_append_str(sb, "]}");
 }
@@ -72184,9 +74254,9 @@ void lsp_sym_append_kind(StringBuilder* sb, StmtNode* decl, int32_t e_line) {
         vcount += 1;
 #line 143 "src/main.vl"
         vcur = vcur->next;
-        __loop_cont_810: __attribute__((unused));
+        __loop_cont_840: __attribute__((unused));
     }
-    __loop_break_810: __attribute__((unused));
+    __loop_break_840: __attribute__((unused));
 #line 145 "src/main.vl"
     sb_append_str(sb, "]}");
 }
@@ -72379,9 +74449,9 @@ void lsp_send_document_symbols(JsonValue* id_node, const char* text) {
                     }
 #line 258 "src/main.vl"
                     cur = cur->next;
-                    __loop_cont_811: __attribute__((unused));
+                    __loop_cont_841: __attribute__((unused));
                 }
-                __loop_break_811: __attribute__((unused));
+                __loop_break_841: __attribute__((unused));
             }
         }
         velo_zone_pop(__zone_wm_1);
@@ -72408,9 +74478,9 @@ void lsp_hover_append_slice(StringBuilder* sb, StrSlice sl) {
         sb_append_char(sb, sl.ptr[i]);
 #line 32 "src/main.vl"
         i += 1;
-        __loop_cont_812: __attribute__((unused));
+        __loop_cont_842: __attribute__((unused));
     }
-    __loop_break_812: __attribute__((unused));
+    __loop_break_842: __attribute__((unused));
 }
 
 #line 37 "src/main.vl"
@@ -72496,9 +74566,9 @@ bool lsp_find_local_in_stmt(StmtNode* stmt, const char* target, int32_t max_line
             }
 #line 79 "src/main.vl"
             cur = cur->next;
-            __loop_cont_813: __attribute__((unused));
+            __loop_cont_843: __attribute__((unused));
         }
-        __loop_break_813: __attribute__((unused));
+        __loop_break_843: __attribute__((unused));
     } else
 #line 81 "src/main.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -72559,9 +74629,9 @@ void lsp_format_decl_markdown(StringBuilder* sb, StmtNode* decl, StrSlice filena
             pi += 1;
 #line 104 "src/main.vl"
             p = p->next;
-            __loop_cont_814: __attribute__((unused));
+            __loop_cont_844: __attribute__((unused));
         }
-        __loop_break_814: __attribute__((unused));
+        __loop_break_844: __attribute__((unused));
 #line 106 "src/main.vl"
         sb_append_str(sb, ") -> ");
 #line 107 "src/main.vl"
@@ -72610,9 +74680,9 @@ void lsp_format_decl_markdown(StringBuilder* sb, StmtNode* decl, StrSlice filena
             sb_append_char(sb, '`');
 #line 128 "src/main.vl"
             f = f->next;
-            __loop_cont_815: __attribute__((unused));
+            __loop_cont_845: __attribute__((unused));
         }
-        __loop_break_815: __attribute__((unused));
+        __loop_break_845: __attribute__((unused));
 #line 130 "src/main.vl"
         sb_append_str(sb, "\n\n*declared in ");
 #line 131 "src/main.vl"
@@ -72649,9 +74719,9 @@ void lsp_format_decl_markdown(StringBuilder* sb, StmtNode* decl, StrSlice filena
             vi += 1;
 #line 145 "src/main.vl"
             v = v->next;
-            __loop_cont_816: __attribute__((unused));
+            __loop_cont_846: __attribute__((unused));
         }
-        __loop_break_816: __attribute__((unused));
+        __loop_break_846: __attribute__((unused));
 #line 147 "src/main.vl"
         sb_append_str(sb, "\n\n*declared in ");
 #line 148 "src/main.vl"
@@ -72784,9 +74854,9 @@ void lsp_send_hover_result(JsonValue* id_node, const char* uri, const char* text
                     }
 #line 222 "src/main.vl"
                     cur = cur->next;
-                    __loop_cont_817: __attribute__((unused));
+                    __loop_cont_847: __attribute__((unused));
                 }
-                __loop_break_817: __attribute__((unused));
+                __loop_break_847: __attribute__((unused));
 #line 225 "src/main.vl"
                 if ((enclosing_act != NULL)) {
 #line 227 "src/main.vl"
@@ -72811,13 +74881,13 @@ void lsp_send_hover_result(JsonValue* id_node, const char* uri, const char* text
 #line 235 "src/main.vl"
                             found = true;
 #line 236 "src/main.vl"
-                            goto __loop_break_818;
+                            goto __loop_break_848;
                         }
 #line 238 "src/main.vl"
                         pcur = pcur->next;
-                        __loop_cont_818: __attribute__((unused));
+                        __loop_cont_848: __attribute__((unused));
                     }
-                    __loop_break_818: __attribute__((unused));
+                    __loop_break_848: __attribute__((unused));
 #line 242 "src/main.vl"
                     if (((!found) && (enclosing_act->body != NULL))) {
 #line 243 "src/main.vl"
@@ -72859,13 +74929,13 @@ void lsp_send_hover_result(JsonValue* id_node, const char* uri, const char* text
 #line 263 "src/main.vl"
                             found = true;
 #line 264 "src/main.vl"
-                            goto __loop_break_819;
+                            goto __loop_break_849;
                         }
 #line 266 "src/main.vl"
                         dcur = dcur->next;
-                        __loop_cont_819: __attribute__((unused));
+                        __loop_cont_849: __attribute__((unused));
                     }
-                    __loop_break_819: __attribute__((unused));
+                    __loop_break_849: __attribute__((unused));
                 }
             }
         }
@@ -72993,7 +75063,7 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
 #line 47 "src/main.vl"
         if ((cur_line == line0)) {
 #line 47 "src/main.vl"
-            goto __loop_break_820;
+            goto __loop_break_850;
         }
 #line 48 "src/main.vl"
         if ((text[i] == ((uint8_t)('\n')))) {
@@ -73004,9 +75074,9 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
         }
 #line 52 "src/main.vl"
         i += 1;
-        __loop_cont_820: __attribute__((unused));
+        __loop_cont_850: __attribute__((unused));
     }
-    __loop_break_820: __attribute__((unused));
+    __loop_break_850: __attribute__((unused));
 #line 54 "src/main.vl"
     if (((cur_line != line0) || (line_start >= tlen))) {
 #line 54 "src/main.vl"
@@ -73018,9 +75088,9 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
     for (int32_t it = 0; ((((line_end < tlen) && (text[line_end] != ((uint8_t)('\n')))) && (text[line_end] != ((uint8_t)('\r'))))); it++) {
 #line 58 "src/main.vl"
         line_end += 1;
-        __loop_cont_821: __attribute__((unused));
+        __loop_cont_851: __attribute__((unused));
     }
-    __loop_break_821: __attribute__((unused));
+    __loop_break_851: __attribute__((unused));
 #line 60 "src/main.vl"
     size_t line_len = (line_end - line_start);
 #line 61 "src/main.vl"
@@ -73043,13 +75113,13 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
 #line 69 "src/main.vl"
                 match_name = false;
 #line 70 "src/main.vl"
-                goto __loop_break_823;
+                goto __loop_break_853;
             }
 #line 72 "src/main.vl"
             k += 1;
-            __loop_cont_823: __attribute__((unused));
+            __loop_cont_853: __attribute__((unused));
         }
-        __loop_break_823: __attribute__((unused));
+        __loop_break_853: __attribute__((unused));
 #line 74 "src/main.vl"
         if (match_name) {
 #line 75 "src/main.vl"
@@ -73084,9 +75154,9 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
         }
 #line 89 "src/main.vl"
         c += 1;
-        __loop_cont_822: __attribute__((unused));
+        __loop_cont_852: __attribute__((unused));
     }
-    __loop_break_822: __attribute__((unused));
+    __loop_break_852: __attribute__((unused));
 #line 91 "src/main.vl"
     return 0;
 }
@@ -73121,9 +75191,9 @@ bool lsp_find_local_decl_in_stmt(StmtNode* stmt, const char* target, int32_t max
             }
 #line 109 "src/main.vl"
             cur = cur->next;
-            __loop_cont_824: __attribute__((unused));
+            __loop_cont_854: __attribute__((unused));
         }
-        __loop_break_824: __attribute__((unused));
+        __loop_break_854: __attribute__((unused));
     } else
 #line 111 "src/main.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -73200,9 +75270,9 @@ bool lsp_search_decls_for_name(ProgramNode* prog, const char* text, const char* 
                 }
 #line 143 "src/main.vl"
                 f = f->next;
-                __loop_cont_826: __attribute__((unused));
+                __loop_cont_856: __attribute__((unused));
             }
-            __loop_break_826: __attribute__((unused));
+            __loop_break_856: __attribute__((unused));
         } else
 #line 145 "src/main.vl"
         if ((cur->kind == DECL_KIND)) {
@@ -73230,15 +75300,15 @@ bool lsp_search_decls_for_name(ProgramNode* prog, const char* text, const char* 
                 }
 #line 156 "src/main.vl"
                 v = v->next;
-                __loop_cont_827: __attribute__((unused));
+                __loop_cont_857: __attribute__((unused));
             }
-            __loop_break_827: __attribute__((unused));
+            __loop_break_857: __attribute__((unused));
         }
 #line 159 "src/main.vl"
         cur = cur->next;
-        __loop_cont_825: __attribute__((unused));
+        __loop_cont_855: __attribute__((unused));
     }
-    __loop_break_825: __attribute__((unused));
+    __loop_break_855: __attribute__((unused));
 #line 161 "src/main.vl"
     return false;
 }
@@ -73362,15 +75432,15 @@ bool lsp_search_symbol_in_file(LspServerState* state, const char* file_path, con
 #line 226 "src/main.vl"
                                     found = true;
 #line 227 "src/main.vl"
-                                    goto __loop_break_828;
+                                    goto __loop_break_858;
                                 }
                             }
                         }
 #line 231 "src/main.vl"
                         u = u->next;
-                        __loop_cont_828: __attribute__((unused));
+                        __loop_cont_858: __attribute__((unused));
                     }
-                    __loop_break_828: __attribute__((unused));
+                    __loop_break_858: __attribute__((unused));
                 }
             }
         }
@@ -73457,9 +75527,9 @@ void lsp_send_definition_result(JsonValue* id_node, LspServerState* state, const
                     }
 #line 288 "src/main.vl"
                     cur = cur->next;
-                    __loop_cont_829: __attribute__((unused));
+                    __loop_cont_859: __attribute__((unused));
                 }
-                __loop_break_829: __attribute__((unused));
+                __loop_break_859: __attribute__((unused));
 #line 291 "src/main.vl"
                 if ((enclosing_act != NULL)) {
 #line 293 "src/main.vl"
@@ -73486,13 +75556,13 @@ void lsp_send_definition_result(JsonValue* id_node, LspServerState* state, const
 #line 302 "src/main.vl"
                             found = true;
 #line 303 "src/main.vl"
-                            goto __loop_break_830;
+                            goto __loop_break_860;
                         }
 #line 305 "src/main.vl"
                         pcur = pcur->next;
-                        __loop_cont_830: __attribute__((unused));
+                        __loop_cont_860: __attribute__((unused));
                     }
-                    __loop_break_830: __attribute__((unused));
+                    __loop_break_860: __attribute__((unused));
 #line 309 "src/main.vl"
                     if (((!found) && (enclosing_act->body != NULL))) {
 #line 310 "src/main.vl"
@@ -73573,15 +75643,15 @@ void lsp_send_definition_result(JsonValue* id_node, LspServerState* state, const
 #line 354 "src/main.vl"
                                     found = true;
 #line 355 "src/main.vl"
-                                    goto __loop_break_831;
+                                    goto __loop_break_861;
                                 }
                             }
                         }
 #line 359 "src/main.vl"
                         ucur = ucur->next;
-                        __loop_cont_831: __attribute__((unused));
+                        __loop_cont_861: __attribute__((unused));
                     }
-                    __loop_break_831: __attribute__((unused));
+                    __loop_break_861: __attribute__((unused));
                 }
 #line 364 "src/main.vl"
                 if ((!found)) {
@@ -73663,9 +75733,9 @@ bool lsp_str_starts_with(const char* s, const char* prefix) {
         }
 #line 20 "src/main.vl"
         i += 1;
-        __loop_cont_832: __attribute__((unused));
+        __loop_cont_862: __attribute__((unused));
     }
-    __loop_break_832: __attribute__((unused));
+    __loop_break_862: __attribute__((unused));
 #line 22 "src/main.vl"
     return true;
 }
@@ -74187,9 +76257,9 @@ void lsp_complete_globals(StringBuilder* sb, ProgramNode* prog, const char* toke
             }
 #line 208 "src/main.vl"
             cur = cur->next;
-            __loop_cont_833: __attribute__((unused));
+            __loop_cont_863: __attribute__((unused));
         }
-        __loop_break_833: __attribute__((unused));
+        __loop_break_863: __attribute__((unused));
     }
 }
 
@@ -74214,9 +76284,9 @@ StmtNode* lsp_find_struct_decl(ProgramNode* prog, const char* name) {
         }
 #line 35 "src/main.vl"
         cur = cur->next;
-        __loop_cont_834: __attribute__((unused));
+        __loop_cont_864: __attribute__((unused));
     }
-    __loop_break_834: __attribute__((unused));
+    __loop_break_864: __attribute__((unused));
 #line 37 "src/main.vl"
     return NULL;
 }
@@ -74261,9 +76331,9 @@ const char* lsp_find_local_type(StmtNode* stmt, const char* var_name, int32_t ma
             }
 #line 59 "src/main.vl"
             cur = cur->next;
-            __loop_cont_835: __attribute__((unused));
+            __loop_cont_865: __attribute__((unused));
         }
-        __loop_break_835: __attribute__((unused));
+        __loop_break_865: __attribute__((unused));
     } else
 #line 61 "src/main.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -74317,9 +76387,9 @@ const char* lsp_resolve_var_type(ProgramNode* prog, const char* var_name, int32_
                 }
 #line 84 "src/main.vl"
                 p = p->next;
-                __loop_cont_837: __attribute__((unused));
+                __loop_cont_867: __attribute__((unused));
             }
-            __loop_break_837: __attribute__((unused));
+            __loop_break_867: __attribute__((unused));
 #line 86 "src/main.vl"
             const char* ltype = lsp_find_local_type(cur_decl->body, var_name, line1);
 #line 87 "src/main.vl"
@@ -74330,9 +76400,9 @@ const char* lsp_resolve_var_type(ProgramNode* prog, const char* var_name, int32_
         }
 #line 89 "src/main.vl"
         cur_decl = cur_decl->next;
-        __loop_cont_836: __attribute__((unused));
+        __loop_cont_866: __attribute__((unused));
     }
-    __loop_break_836: __attribute__((unused));
+    __loop_break_866: __attribute__((unused));
 #line 91 "src/main.vl"
     return NULL;
 }
@@ -74352,18 +76422,18 @@ const char* lsp_clean_type_name(const char* t, uint8_t* out_buf) {
     for (int32_t it = 0; (((start < tlen) && ((t[start] == ((uint8_t)('@'))) || (t[start] == ((uint8_t)(' ')))))); it++) {
 #line 100 "src/main.vl"
         start += 1;
-        __loop_cont_838: __attribute__((unused));
+        __loop_cont_868: __attribute__((unused));
     }
-    __loop_break_838: __attribute__((unused));
+    __loop_break_868: __attribute__((unused));
 #line 102 "src/main.vl"
     size_t end = start;
 #line 103 "src/main.vl"
     for (int32_t it = 0; (((end < tlen) && is_ident_part(t[end]))); it++) {
 #line 104 "src/main.vl"
         end += 1;
-        __loop_cont_839: __attribute__((unused));
+        __loop_cont_869: __attribute__((unused));
     }
-    __loop_break_839: __attribute__((unused));
+    __loop_break_869: __attribute__((unused));
 #line 106 "src/main.vl"
     size_t len = (end - start);
 #line 107 "src/main.vl"
@@ -74379,9 +76449,9 @@ const char* lsp_clean_type_name(const char* t, uint8_t* out_buf) {
         out_buf[i] = t[(start + i)];
 #line 111 "src/main.vl"
         i += 1;
-        __loop_cont_840: __attribute__((unused));
+        __loop_cont_870: __attribute__((unused));
     }
-    __loop_break_840: __attribute__((unused));
+    __loop_break_870: __attribute__((unused));
 #line 113 "src/main.vl"
     out_buf[len] = ((uint8_t)(0));
 #line 114 "src/main.vl"
@@ -74412,9 +76482,9 @@ bool lsp_complete_struct_fields(StringBuilder* sb, ProgramNode* prog, const char
         }
 #line 128 "src/main.vl"
         f = f->next;
-        __loop_cont_841: __attribute__((unused));
+        __loop_cont_871: __attribute__((unused));
     }
-    __loop_break_841: __attribute__((unused));
+    __loop_break_871: __attribute__((unused));
 #line 130 "src/main.vl"
     return (count > 0);
 }
@@ -74480,7 +76550,7 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 163 "src/main.vl"
         if ((cur_line == line0)) {
 #line 163 "src/main.vl"
-            goto __loop_break_842;
+            goto __loop_break_872;
         }
 #line 164 "src/main.vl"
         if ((text[i] == ((uint8_t)('\n')))) {
@@ -74491,18 +76561,18 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
         }
 #line 168 "src/main.vl"
         i += 1;
-        __loop_cont_842: __attribute__((unused));
+        __loop_cont_872: __attribute__((unused));
     }
-    __loop_break_842: __attribute__((unused));
+    __loop_break_872: __attribute__((unused));
 #line 170 "src/main.vl"
     size_t line_end = line_start;
 #line 171 "src/main.vl"
     for (int32_t it = 0; ((((line_end < tlen) && (text[line_end] != ((uint8_t)('\n')))) && (text[line_end] != ((uint8_t)('\r'))))); it++) {
 #line 172 "src/main.vl"
         line_end += 1;
-        __loop_cont_843: __attribute__((unused));
+        __loop_cont_873: __attribute__((unused));
     }
-    __loop_break_843: __attribute__((unused));
+    __loop_break_873: __attribute__((unused));
 #line 174 "src/main.vl"
     size_t line_len = (line_end - line_start);
 #line 175 "src/main.vl"
@@ -74531,16 +76601,16 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 186 "src/main.vl"
             dot_idx = k;
 #line 187 "src/main.vl"
-            goto __loop_break_844;
+            goto __loop_break_874;
         }
 #line 189 "src/main.vl"
         if ((!is_ident_part(c))) {
 #line 189 "src/main.vl"
-            goto __loop_break_844;
+            goto __loop_break_874;
         }
-        __loop_cont_844: __attribute__((unused));
+        __loop_cont_874: __attribute__((unused));
     }
-    __loop_break_844: __attribute__((unused));
+    __loop_break_874: __attribute__((unused));
 #line 192 "src/main.vl"
     diag_collector_start();
 #line 194 "src/main.vl"
@@ -74589,9 +76659,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                 after_len += 1;
 #line 219 "src/main.vl"
                 m += 1;
-                __loop_cont_845: __attribute__((unused));
+                __loop_cont_875: __attribute__((unused));
             }
-            __loop_break_845: __attribute__((unused));
+            __loop_break_875: __attribute__((unused));
 #line 221 "src/main.vl"
             after_buf[after_len] = ((uint8_t)(0));
 #line 222 "src/main.vl"
@@ -74602,18 +76672,18 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
             for (int32_t it = 0; ((velo_cmp_gt_u_s(head_end, 0) && ((text[((line_start + head_end) - 1)] == ((uint8_t)(' '))) || (text[((line_start + head_end) - 1)] == ((uint8_t)('\t')))))); it++) {
 #line 226 "src/main.vl"
                 head_end -= 1;
-                __loop_cont_846: __attribute__((unused));
+                __loop_cont_876: __attribute__((unused));
             }
-            __loop_break_846: __attribute__((unused));
+            __loop_break_876: __attribute__((unused));
 #line 228 "src/main.vl"
             size_t head_start = head_end;
 #line 229 "src/main.vl"
             for (int32_t it = 0; ((velo_cmp_gt_u_s(head_start, 0) && is_ident_part(text[((line_start + head_start) - 1)]))); it++) {
 #line 230 "src/main.vl"
                 head_start -= 1;
-                __loop_cont_847: __attribute__((unused));
+                __loop_cont_877: __attribute__((unused));
             }
-            __loop_break_847: __attribute__((unused));
+            __loop_break_877: __attribute__((unused));
 #line 232 "src/main.vl"
             size_t head_len = (head_end - head_start);
 #line 233 "src/main.vl"
@@ -74628,9 +76698,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                     head_buf[hi] = text[((line_start + head_start) + hi)];
 #line 238 "src/main.vl"
                     hi += 1;
-                    __loop_cont_848: __attribute__((unused));
+                    __loop_cont_878: __attribute__((unused));
                 }
-                __loop_break_848: __attribute__((unused));
+                __loop_break_878: __attribute__((unused));
 #line 240 "src/main.vl"
                 head_buf[head_len] = ((uint8_t)(0));
 #line 241 "src/main.vl"
@@ -74647,9 +76717,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                     for (int32_t it = 0; ((velo_cmp_gt_u_s(prev_dot, 0) && ((text[((line_start + prev_dot) - 1)] == ((uint8_t)(' '))) || (text[((line_start + prev_dot) - 1)] == ((uint8_t)('\t')))))); it++) {
 #line 248 "src/main.vl"
                         prev_dot -= 1;
-                        __loop_cont_849: __attribute__((unused));
+                        __loop_cont_879: __attribute__((unused));
                     }
-                    __loop_break_849: __attribute__((unused));
+                    __loop_break_879: __attribute__((unused));
 #line 250 "src/main.vl"
                     if ((velo_cmp_gt_u_s(prev_dot, 0) && (text[((line_start + prev_dot) - 1)] == ((uint8_t)('.'))))) {
 #line 251 "src/main.vl"
@@ -74658,18 +76728,18 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                         for (int32_t it = 0; ((velo_cmp_gt_u_s(parent_end, 0) && ((text[((line_start + parent_end) - 1)] == ((uint8_t)(' '))) || (text[((line_start + parent_end) - 1)] == ((uint8_t)('\t')))))); it++) {
 #line 253 "src/main.vl"
                             parent_end -= 1;
-                            __loop_cont_850: __attribute__((unused));
+                            __loop_cont_880: __attribute__((unused));
                         }
-                        __loop_break_850: __attribute__((unused));
+                        __loop_break_880: __attribute__((unused));
 #line 255 "src/main.vl"
                         size_t parent_start = parent_end;
 #line 256 "src/main.vl"
                         for (int32_t it = 0; ((velo_cmp_gt_u_s(parent_start, 0) && is_ident_part(text[((line_start + parent_start) - 1)]))); it++) {
 #line 257 "src/main.vl"
                             parent_start -= 1;
-                            __loop_cont_851: __attribute__((unused));
+                            __loop_cont_881: __attribute__((unused));
                         }
-                        __loop_break_851: __attribute__((unused));
+                        __loop_break_881: __attribute__((unused));
 #line 259 "src/main.vl"
                         size_t parent_len = (parent_end - parent_start);
 #line 260 "src/main.vl"
@@ -74684,9 +76754,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                                 parent_buf[pi] = text[((line_start + parent_start) + pi)];
 #line 265 "src/main.vl"
                                 pi += 1;
-                                __loop_cont_852: __attribute__((unused));
+                                __loop_cont_882: __attribute__((unused));
                             }
-                            __loop_break_852: __attribute__((unused));
+                            __loop_break_882: __attribute__((unused));
 #line 267 "src/main.vl"
                             parent_buf[parent_len] = ((uint8_t)(0));
 #line 268 "src/main.vl"
@@ -74712,13 +76782,13 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 278 "src/main.vl"
                                                 resolved_type = pf->type_name;
 #line 279 "src/main.vl"
-                                                goto __loop_break_853;
+                                                goto __loop_break_883;
                                             }
 #line 281 "src/main.vl"
                                             pf = pf->next;
-                                            __loop_cont_853: __attribute__((unused));
+                                            __loop_cont_883: __attribute__((unused));
                                         }
-                                        __loop_break_853: __attribute__((unused));
+                                        __loop_break_883: __attribute__((unused));
                                     }
                                 }
                             }
@@ -74748,9 +76818,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
             for (int32_t it = 0; ((velo_cmp_gt_u_s(tok_start, 0) && is_ident_part(text[((line_start + tok_start) - 1)]))); it++) {
 #line 303 "src/main.vl"
                 tok_start -= 1;
-                __loop_cont_854: __attribute__((unused));
+                __loop_cont_884: __attribute__((unused));
             }
-            __loop_break_854: __attribute__((unused));
+            __loop_break_884: __attribute__((unused));
 #line 305 "src/main.vl"
             size_t tok_len = (pos_idx - tok_start);
 #line 306 "src/main.vl"
@@ -74763,9 +76833,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                 tok_buf[ti] = text[((line_start + tok_start) + ti)];
 #line 310 "src/main.vl"
                 ti += 1;
-                __loop_cont_855: __attribute__((unused));
+                __loop_cont_885: __attribute__((unused));
             }
-            __loop_break_855: __attribute__((unused));
+            __loop_break_885: __attribute__((unused));
 #line 312 "src/main.vl"
             tok_buf[ti] = ((uint8_t)(0));
 #line 313 "src/main.vl"
@@ -75023,9 +77093,9 @@ bool lsp_decl_has_local(StmtNode* stmt, const char* name) {
             }
 #line 115 "src/main.vl"
             cur = cur->next;
-            __loop_cont_856: __attribute__((unused));
+            __loop_cont_886: __attribute__((unused));
         }
-        __loop_break_856: __attribute__((unused));
+        __loop_break_886: __attribute__((unused));
     } else
 #line 117 "src/main.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -75191,13 +77261,13 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
 #line 197 "src/main.vl"
                                 is_param = true;
 #line 198 "src/main.vl"
-                                goto __loop_break_858;
+                                goto __loop_break_888;
                             }
 #line 200 "src/main.vl"
                             pparam = pparam->next;
-                            __loop_cont_858: __attribute__((unused));
+                            __loop_cont_888: __attribute__((unused));
                         }
-                        __loop_break_858: __attribute__((unused));
+                        __loop_break_888: __attribute__((unused));
 #line 202 "src/main.vl"
                         if ((is_param || lsp_decl_has_local(cur->body, old_name))) {
 #line 203 "src/main.vl"
@@ -75208,14 +77278,14 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
                                 scope_end_line = (cur->next->line - 1);
                             }
 #line 207 "src/main.vl"
-                            goto __loop_break_857;
+                            goto __loop_break_887;
                         }
                     }
 #line 210 "src/main.vl"
                     cur = cur->next;
-                    __loop_cont_857: __attribute__((unused));
+                    __loop_cont_887: __attribute__((unused));
                 }
-                __loop_break_857: __attribute__((unused));
+                __loop_break_887: __attribute__((unused));
             }
         }
         velo_zone_pop(__zone_wm_1);
@@ -75267,13 +77337,13 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
 #line 240 "src/main.vl"
                             match = false;
 #line 241 "src/main.vl"
-                            goto __loop_break_861;
+                            goto __loop_break_891;
                         }
 #line 243 "src/main.vl"
                         k += 1;
-                        __loop_cont_861: __attribute__((unused));
+                        __loop_cont_891: __attribute__((unused));
                     }
-                    __loop_break_861: __attribute__((unused));
+                    __loop_break_891: __attribute__((unused));
 #line 245 "src/main.vl"
                     if (match) {
 #line 246 "src/main.vl"
@@ -75325,22 +77395,22 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
                                 sb_append_char((&(sb)), new_name_slice.ptr[ni]);
 #line 265 "src/main.vl"
                                 ni += 1;
-                                __loop_cont_862: __attribute__((unused));
+                                __loop_cont_892: __attribute__((unused));
                             }
-                            __loop_break_862: __attribute__((unused));
+                            __loop_break_892: __attribute__((unused));
 #line 267 "src/main.vl"
                             sb_append_str((&(sb)), "\"}");
 #line 268 "src/main.vl"
                             c += old_len;
 #line 269 "src/main.vl"
-                            goto __loop_cont_860;
+                            goto __loop_cont_890;
                         }
                     }
 #line 272 "src/main.vl"
                     c += 1;
-                    __loop_cont_860: __attribute__((unused));
+                    __loop_cont_890: __attribute__((unused));
                 }
-                __loop_break_860: __attribute__((unused));
+                __loop_break_890: __attribute__((unused));
             }
 #line 275 "src/main.vl"
             cur_l += 1;
@@ -75349,9 +77419,9 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
         }
 #line 278 "src/main.vl"
         i += 1;
-        __loop_cont_859: __attribute__((unused));
+        __loop_cont_889: __attribute__((unused));
     }
-    __loop_break_859: __attribute__((unused));
+    __loop_break_889: __attribute__((unused));
 #line 281 "src/main.vl"
     sb_append_str((&(sb)), "]}}}");
 #line 282 "src/main.vl"
@@ -75431,13 +77501,13 @@ bool lsp_doc_has_import(const char* text, const char* mod_name) {
 #line 35 "src/main.vl"
                         match = false;
 #line 36 "src/main.vl"
-                        goto __loop_break_864;
+                        goto __loop_break_894;
                     }
 #line 38 "src/main.vl"
                     k += 1;
-                    __loop_cont_864: __attribute__((unused));
+                    __loop_cont_894: __attribute__((unused));
                 }
-                __loop_break_864: __attribute__((unused));
+                __loop_break_894: __attribute__((unused));
 #line 40 "src/main.vl"
                 if (match) {
 #line 41 "src/main.vl"
@@ -75452,9 +77522,9 @@ bool lsp_doc_has_import(const char* text, const char* mod_name) {
         }
 #line 48 "src/main.vl"
         i += 1;
-        __loop_cont_863: __attribute__((unused));
+        __loop_cont_893: __attribute__((unused));
     }
-    __loop_break_863: __attribute__((unused));
+    __loop_break_893: __attribute__((unused));
 #line 50 "src/main.vl"
     return false;
 }
@@ -75485,13 +77555,13 @@ bool lsp_doc_uses_module(const char* text, const char* mod_name) {
 #line 65 "src/main.vl"
                 match = false;
 #line 66 "src/main.vl"
-                goto __loop_break_866;
+                goto __loop_break_896;
             }
 #line 68 "src/main.vl"
             k += 1;
-            __loop_cont_866: __attribute__((unused));
+            __loop_cont_896: __attribute__((unused));
         }
-        __loop_break_866: __attribute__((unused));
+        __loop_break_896: __attribute__((unused));
 #line 70 "src/main.vl"
         if ((match && (text[(i + mlen)] == ((uint8_t)('.'))))) {
 #line 71 "src/main.vl"
@@ -75509,9 +77579,9 @@ bool lsp_doc_uses_module(const char* text, const char* mod_name) {
         }
 #line 79 "src/main.vl"
         i += 1;
-        __loop_cont_865: __attribute__((unused));
+        __loop_cont_895: __attribute__((unused));
     }
-    __loop_break_865: __attribute__((unused));
+    __loop_break_895: __attribute__((unused));
 #line 81 "src/main.vl"
     return false;
 }
@@ -76079,7 +78149,7 @@ int32_t handle_lsp_command(void) {
 #line 252 "src/main.vl"
         if ((msg == NULL)) {
 #line 253 "src/main.vl"
-            goto __loop_break_867;
+            goto __loop_break_897;
         }
 #line 255 "src/main.vl"
         bool should_exit = lsp_dispatch_message((&(state)), msg);
@@ -76091,11 +78161,11 @@ int32_t handle_lsp_command(void) {
 #line 259 "src/main.vl"
         if (should_exit) {
 #line 260 "src/main.vl"
-            goto __loop_break_867;
+            goto __loop_break_897;
         }
-        __loop_cont_867: __attribute__((unused));
+        __loop_cont_897: __attribute__((unused));
     }
-    __loop_break_867: __attribute__((unused));
+    __loop_break_897: __attribute__((unused));
 #line 264 "src/main.vl"
     if ((line_buf != NULL)) {
 #line 265 "src/main.vl"
@@ -76121,9 +78191,9 @@ int32_t handle_lsp_command(void) {
         velo_heap_free((void*)(((uint8_t*)(cur))));
 #line 279 "src/main.vl"
         cur = nxt;
-        __loop_cont_868: __attribute__((unused));
+        __loop_cont_898: __attribute__((unused));
     }
-    __loop_break_868: __attribute__((unused));
+    __loop_break_898: __attribute__((unused));
 #line 281 "src/main.vl"
     state.first_doc = NULL;
 #line 283 "src/main.vl"
@@ -76176,9 +78246,9 @@ void add_fmt_token(FmtTokenList* list, int32_t kind, const char* text, int32_t l
             new_buf[k] = list->tokens[k];
 #line 47 "src/main.vl"
             k += 1;
-            __loop_cont_869: __attribute__((unused));
+            __loop_cont_899: __attribute__((unused));
         }
-        __loop_break_869: __attribute__((unused));
+        __loop_break_899: __attribute__((unused));
 #line 49 "src/main.vl"
         list->tokens = new_buf;
 #line 50 "src/main.vl"
@@ -76458,9 +78528,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
             for (int32_t it = 0; ((((i < n) && velo_cmp_ne_u_s(source[i], '\n')) && velo_cmp_ne_u_s(source[i], '\r'))); it++) {
 #line 142 "src/main.vl"
                 i += 1;
-                __loop_cont_871: __attribute__((unused));
+                __loop_cont_901: __attribute__((unused));
             }
-            __loop_break_871: __attribute__((unused));
+            __loop_break_901: __attribute__((unused));
 #line 144 "src/main.vl"
             const char* text = copy_slice_to_string(source, start_pos, (i - start_pos));
 #line 145 "src/main.vl"
@@ -76510,9 +78580,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 166 "src/main.vl"
                     col += 1;
                 }
-                __loop_cont_872: __attribute__((unused));
+                __loop_cont_902: __attribute__((unused));
             }
-            __loop_break_872: __attribute__((unused));
+            __loop_break_902: __attribute__((unused));
 #line 169 "src/main.vl"
             if (velo_cmp_gt_u_s(depth, 0)) {
 #line 169 "src/main.vl"
@@ -76543,9 +78613,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                 }
 #line 182 "src/main.vl"
                 i += 1;
-                __loop_cont_873: __attribute__((unused));
+                __loop_cont_903: __attribute__((unused));
             }
-            __loop_break_873: __attribute__((unused));
+            __loop_break_903: __attribute__((unused));
 #line 184 "src/main.vl"
             if ((i < n)) {
 #line 184 "src/main.vl"
@@ -76576,16 +78646,16 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 194 "src/main.vl"
                 if ((velo_cmp_eq_u_s(source[i], '\n') || velo_cmp_eq_u_s(source[i], '\r'))) {
 #line 195 "src/main.vl"
-                    goto __loop_break_874;
+                    goto __loop_break_904;
                 } else {
 #line 197 "src/main.vl"
                     i += 1;
 #line 198 "src/main.vl"
                     col += 1;
                 }
-                __loop_cont_874: __attribute__((unused));
+                __loop_cont_904: __attribute__((unused));
             }
-            __loop_break_874: __attribute__((unused));
+            __loop_break_904: __attribute__((unused));
 #line 201 "src/main.vl"
             if (((i < n) && velo_cmp_eq_u_s(source[i], '"'))) {
 #line 201 "src/main.vl"
@@ -76616,16 +78686,16 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 211 "src/main.vl"
                 if ((velo_cmp_eq_u_s(source[i], '\n') || velo_cmp_eq_u_s(source[i], '\r'))) {
 #line 212 "src/main.vl"
-                    goto __loop_break_875;
+                    goto __loop_break_905;
                 } else {
 #line 214 "src/main.vl"
                     i += 1;
 #line 215 "src/main.vl"
                     col += 1;
                 }
-                __loop_cont_875: __attribute__((unused));
+                __loop_cont_905: __attribute__((unused));
             }
-            __loop_break_875: __attribute__((unused));
+            __loop_break_905: __attribute__((unused));
 #line 218 "src/main.vl"
             if (((i < n) && velo_cmp_eq_u_s(source[i], '\''))) {
 #line 218 "src/main.vl"
@@ -76646,9 +78716,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                 i += 1;
 #line 224 "src/main.vl"
                 col += 1;
-                __loop_cont_876: __attribute__((unused));
+                __loop_cont_906: __attribute__((unused));
             }
-            __loop_break_876: __attribute__((unused));
+            __loop_break_906: __attribute__((unused));
 #line 226 "src/main.vl"
             size_t tok_len = (i - start_pos);
 #line 227 "src/main.vl"
@@ -76678,9 +78748,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                     i += 1;
 #line 240 "src/main.vl"
                     col += 1;
-                    __loop_cont_877: __attribute__((unused));
+                    __loop_cont_907: __attribute__((unused));
                 }
-                __loop_break_877: __attribute__((unused));
+                __loop_break_907: __attribute__((unused));
             } else {
 #line 243 "src/main.vl"
                 for (int32_t it = 0; (((i < n) && (is_digit(source[i]) || velo_cmp_eq_u_s(source[i], '_')))); it++) {
@@ -76688,9 +78758,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                     i += 1;
 #line 245 "src/main.vl"
                     col += 1;
-                    __loop_cont_878: __attribute__((unused));
+                    __loop_cont_908: __attribute__((unused));
                 }
-                __loop_break_878: __attribute__((unused));
+                __loop_break_908: __attribute__((unused));
 #line 247 "src/main.vl"
                 if (((((i + 1) < n) && velo_cmp_eq_u_s(source[i], '.')) && is_digit(source[(i + 1)]))) {
 #line 248 "src/main.vl"
@@ -76703,9 +78773,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                         i += 1;
 #line 252 "src/main.vl"
                         col += 1;
-                        __loop_cont_879: __attribute__((unused));
+                        __loop_cont_909: __attribute__((unused));
                     }
-                    __loop_break_879: __attribute__((unused));
+                    __loop_break_909: __attribute__((unused));
                 }
 #line 255 "src/main.vl"
                 if (((i < n) && (velo_cmp_eq_u_s(source[i], 'e') || velo_cmp_eq_u_s(source[i], 'E')))) {
@@ -76726,9 +78796,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                         i += 1;
 #line 264 "src/main.vl"
                         col += 1;
-                        __loop_cont_880: __attribute__((unused));
+                        __loop_cont_910: __attribute__((unused));
                     }
-                    __loop_break_880: __attribute__((unused));
+                    __loop_break_910: __attribute__((unused));
                 }
             }
 #line 268 "src/main.vl"
@@ -76739,9 +78809,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                     i += 1;
 #line 271 "src/main.vl"
                     col += 1;
-                    __loop_cont_881: __attribute__((unused));
+                    __loop_cont_911: __attribute__((unused));
                 }
-                __loop_break_881: __attribute__((unused));
+                __loop_break_911: __attribute__((unused));
             }
 #line 274 "src/main.vl"
             const char* text = copy_slice_to_string(source, start_pos, (i - start_pos));
@@ -76785,9 +78855,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 296 "src/main.vl"
             col += ((int32_t)(sym_len));
         }
-        __loop_cont_870: __attribute__((unused));
+        __loop_cont_900: __attribute__((unused));
     }
-    __loop_break_870: __attribute__((unused));
+    __loop_break_900: __attribute__((unused));
 #line 299 "src/main.vl"
     return list;
 }
@@ -77071,9 +79141,9 @@ const char* cleanup_formatted_text(const char* text) {
             for (int32_t it = 0; (((j < tlen) && (velo_cmp_eq_u_s(text[j], ' ') || velo_cmp_eq_u_s(text[j], '\t')))); it++) {
 #line 20 "src/main.vl"
                 j += 1;
-                __loop_cont_883: __attribute__((unused));
+                __loop_cont_913: __attribute__((unused));
             }
-            __loop_break_883: __attribute__((unused));
+            __loop_break_913: __attribute__((unused));
 #line 22 "src/main.vl"
             if (((j < tlen) && (velo_cmp_eq_u_s(text[j], '\n') || velo_cmp_eq_u_s(text[j], '\r')))) {
 #line 23 "src/main.vl"
@@ -77095,16 +79165,16 @@ const char* cleanup_formatted_text(const char* text) {
 #line 32 "src/main.vl"
             i += 1;
         }
-        __loop_cont_882: __attribute__((unused));
+        __loop_cont_912: __attribute__((unused));
     }
-    __loop_break_882: __attribute__((unused));
+    __loop_break_912: __attribute__((unused));
 #line 35 "src/main.vl"
     for (int32_t it = 0; ((velo_cmp_gt_u_s(sb.len, 0) && (velo_cmp_eq_u_s(sb.buffer[(sb.len - 1)], '\n') || velo_cmp_eq_u_s(sb.buffer[(sb.len - 1)], '\r')))); it++) {
 #line 36 "src/main.vl"
         sb.len -= 1;
-        __loop_cont_884: __attribute__((unused));
+        __loop_cont_914: __attribute__((unused));
     }
-    __loop_break_884: __attribute__((unused));
+    __loop_break_914: __attribute__((unused));
 #line 38 "src/main.vl"
     if (velo_cmp_gt_u_s(sb.len, 0)) {
 #line 39 "src/main.vl"
@@ -77192,9 +79262,9 @@ const char* format_source(const char* source) {
                     sb_append_char((&(sb)), ' ');
 #line 85 "src/main.vl"
                     s += 1;
-                    __loop_cont_886: __attribute__((unused));
+                    __loop_cont_916: __attribute__((unused));
                 }
-                __loop_break_886: __attribute__((unused));
+                __loop_break_916: __attribute__((unused));
 #line 87 "src/main.vl"
                 at_line_start = false;
             }
@@ -77236,9 +79306,9 @@ const char* format_source(const char* source) {
 #line 111 "src/main.vl"
             i += 1;
         }
-        __loop_cont_885: __attribute__((unused));
+        __loop_cont_915: __attribute__((unused));
     }
-    __loop_break_885: __attribute__((unused));
+    __loop_break_915: __attribute__((unused));
 #line 115 "src/main.vl"
     const char* unformatted = sb_to_string((&(sb)));
 #line 116 "src/main.vl"
@@ -77273,36 +79343,36 @@ void print_fmt_diff(const char* path, const char* original, const char* formatte
             for (int32_t it = 0; ((velo_cmp_gt_u_s(o_start, 0) && velo_cmp_ne_u_s(original[(o_start - 1)], '\n'))); it++) {
 #line 131 "src/main.vl"
                 o_start -= 1;
-                __loop_cont_888: __attribute__((unused));
+                __loop_cont_918: __attribute__((unused));
             }
-            __loop_break_888: __attribute__((unused));
+            __loop_break_918: __attribute__((unused));
 #line 132 "src/main.vl"
             size_t o_end = o_idx;
 #line 133 "src/main.vl"
             for (int32_t it = 0; ((((o_end < olen) && velo_cmp_ne_u_s(original[o_end], '\n')) && velo_cmp_ne_u_s(original[o_end], '\r'))); it++) {
 #line 133 "src/main.vl"
                 o_end += 1;
-                __loop_cont_889: __attribute__((unused));
+                __loop_cont_919: __attribute__((unused));
             }
-            __loop_break_889: __attribute__((unused));
+            __loop_break_919: __attribute__((unused));
 #line 134 "src/main.vl"
             size_t f_start = f_idx;
 #line 135 "src/main.vl"
             for (int32_t it = 0; ((velo_cmp_gt_u_s(f_start, 0) && velo_cmp_ne_u_s(formatted[(f_start - 1)], '\n'))); it++) {
 #line 135 "src/main.vl"
                 f_start -= 1;
-                __loop_cont_890: __attribute__((unused));
+                __loop_cont_920: __attribute__((unused));
             }
-            __loop_break_890: __attribute__((unused));
+            __loop_break_920: __attribute__((unused));
 #line 136 "src/main.vl"
             size_t f_end = f_idx;
 #line 137 "src/main.vl"
             for (int32_t it = 0; ((((f_end < flen) && velo_cmp_ne_u_s(formatted[f_end], '\n')) && velo_cmp_ne_u_s(formatted[f_end], '\r'))); it++) {
 #line 137 "src/main.vl"
                 f_end += 1;
-                __loop_cont_891: __attribute__((unused));
+                __loop_cont_921: __attribute__((unused));
             }
-            __loop_break_891: __attribute__((unused));
+            __loop_break_921: __attribute__((unused));
 #line 139 "src/main.vl"
             const char* o_line = copy_slice_to_string(original, o_start, (o_end - o_start));
 #line 140 "src/main.vl"
@@ -77331,9 +79401,9 @@ void print_fmt_diff(const char* path, const char* original, const char* formatte
         o_idx += 1;
 #line 152 "src/main.vl"
         f_idx += 1;
-        __loop_cont_887: __attribute__((unused));
+        __loop_cont_917: __attribute__((unused));
     }
-    __loop_break_887: __attribute__((unused));
+    __loop_break_917: __attribute__((unused));
 #line 154 "src/main.vl"
     if (((o_idx < olen) || (f_idx < flen))) {
 #line 155 "src/main.vl"
@@ -77432,9 +79502,9 @@ int32_t format_directory(const char* dir_path, bool check_mode) {
                 }
             }
         }
-        __loop_cont_892: __attribute__((unused));
+        __loop_cont_922: __attribute__((unused));
     }
-    __loop_break_892: __attribute__((unused));
+    __loop_break_922: __attribute__((unused));
 #line 209 "src/main.vl"
     fs_dir_close((&(dir_it)));
 #line 210 "src/main.vl"
@@ -77481,9 +79551,9 @@ int32_t handle_fmt_cmd(int32_t argc, const char** argv) {
         }
 #line 233 "src/main.vl"
         i += 1;
-        __loop_cont_893: __attribute__((unused));
+        __loop_cont_923: __attribute__((unused));
     }
-    __loop_break_893: __attribute__((unused));
+    __loop_break_923: __attribute__((unused));
 #line 235 "src/main.vl"
     if (velo_cmp_eq_u_s(((usize)strlen(target_path)), 0)) {
 #line 236 "src/main.vl"
@@ -77541,7 +79611,7 @@ ptrdiff_t read_repl_line(uint8_t* buf, size_t max_len) {
 #line 23 "src/main.vl"
             if (velo_cmp_gt_u_s(idx, 0)) {
 #line 23 "src/main.vl"
-                goto __loop_break_894;
+                goto __loop_break_924;
             }
 #line 24 "src/main.vl"
             return (-1);
@@ -77549,7 +79619,7 @@ ptrdiff_t read_repl_line(uint8_t* buf, size_t max_len) {
 #line 26 "src/main.vl"
         if ((ch == ((uint8_t)(10)))) {
 #line 27 "src/main.vl"
-            goto __loop_break_894;
+            goto __loop_break_924;
         }
 #line 29 "src/main.vl"
         if ((ch != ((uint8_t)(13)))) {
@@ -77558,9 +79628,9 @@ ptrdiff_t read_repl_line(uint8_t* buf, size_t max_len) {
 #line 31 "src/main.vl"
             idx += 1;
         }
-        __loop_cont_894: __attribute__((unused));
+        __loop_cont_924: __attribute__((unused));
     }
-    __loop_break_894: __attribute__((unused));
+    __loop_break_924: __attribute__((unused));
 #line 34 "src/main.vl"
     buf[idx] = ((uint8_t)(0));
 #line 35 "src/main.vl"
@@ -77587,9 +79657,9 @@ const char* trim_repl_line(const char* s) {
     for (int32_t it = 0; (((start < len) && (((velo_cmp_eq_u_s(s[start], ' ') || velo_cmp_eq_u_s(s[start], '\t')) || velo_cmp_eq_u_s(s[start], '\r')) || velo_cmp_eq_u_s(s[start], '\n')))); it++) {
 #line 45 "src/main.vl"
         start += 1;
-        __loop_cont_895: __attribute__((unused));
+        __loop_cont_925: __attribute__((unused));
     }
-    __loop_break_895: __attribute__((unused));
+    __loop_break_925: __attribute__((unused));
 #line 47 "src/main.vl"
     if ((start >= len)) {
 #line 47 "src/main.vl"
@@ -77601,9 +79671,9 @@ const char* trim_repl_line(const char* s) {
     for (int32_t it = 0; (((end > start) && (((velo_cmp_eq_u_s(s[(end - 1)], ' ') || velo_cmp_eq_u_s(s[(end - 1)], '\t')) || velo_cmp_eq_u_s(s[(end - 1)], '\r')) || velo_cmp_eq_u_s(s[(end - 1)], '\n')))); it++) {
 #line 50 "src/main.vl"
         end -= 1;
-        __loop_cont_896: __attribute__((unused));
+        __loop_cont_926: __attribute__((unused));
     }
-    __loop_break_896: __attribute__((unused));
+    __loop_break_926: __attribute__((unused));
 #line 52 "src/main.vl"
     return copy_slice_to_string(s, start, (end - start));
 }
@@ -77635,9 +79705,9 @@ bool starts_with_keyword(const char* s, const char* kw) {
         }
 #line 64 "src/main.vl"
         i += 1;
-        __loop_cont_897: __attribute__((unused));
+        __loop_cont_927: __attribute__((unused));
     }
-    __loop_break_897: __attribute__((unused));
+    __loop_break_927: __attribute__((unused));
 #line 66 "src/main.vl"
     return true;
 }
@@ -77692,9 +79762,9 @@ bool contains_assignment_op(const char* s) {
         }
 #line 95 "src/main.vl"
         i += 1;
-        __loop_cont_898: __attribute__((unused));
+        __loop_cont_928: __attribute__((unused));
     }
-    __loop_break_898: __attribute__((unused));
+    __loop_break_928: __attribute__((unused));
 #line 97 "src/main.vl"
     return false;
 }
@@ -77797,9 +79867,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
         }
 #line 145 "src/main.vl"
         i += 1;
-        __loop_cont_899: __attribute__((unused));
+        __loop_cont_929: __attribute__((unused));
     }
-    __loop_break_899: __attribute__((unused));
+    __loop_break_929: __attribute__((unused));
 #line 148 "src/main.vl"
     const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
 #line 149 "src/main.vl"
@@ -77835,7 +79905,7 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 170 "src/main.vl"
             println_str("Goodbye!");
 #line 171 "src/main.vl"
-            goto __loop_break_900;
+            goto __loop_break_930;
         }
 #line 174 "src/main.vl"
         const char* raw_line = ((const char*)(line_buf));
@@ -77844,14 +79914,14 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 176 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(trimmed)), 0)) {
 #line 177 "src/main.vl"
-            goto __loop_cont_900;
+            goto __loop_cont_930;
         }
 #line 180 "src/main.vl"
         if (((((((((trimmed != NULL && ":quit" != NULL) ? (strcmp(trimmed, ":quit") == 0) : (trimmed == ":quit")) || ((trimmed != NULL && ":exit" != NULL) ? (strcmp(trimmed, ":exit") == 0) : (trimmed == ":exit"))) || ((trimmed != NULL && ":q" != NULL) ? (strcmp(trimmed, ":q") == 0) : (trimmed == ":q"))) || ((trimmed != NULL && "quit" != NULL) ? (strcmp(trimmed, "quit") == 0) : (trimmed == "quit"))) || ((trimmed != NULL && "exit" != NULL) ? (strcmp(trimmed, "exit") == 0) : (trimmed == "exit"))) || ((trimmed != NULL && "quit()" != NULL) ? (strcmp(trimmed, "quit()") == 0) : (trimmed == "quit()"))) || ((trimmed != NULL && "exit()" != NULL) ? (strcmp(trimmed, "exit()") == 0) : (trimmed == "exit()")))) {
 #line 181 "src/main.vl"
             println_str("Goodbye!");
 #line 182 "src/main.vl"
-            goto __loop_break_900;
+            goto __loop_break_930;
         }
 #line 185 "src/main.vl"
         if (((trimmed != NULL && ":help" != NULL) ? (strcmp(trimmed, ":help") == 0) : (trimmed == ":help"))) {
@@ -77866,7 +79936,7 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 190 "src/main.vl"
             println_str("  :quit, :q      Exit the REPL");
 #line 191 "src/main.vl"
-            goto __loop_cont_900;
+            goto __loop_cont_930;
         }
 #line 194 "src/main.vl"
         if (((trimmed != NULL && ":reset" != NULL) ? (strcmp(trimmed, ":reset") == 0) : (trimmed == ":reset"))) {
@@ -77877,7 +79947,7 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 197 "src/main.vl"
             println_str("[Velo REPL] Session reset.");
 #line 198 "src/main.vl"
-            goto __loop_cont_900;
+            goto __loop_cont_930;
         }
 #line 201 "src/main.vl"
         if (((trimmed != NULL && ":vars" != NULL) ? (strcmp(trimmed, ":vars") == 0) : (trimmed == ":vars"))) {
@@ -77898,9 +79968,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                         println_str(velo_str_format("  %s", (const char*)(session_imports[ii])));
 #line 210 "src/main.vl"
                         ii += 1;
-                        __loop_cont_901: __attribute__((unused));
+                        __loop_cont_931: __attribute__((unused));
                     }
-                    __loop_break_901: __attribute__((unused));
+                    __loop_break_931: __attribute__((unused));
                 }
 #line 213 "src/main.vl"
                 if (velo_cmp_gt_u_s(session_stmts_count, 0)) {
@@ -77916,20 +79986,20 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                         println_str(velo_str_format("  %llu: %s", (unsigned long long)(num), (const char*)(session_stmts[si])));
 #line 219 "src/main.vl"
                         si += 1;
-                        __loop_cont_902: __attribute__((unused));
+                        __loop_cont_932: __attribute__((unused));
                     }
-                    __loop_break_902: __attribute__((unused));
+                    __loop_break_932: __attribute__((unused));
                 }
             }
 #line 223 "src/main.vl"
-            goto __loop_cont_900;
+            goto __loop_cont_930;
         }
 #line 226 "src/main.vl"
         if (velo_cmp_eq_u_s(trimmed[0], ':')) {
 #line 227 "src/main.vl"
             println_str(velo_str_format("Unknown REPL command '%s'. Type ':help' for available commands.", (const char*)(trimmed)));
 #line 228 "src/main.vl"
-            goto __loop_cont_900;
+            goto __loop_cont_930;
         }
 #line 232 "src/main.vl"
         StringBuilder sb = create_sb(2048);
@@ -77951,9 +80021,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
             sb_append_char((&(sb)), '\n');
 #line 242 "src/main.vl"
             ii += 1;
-            __loop_cont_903: __attribute__((unused));
+            __loop_cont_933: __attribute__((unused));
         }
-        __loop_break_903: __attribute__((unused));
+        __loop_break_933: __attribute__((unused));
 #line 244 "src/main.vl"
         sb_append_char((&(sb)), '\n');
 #line 246 "src/main.vl"
@@ -77977,9 +80047,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                 sb_append_char((&(sb)), '\n');
 #line 256 "src/main.vl"
                 si += 1;
-                __loop_cont_904: __attribute__((unused));
+                __loop_cont_934: __attribute__((unused));
             }
-            __loop_break_904: __attribute__((unused));
+            __loop_break_934: __attribute__((unused));
 #line 258 "src/main.vl"
             if (is_statement(trimmed)) {
 #line 259 "src/main.vl"
@@ -78041,9 +80111,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                 }
             }
         }
-        __loop_cont_900: __attribute__((unused));
+        __loop_cont_930: __attribute__((unused));
     }
-    __loop_break_900: __attribute__((unused));
+    __loop_break_930: __attribute__((unused));
 #line 295 "src/main.vl"
     return 0;
 }
@@ -78102,9 +80172,9 @@ g_velo_os_argv = argv;
         }
 #line 38 "src/main.vl"
         si += 1;
-        __loop_cont_905: __attribute__((unused));
+        __loop_cont_935: __attribute__((unused));
     }
-    __loop_break_905: __attribute__((unused));
+    __loop_break_935: __attribute__((unused));
 #line 41 "src/main.vl"
     if ((((cmd != NULL && "version" != NULL) ? (strcmp(cmd, "version") == 0) : (cmd == "version")) || ((cmd != NULL && "--version" != NULL) ? (strcmp(cmd, "--version") == 0) : (cmd == "--version")))) {
 #line 42 "src/main.vl"
@@ -78187,9 +80257,9 @@ g_velo_os_argv = argv;
             }
 #line 91 "src/main.vl"
             i += 1;
-            __loop_cont_906: __attribute__((unused));
+            __loop_cont_936: __attribute__((unused));
         }
-        __loop_break_906: __attribute__((unused));
+        __loop_break_936: __attribute__((unused));
 #line 93 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 94 "src/main.vl"
@@ -78310,9 +80380,9 @@ g_velo_os_argv = argv;
             }
 #line 154 "src/main.vl"
             i += 1;
-            __loop_cont_907: __attribute__((unused));
+            __loop_cont_937: __attribute__((unused));
         }
-        __loop_break_907: __attribute__((unused));
+        __loop_break_937: __attribute__((unused));
 #line 156 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 157 "src/main.vl"
@@ -78397,9 +80467,9 @@ g_velo_os_argv = argv;
             }
 #line 199 "src/main.vl"
             i += 1;
-            __loop_cont_908: __attribute__((unused));
+            __loop_cont_938: __attribute__((unused));
         }
-        __loop_break_908: __attribute__((unused));
+        __loop_break_938: __attribute__((unused));
 #line 201 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 202 "src/main.vl"
@@ -78567,9 +80637,9 @@ g_velo_os_argv = argv;
             }
 #line 245 "src/main.vl"
             i += 1;
-            __loop_cont_909: __attribute__((unused));
+            __loop_cont_939: __attribute__((unused));
         }
-        __loop_break_909: __attribute__((unused));
+        __loop_break_939: __attribute__((unused));
 #line 247 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(target_path)), 0)) {
 #line 247 "src/main.vl"
