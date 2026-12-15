@@ -12,12 +12,13 @@ editors/
     ├── syntaxes/                # TextMate syntax definitions
     │   ├── velo.tmLanguage.json     # Syntax highlighting for .vl files
     │   └── velo.pkg.tmLanguage.json # Syntax highlighting for velo.pkg manifests
-    ├── snippets/                # Snippet libraries (39 templates)
-    │   ├── velo.json            # Velo language templates (main, data, kind, loop, etc.)
+    ├── snippets/                # Snippet libraries (59 Velo + velo.pkg templates)
+    │   ├── velo.json            # Velo language templates (main, data, kind, loop, orwrap, etc.)
     │   └── velo.pkg.json        # Package manifest templates
     ├── js/                      # Extension host implementation
-    │   ├── extension.js         # Extension lifecycle, commands, and mode dispatch
-    │   └── lsp_client.js        # Dependency-free stdio LSP client implementation
+    │   ├── extension.js         # Extension lifecycle, providers, CodeLens, StatusBar, & commands
+    │   ├── lsp_client.js        # Dependency-free stdio LSP client implementation
+    │   └── debug_adapter.js     # Dependency-free GDB/MI Debug Adapter Protocol bridge
     ├── _server/                 # Bundled Python language server (Tier B fallback)
     │   ├── velo_lsp.py          # JSON-RPC / LSP stdio transport
     │   └── velo_analysis.py     # Compiler AST analysis, hover, outline, and completions
@@ -25,10 +26,12 @@ editors/
     ├── tests/                   # Extension quality test suite
     │   ├── parity_compiler.py   # Compiler-vs-grammar parity verification
     │   ├── match_spotcheck.js   # Regex rule execution on real code patterns
-    │   ├── sim_extension.js     # VS Code API simulation
+    │   ├── sim_extension.js     # VS Code API simulation (diagnostics, quick-fixes, CodeLens)
+    │   ├── sim_debug.js         # GDB/MI DAP debugger simulation
     │   ├── sim_lsp.js           # LSP server protocol probes
     │   ├── sim_lsp_ext.js       # End-to-end client-server simulations
-    │   └── run_tests.py         # Multi-tier test harness
+    │   ├── sim_real.js          # Real Stage 1 / Stage 2 compiler diagnostic probes
+    │   └── run_tests.py         # Multi-tier test harness (7 suites)
     ├── package.json             # Extension manifest and configuration schema
     ├── language-configuration.json      # Brackets, auto-closing pairs, comments
     ├── pkg-language-configuration.json  # Package manifest configuration
@@ -64,7 +67,7 @@ Then reload VS Code: press **`Ctrl+Shift+P`** → **`Developer: Reload Window`**
 ```powershell
 cd editors/vscode
 python pack_vsix.py
-code --install-extension velo-lang-0.6.0.vsix --force
+code --install-extension velo-lang-1.0.0.vsix --force
 ```
 
 ### Method 3: Uninstall
@@ -82,10 +85,14 @@ Configure the extension in VS Code Settings under `velo.*`:
 
 | Setting | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `velo.mode` | `string` | `"off"` | `"off"` (highlighting/snippets only), `"check"` (on-save diagnostics), or `"lsp"` (full language server) |
+| `velo.mode` | `string` | `"lsp"` | `"off"` (highlighting/snippets only), `"check"` (`velo check --json`), or `"lsp"` (full language server) |
+| `velo.lspServer` | `string` | `"auto"` | `"auto"` (prefer native `velo lsp`, fallback Python), `"native"`, or `"python"` |
 | `velo.compilerPath` | `string` | `"velo"` | Path to the native `velo` compiler binary (e.g. `C:/projects/easylang/bin/velo.exe`) |
-| `velo.repoPath` | `string` | `""` | Root path of the Velo repository (required for bundled Python LSP mode) |
-| `velo.lspServer` | `string` | `"python"` | Language server implementation: `"python"` (bundled Stage 1 analyzer) or `"native"` (`velo lsp`) |
+| `velo.strictSafety` | `boolean` | `false` | Pass `--strict-safety` to `check`, `run`, `build`, `test`, and debug builds (`VELO-E0020`, `VELO-E0042`) |
+| `velo.inlayHints.enable` | `boolean` | `true` | Show inline `: Type` hints on untyped `let` / `mut` bindings |
+| `velo.codeLens.enable` | `boolean` | `true` | Show `Run` / `Debug` / `Run Test` CodeLens actions |
+| `velo.gdbPath` | `string` | `""` | Custom path to `gdb` executable for integrated debugging |
+| `velo.repoPath` | `string` | `""` | Root path of the Velo repository (required for bundled Python fallback LSP mode) |
 
 ---
 
