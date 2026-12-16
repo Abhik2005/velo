@@ -59,12 +59,16 @@ def test_memory_results_md_valid():
     assert "Velo 2.0" in content
 
 def test_readme_64kb_claim_replaced():
-    """README.md must not contain the unverified '< 64KB' claim, but measured numbers."""
+    """README.md must not contain the unverified '< 64KB' claim.
+
+    Measured numbers live in the linked audit (benchmark/MEMORY_RESULTS.md);
+    the README points there instead of carrying inline figures.
+    """
     content = README_MD.read_text(encoding="utf-8")
     assert "< 64KB" not in content, "README.md still contains unverified '< 64KB' claim"
     assert "< 64 KB" not in content, "README.md still contains unverified '< 64 KB' claim"
-    assert "Lean Memory Footprint" in content
-    assert "~4 MB" in content or "4 MB" in content
+    assert "Memory Footprint & RSS Audit" in content
+    assert "benchmark/MEMORY_RESULTS.md" in content
 
 def test_memory_suite_json_export(tmp_path):
     """memory.py must export structured JSON memory metrics."""

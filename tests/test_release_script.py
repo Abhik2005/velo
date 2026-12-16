@@ -167,8 +167,9 @@ def test_emit_c_output_depends_on_source_path_spelling(tmp_path):
     )
     rel_text = rel_out.read_text(encoding="utf-8", errors="replace")
     abs_text = abs_out.read_text(encoding="utf-8", errors="replace")
-    assert '#line 5 "src/main.vl"' in rel_text
-    assert "src/main.vl" in abs_text and '#line 5 "src/main.vl"' not in abs_text
+    abs_src = str(root / "src" / "main.vl").replace("\\", "/")
+    assert '"src/main.vl"' in rel_text
+    assert f'"{abs_src}"' in abs_text
 
 
 def test_committed_bootstrap_matches_relative_invocation(tmp_path):

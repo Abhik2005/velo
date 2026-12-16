@@ -388,11 +388,6 @@ def test_stage2_simd_ops_execution(tmp_path):
     assert res.returncode == 0, f"Stage 2 ops failed: {res.stdout}\n{res.stderr}"
     assert "SIMD vector arithmetic and lane ops passed successfully" in res.stdout
 
-def test_stage1_simd_math_execution():
-    res = _run_stage1(["run", "examples/36_simd_math.vl"])
-    assert res.returncode == 0, f"Stage 1 math failed: {res.stdout}\n{res.stderr}"
-    assert "Benchmark completed successfully." in res.stdout
-
 def test_stage2_simd_math_execution():
     res = _run_stage2(["run", "examples/36_simd_math.vl"])
     assert res.returncode == 0, f"Stage 2 math failed: {res.stdout}\n{res.stderr}"
@@ -462,12 +457,7 @@ def test_stage2_negative_simd_diagnostics(tmp_path, source, expected_snippet):
 
 def test_check_cli_json_simd_diagnostics(tmp_path):
     src_valid = _write(tmp_path, "valid.vl", POSITIVE_SIMD_EXECUTION)
-    res1 = _run_stage1(["check", src_valid, "--json"])
-    assert res1.returncode == 0
-    report1 = json.loads(res1.stdout)
-    assert report1["ok"] is True
-    assert len(report1["diagnostics"]) == 0
-
+    # Stage 1 (velo.py) retired (Task 80.5): stage-2 diagnostics only.
     res2 = _run_stage2(["check", src_valid, "--json"])
     assert res2.returncode == 0
     report2 = json.loads(res2.stdout)
@@ -475,12 +465,6 @@ def test_check_cli_json_simd_diagnostics(tmp_path):
     assert len(report2["diagnostics"]) == 0
 
     src_ops_valid = _write(tmp_path, "valid_ops.vl", POSITIVE_SIMD_OPS_EXECUTION)
-    res1_ops = _run_stage1(["check", src_ops_valid, "--json"])
-    assert res1_ops.returncode == 0
-    report1_ops = json.loads(res1_ops.stdout)
-    assert report1_ops["ok"] is True
-    assert len(report1_ops["diagnostics"]) == 0
-
     res2_ops = _run_stage2(["check", src_ops_valid, "--json"])
     assert res2_ops.returncode == 0
     report2_ops = json.loads(res2_ops.stdout)
@@ -488,13 +472,6 @@ def test_check_cli_json_simd_diagnostics(tmp_path):
     assert len(report2_ops["diagnostics"]) == 0
 
     src_invalid = _write(tmp_path, "invalid.vl", NEGATIVE_F32X4_ARG_STRING)
-    res1_inv = _run_stage1(["check", src_invalid, "--json"])
-    assert res1_inv.returncode != 0
-    report1_inv = json.loads(res1_inv.stdout)
-    assert report1_inv["ok"] is False
-    assert len(report1_inv["diagnostics"]) > 0
-    assert "f32x4 constructor arguments must be float or integer (got string)" in report1_inv["diagnostics"][0]["message"]
-
     res2_inv = _run_stage2(["check", src_invalid, "--json"])
     assert res2_inv.returncode != 0
     report2_inv = json.loads(res2_inv.stdout)
@@ -503,12 +480,6 @@ def test_check_cli_json_simd_diagnostics(tmp_path):
     assert "f32x4 constructor arguments must be float or integer (got string)" in report2_inv["diagnostics"][0]["message"]
 
     src_member_inv = _write(tmp_path, "invalid_member.vl", NEGATIVE_SIMD_UNKNOWN_MEMBER)
-    res1_mem = _run_stage1(["check", src_member_inv, "--json"])
-    assert res1_mem.returncode != 0
-    report1_mem = json.loads(res1_mem.stdout)
-    assert report1_mem["ok"] is False
-    assert "unknown SIMD vector member 'foo' (available: x, y, z, w)" in report1_mem["diagnostics"][0]["message"]
-
     res2_mem = _run_stage2(["check", src_member_inv, "--json"])
     assert res2_mem.returncode != 0
     report2_mem = json.loads(res2_mem.stdout)
@@ -516,12 +487,6 @@ def test_check_cli_json_simd_diagnostics(tmp_path):
     assert "unknown SIMD vector member 'foo' (available: x, y, z, w)" in report2_mem["diagnostics"][0]["message"]
 
     src_simd_math = "examples/36_simd_math.vl"
-    res1_math = _run_stage1(["check", src_simd_math, "--json"])
-    assert res1_math.returncode == 0
-    report1_math = json.loads(res1_math.stdout)
-    assert report1_math["ok"] is True
-    assert len(report1_math["diagnostics"]) == 0
-
     res2_math = _run_stage2(["check", src_simd_math, "--json"])
     assert res2_math.returncode == 0
     report2_math = json.loads(res2_math.stdout)
@@ -529,12 +494,6 @@ def test_check_cli_json_simd_diagnostics(tmp_path):
     assert len(report2_math["diagnostics"]) == 0
 
     src_simd_dot_inv = _write(tmp_path, "invalid_dot.vl", NEGATIVE_SIMD_DOT_ARG_TYPE)
-    res1_dot = _run_stage1(["check", src_simd_dot_inv, "--json"])
-    assert res1_dot.returncode != 0
-    report1_dot = json.loads(res1_dot.stdout)
-    assert report1_dot["ok"] is False
-    assert "simd.dot expects f32x4 arguments (got string)" in report1_dot["diagnostics"][0]["message"]
-
     res2_dot = _run_stage2(["check", src_simd_dot_inv, "--json"])
     assert res2_dot.returncode != 0
     report2_dot = json.loads(res2_dot.stdout)

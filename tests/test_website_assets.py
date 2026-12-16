@@ -96,6 +96,10 @@ def test_website_build():
     npm_exe = shutil.which("npm")
     if not npm_exe:
         pytest.skip("npm not available on PATH")
+
+    tsc = WEBSITE_DIR / "node_modules" / ".bin" / ("tsc.cmd" if subprocess.os.name == "nt" else "tsc")
+    if not tsc.exists():
+        pytest.skip("website dependencies not installed (run npm ci in website/)")
         
     proc = subprocess.run(
         ["npm.cmd" if subprocess.os.name == "nt" else "npm", "run", "build"],

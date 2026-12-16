@@ -196,14 +196,17 @@ def test_gdb_breakpoint_resolution_on_velo_source_lines(tmp_path):
 
     # 2. Run GDB session setting breakpoint at Line 4: let factor2 = 7
     norm_src = str(src_file).replace("\\", "/")
+    # Executable must precede --batch/-ex options: some GDB builds
+    # (mingw64) treat a trailing executable argument as excess and
+    # ignore it, leaving no program loaded for the breakpoint commands.
     gdb_cmd = [
         str(gdb),
+        str(out_exe),
         "--batch",
         "-ex", f"break {norm_src}:4",
         "-ex", "run",
         "-ex", "info line",
         "-ex", "continue",
-        str(out_exe),
     ]
 
     gdb_res = subprocess.run(

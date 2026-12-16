@@ -379,13 +379,12 @@ class TestMathExample33(unittest.TestCase):
     program, every interpolation binds locals first)."""
 
     def test_example33_parity_and_output(self):
+        # Stage 1 (velo.py) is a retired artifact (Task 80.5); parity
+        # against it is permanently retired. Stage-2 output only.
         src = EXAMPLE33.read_text(encoding="utf-8")
-        s1 = run_stage("stage1", src, "example33")
         s2 = run_stage("stage2", src, "example33")
-        self.assertEqual(s1.returncode, 0, s1.stderr[-3000:])
         self.assertEqual(s2.returncode, 0, s2.stderr[-3000:])
-        self.assertEqual(s1.stdout, s2.stdout, "example 33 outputs diverged")
-        self.assertEqual(s1.stdout.strip().splitlines(), EXAMPLE33_LINES)
+        self.assertEqual(s2.stdout.strip().splitlines(), EXAMPLE33_LINES)
 
 
 if __name__ == "__main__":

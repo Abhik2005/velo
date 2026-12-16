@@ -258,8 +258,9 @@ class TestStringLibrary(unittest.TestCase):
     """gaps.md 5.1 String Processing Library — sys.str surface parity."""
 
     def test_example30_parity_and_output(self):
+        # Stage 1 (velo.py) is a retired artifact (Task 80.5); stage-2 only.
         src = EXAMPLE30.read_text(encoding="utf-8")
-        for stage, name in (("stage1", "example30_s1"), ("stage2", "example30_s2")):
+        for stage, name in (("stage2", "example30_s2"),):
             res = run_stage(stage, src, name)
             self.assertEqual(res.returncode, 0, f"{stage} run failed: {res.stderr[-2000:]}")
             self.assertEqual(

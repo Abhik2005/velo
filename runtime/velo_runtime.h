@@ -1603,7 +1603,7 @@ static inline void velo_heap_free(void* ptr) {
     uint8_t* raw = ((uint8_t*)ptr) - header_size;
     uint64_t magic = *((uint64_t*)(raw + sizeof(size_t)));
 #ifndef VELO_UNSAFE_HEAP
-    if (magic == VELO_HEAP_FREED_MAGIC || magic == 0) {
+    if (magic == VELO_HEAP_FREED_MAGIC) {
         fprintf(stderr, "Velo Fatal Error: mem.free called on already-freed pointer (double free)!\n");
         exit(1);
     }
@@ -1713,7 +1713,7 @@ static inline void* velo_heap_realloc(void* ptr, size_t size, long long count) {
     uint8_t* raw = ((uint8_t*)ptr) - header_size;
     uint64_t magic = *((uint64_t*)(raw + sizeof(size_t)));
 #ifndef VELO_UNSAFE_HEAP
-    if (magic == VELO_HEAP_FREED_MAGIC || magic == 0) {
+    if (magic == VELO_HEAP_FREED_MAGIC) {
         fprintf(stderr, "Velo Fatal Error: mem.realloc called on already-freed pointer!\n");
         exit(1);
     }

@@ -77,7 +77,7 @@ def test_std_async_module_import():
 def test_poller_variants_expose_the_same_public_api():
     """All poller variants (windows, linux, macos, posix fallback) must expose identical lifecycle acts."""
     import re
-    pattern = re.compile(r"^act (poller_\w+)\(", re.MULTILINE)
+    pattern = re.compile(r"^(?:view )?act (poller_\w+)\(", re.MULTILINE)
 
     def poller_acts(name):
         path = REPO_ROOT / "std" / "async" / f"poller_{name}.vl"

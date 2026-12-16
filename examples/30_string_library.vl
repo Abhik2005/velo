@@ -1,16 +1,16 @@
 /* 5.1 String Processing Library (sys.str)
  *
  * The ten str.* built-ins on top of legacy str.len. Every function that
- * returns a string (or token array) allocates the result on the heap —
- * release it with mem.free, or let process exit reclaim it. Predicate
- * (bool) and index_of calls allocate nothing. All output here is
- * byte-identical on the Stage 1 Python compiler and the self-hosted
- * Stage 2 native compiler. NO function calls inside interpolations (both
- * compilers print those untranslated — gaps 6.7); values are bound to
- * locals first.
+ * returns a string (or token array) allocates the result in the active
+ * zone — it dies with the zone (process exit reclaims it); freeing a
+ * zone pointer is a provenance fatal. Use the str.heap_* variants when
+ * an owning, individually freeable string is needed. Predicate (bool)
+ * and index_of calls allocate nothing. All output here is
+ * byte-identical on the self-hosted native compiler. NO function calls
+ * inside interpolations (they print untranslated — gaps 6.7); values
+ * are bound to locals first.
  */
 use std.io
-use std.mem
 
 act main() -> i32 {
     // Predicates allocate nothing. Empty affixes/substrings match.
@@ -51,8 +51,6 @@ act main() -> i32 {
     let left: string = str.concat("Velo", " ")
     let greeting: string = str.concat(left, "rocks")
     io.println("concat: {greeting}")
-    mem.free(left)
-    mem.free(greeting)
 
     // split (5.2 slice 11): the result is an OWNing shelf[string] — every
     // read is bounds-checked, `.len` counts the tokens, and the tokens live
@@ -76,12 +74,5 @@ act main() -> i32 {
     let deep: string = str.replace(str.trim("  hi  "), "hi", "there")
     io.println("composed: {deep}")
 
-    mem.free(trimmed)
-    mem.free(joined)
-    mem.free(deleted)
-    mem.free(noop)
-    mem.free(upper)
-    mem.free(lower)
-    mem.free(deep)
     return 0
 }

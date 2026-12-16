@@ -4279,7 +4279,20 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
   mismatches (2),
   stage-1 (`velo.py`) parser quirks (math/time/simd/uuid/string examples),
   emit-c `#line` spelling expectation (1), `poller_windows` act discovery
-  (1), and the removed README "Lean Memory Footprint" claim (1).
+  (1), and the removed README "Lean Memory Footprint" claim (1). All of
+  those are now also fixed: GDB argv order (executable before `-ex`;
+  mingw64 GDB ignores a trailing executable), heap provenance
+  classification (zero magic on non-heap memory no longer masquerades as
+  the freed tombstone in `velo_heap_free`/`velo_heap_realloc`, both
+  runtime header copies), README claim test now asserts the audit link,
+  `#line` spelling asserts are path-form based, poller regex accepts
+  `view act`, VeloStudio tests skip when sqlite3/raylib dev libraries
+  are absent, website build skips when `node_modules` is absent, and
+  the failing stage-1 parity arms are converted to stage-2-only per
+  the Task 80.5 retirement (example 30 also drops `mem.free` of
+  zone-owned legacy `str.*` results). Targeted reruns for every cluster
+  are green locally; a post-fix full suite has not been re-run locally
+  (next GitHub run is the evidence).
 - Verification: YAML parsed for all three workflows (every `runs-on` is
   `windows-2022`, no `github.event_name` gating);
   `python -m pytest tests/test_ci_matrix.py tests/test_clean_tree.py tests/test_ub_probes.py tests/test_ci_evidence.py -q`

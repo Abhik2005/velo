@@ -176,12 +176,7 @@ act main() {
     f = tmp_path / "test_uuid_url_or.vl"
     f.write_text(code, encoding="utf-8")
 
-    res1 = _run_stage1(["run", str(f)])
-    assert res1.returncode == 0, f"Stage 1 failed: {res1.stderr}"
-    assert "uuid parsed ok, port: 9000, host: api.velo.org" in res1.stdout
-    assert "scheme: https" in res1.stdout
-    assert "bad uuid: invalid uuid format" in res1.stdout
-
+    # Stage 1 (velo.py) retired (Task 80.5): stage-2 run only.
     res2 = _run_stage2(["run", str(f)])
     assert res2.returncode == 0, f"Stage 2 failed: {res2.stderr}"
     assert "uuid parsed ok, port: 9000, host: api.velo.org" in res2.stdout

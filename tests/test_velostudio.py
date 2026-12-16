@@ -21,10 +21,29 @@ def get_env() -> dict:
     return env
 
 
+def _lib_available(env: dict, name: str) -> bool:
+    """True when gcc can locate lib<name> (dev library installed)."""
+    target = f"lib{name}.a" if os.name == "nt" else f"lib{name}.so"
+    try:
+        res = subprocess.run(
+            ["gcc", f"-print-file-name={target}"],
+            capture_output=True, text=True, env=env, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    out = res.stdout.strip()
+    return bool(out) and out != target and Path(out).exists()
+
+
 class TestVeloStudio(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.env = get_env()
+        if not _lib_available(cls.env, "sqlite3"):
+            raise unittest.SkipTest(
+                "sqlite3 dev library not found in gcc lib path; "
+                "skipping VeloStudio FFI tests"
+            )
 
     def test_native_in_engine_tests_stage2(self):
         """Run native Velo tests via Stage 2 compiler: bin/velo.exe test."""
@@ -59,6 +78,8 @@ class TestVeloStudio(unittest.TestCase):
 
     def test_build_velostudio_binary(self):
         """Verify standalone GUI binary build with Raylib and SQLite3."""
+        if not _lib_available(self.env, "raylib"):
+            self.skipTest("raylib dev library not found in gcc lib path")
         out_exe = ROOT / "bin" / "velostudio.exe"
         cmd = [
             str(VELO_EXE),

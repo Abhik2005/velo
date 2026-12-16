@@ -243,12 +243,10 @@ class TestTimeExample34(unittest.TestCase):
     IN the program so only fixed verdict strings reach stdout)."""
 
     def test_example34_parity_and_output(self):
+        # Stage 1 (velo.py) is a retired artifact (Task 80.5); parity
+        # against it is permanently retired. Stage-2 output only.
         src = EXAMPLE34.read_text(encoding="utf-8")
-        s1 = run_stage("stage1", src, "time_example34")
         s2 = run_stage("stage2", src, "time_example34")
-        self.assertEqual(s1.returncode, 0, s1.stderr[-3000:])
         self.assertEqual(s2.returncode, 0, s2.stderr[-3000:])
-        out1 = s1.stdout.replace("\r\n", "\n")
         out2 = s2.stdout.replace("\r\n", "\n")
-        self.assertEqual(out1, out2, "example 34 outputs diverged")
-        self.assertEqual(out1.strip().splitlines(), EXAMPLE34_LINES)
+        self.assertEqual(out2.strip().splitlines(), EXAMPLE34_LINES)
