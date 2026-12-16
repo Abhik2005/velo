@@ -390,6 +390,12 @@ def run_memory_suite(quick: bool = False, skip_compiler: bool = False, output_md
     return results
 
 def main():
+    # Emoji banners crash under Windows cp1252 stdout; pin UTF-8 (see scripts/gen_roadmap.py).
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError, OSError):
+            pass
     parser = argparse.ArgumentParser(description="Velo Peak RSS Memory Profiler (Task 81.4)")
     parser.add_argument("--quick", action="store_true", help="Quick mode (reduced request counts)")
     parser.add_argument("--skip-compiler", action="store_true", help="Skip heavy compiler check profiling")

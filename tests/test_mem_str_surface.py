@@ -55,6 +55,8 @@ MEM_INVENTORY = {
     "alloc_with": "active, @u8, 8",
     "create_arena": "65536",
     "destroy_arena": "arena",
+    "volatile_read": "zone_buf",
+    "volatile_write": "zone_buf, 7",
 }
 # The closed set `str.*` must enforce. `len` is the legacy member (inline
 # strlen); the other seventeen are velo_str_* runtime helpers.
@@ -146,7 +148,7 @@ def _codegen_mem_members():
     """Every `member == "<name>"` in the codegen `mem` ladder."""
     text = CODEGEN_CALL.read_text(encoding="utf-8")
     start = text.index('if target.str_val == "mem" {')
-    end = text.index('if target.str_val == "thread"', start)
+    end = text.index('if target.str_val == "str" {', start)
     return set(re.findall(r'member == "([a-z0-9_]+)"', text[start:end]))
 
 
@@ -496,7 +498,7 @@ def test_codegen_defends_the_mem_ladder():
         "codegen_call.vl no longer fails on an unknown mem member reaching the ladder"
     )
     start = text.index('if target.str_val == "mem" {')
-    end = text.index('if target.str_val == "thread"', start)
+    end = text.index('if target.str_val == "str" {', start)
     ladder = text[start:end]
     assert 'report_error("internal"' in ladder, (
         "the mem ladder must report an internal error, not a backend/user one"

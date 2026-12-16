@@ -185,12 +185,12 @@ def test_native_cli_conflict(tmp_path):
     res_b = _run_native(["build", src, "--debug", "--release"])
     assert res_b.returncode == 1
     out_b = res_b.stdout + res_b.stderr
-    assert "[Velo Error] Cannot specify both --debug and --release" in out_b
+    assert "[Velo Error] Cannot combine conflicting build modes (--debug, --release, --profile)" in out_b
 
     res_r = _run_native(["run", src, "--debug", "--release"])
     assert res_r.returncode == 1
     out_r = res_r.stdout + res_r.stderr
-    assert "[Velo Error] Cannot specify both --debug and --release" in out_r
+    assert "[Velo Error] Cannot combine conflicting build modes (--debug, --release, --profile)" in out_r
 
 
 def test_native_cli_size_comparison(tmp_path):

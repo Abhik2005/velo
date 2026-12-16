@@ -517,6 +517,12 @@ def run_suite(quick: bool = False, skip_build: bool = False, skip_http: bool = F
     print(f"\n[OK] Benchmark completed successfully. Saved to {out_path}\n")
 
 def main():
+    # Emoji banners crash under Windows cp1252 stdout; pin UTF-8 (see scripts/gen_roadmap.py).
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError, OSError):
+            pass
     parser = argparse.ArgumentParser(description="Velo Multi-Language Benchmark Runner")
     parser.add_argument("--quick", action="store_true", help="Run shortened benchmark suitable for rapid CI testing")
     parser.add_argument("--skip-build", action="store_true", help="Skip compilation of benchmark binaries")

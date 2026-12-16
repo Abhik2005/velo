@@ -1001,6 +1001,8 @@ generation or the runtime:
 | `mem.alloc_with` | `(allocator, @Type, count)` | `@Type` |
 | `mem.create_arena` | `(capacity)` | `@Allocator` |
 | `mem.destroy_arena` | `(arena)` | `void` |
+| `mem.volatile_read` | `(pointer)` | `@Type` (element type) |
+| `mem.volatile_write` | `(pointer, value)` | `void` |
 
 * `mem.alloc` bumps the active `zone` arena; `mem.heap_alloc` takes a persistent
   block from the shared ledger. The one-argument form allocates bytes, the
@@ -1049,7 +1051,8 @@ An unknown member reports the closed set and never reaches code generation:
 <!-- not-compiled -->
 ```
 unknown mem member 'malloc' (functions: alloc, heap_alloc, free, realloc, copy,
-move, set, overlaps, used, heap_used, current, alloc_with, create_arena, destroy_arena)
+move, set, overlaps, used, heap_used, current, alloc_with, create_arena, destroy_arena,
+volatile_read, volatile_write)
 ```
 
 ### 5.7 Out-of-Memory Behaviour

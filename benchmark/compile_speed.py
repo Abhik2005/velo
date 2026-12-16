@@ -149,6 +149,12 @@ def evaluate_regression(current_clean_sec: float, baseline_sec: float, threshold
         return False, pct_diff, msg
 
 def main():
+    # Emoji banners crash under Windows cp1252 stdout; pin UTF-8 (see scripts/gen_roadmap.py).
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError, OSError):
+            pass
     parser = argparse.ArgumentParser(description="Velo Compile Speed & Regression Gate (Task 81.3)")
     parser.add_argument("--source", type=str, default="src/main.vl", help="Entry point to build (default: src/main.vl)")
     parser.add_argument("--history-file", type=str, default="benchmark/compile_speed_history.json", help="Path to history JSON file")

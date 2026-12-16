@@ -4245,10 +4245,22 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
   in-tree). (4) Every push now launches the heavy Windows jobs (~16 min
   suite each, owner-accepted cost). (5) First green GitHub Actions run of
   the Windows-only workflows is still pending (first run executed: fast
-  lane failed on the gen_roadmap cp1252 defect fixed below in Verification,
-  `windows-msvc` failed early for a reason whose log is still pending);
+  lane failed on the gen_roadmap cp1252 defect fixed below in Verification;
+  `windows-msvc` failed building the compiler because generated C emitted
+  GNU `__attribute__((unused))` loop labels unguarded — fixed in codegen by
+  `#if defined(__GNUC__) || defined(__clang__)` guards at all label/struct
+  sites, verified locally with MSVC `cl.exe` end-to-end);
   `test_every_declared_job_has_evidence` remains strict-xfail until
-  `docs/CI_STATUS.md` is filled from a green run.
+  `docs/CI_STATUS.md` is filled from a green run. (6) The first run's
+  full-suite failures exposed pre-existing defects unrelated to the
+  Windows-only conversion (present on `aefebc0`): VELO-E0040 privacy
+  rejection in ~35 internal-API probe tests (`test_int_literal_model`,
+  `test_pkg_semver/registry/resolve`), a break-inside-`on` defer
+  zone-arena fatal (`test_break_continue`, 4 tests), `--bench` flag
+  skipping everything on the GH runner, Windows GDB invocation parsing,
+  heap-provenance message mismatches, stage-1 (`velo.py`) parser quirks,
+  and `poller_windows` act discovery. These need a dedicated triage; the
+  cp1252-emoji and stale-expectation subsets are fixed in Verification.
 - Verification: YAML parsed for all three workflows (every `runs-on` is
   `windows-2022`, no `github.event_name` gating);
   `python -m pytest tests/test_ci_matrix.py tests/test_clean_tree.py tests/test_ub_probes.py tests/test_ci_evidence.py -q`
@@ -4266,10 +4278,24 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
   suite, plus an unexplained early `windows-msvc` failure (log pending).
   Fix applied immediately after: `scripts/gen_roadmap.py::main()` now pins
   stdout/stderr to UTF-8 (guarded for capture streams); post-fix local
-  fast lane is `57 passed, 1 xfailed, 0 failed`. No `src/**/*.vl` changed, so
-  the Gen2/Gen3 bootstrap chain and `bootstrap.c` snapshot are intentionally
-  untouched and the full ~16-minute suite was not re-run for this
-  workflow-only change.
+  fast lane is `57 passed, 1 xfailed, 0 failed`. The same first run also
+  showed three benchmark scripts crashing on emoji banners under cp1252
+  (`benchmark/compile_speed.py`, `benchmark/memory.py`,
+  `benchmark/run_benchmark.py`) — fixed with the same UTF-8 stream pinning
+  in their `main()`s, verified by `test_compile_speed`,
+  `test_benchmark_results::test_run_benchmark_generator_quick`, and
+  `test_memory_benchmark::test_memory_suite_json_export` passing locally —
+  and three stale test expectations: filescan peer parity now computes
+  expected `bootstrap.c` counts dynamically (`test_benchmark_peers`),
+  build-mode conflict message updated in `test_build_modes`, and
+  `mem.volatile_read`/`volatile_write` added to `MEM_INVENTORY` + SPEC
+  5.5/5.6 with the codegen-ladder slice re-anchored from the removed
+  `thread` dispatch branch to `str` (`test_mem_str_surface` 114 passed).
+  No `src/**/*.vl` changed for those fixes, so the Gen2/Gen3 bootstrap
+  chain and `bootstrap.c` snapshot are intentionally untouched by them and
+  the full ~16-minute suite was not re-run for this workflow-only change
+  (the separate MSVC codegen-guard fix does rebuild the chain; see its own
+  commit).
 
 ## Phase Exit Criteria
 

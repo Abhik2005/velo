@@ -46,8 +46,14 @@ def test_filescan_peers_parity():
         pytest.skip("bootstrap.c not found")
 
     target = str(BOOTSTRAP_C)
-    file_bytes = BOOTSTRAP_C.stat().st_size
-    expected_line = f"Scanned: lines=76931, words=285222, bytes={file_bytes}"
+    data = BOOTSTRAP_C.read_bytes()
+    # Peers count '\n' bytes as lines and whitespace-separated tokens as words
+    # (see benchmark/filescan_node.js). Compute expectations from the actual
+    # file instead of hardcoding counts that drift on every bootstrap.c regen.
+    expected_line = (
+        f"Scanned: lines={data.count(bytes([10]))}, words={len(data.split())}, "
+        f"bytes={len(data)}"
+    )
 
     peers = [
         [str(BENCHMARK_DIR / f"filescan_velo{EXT}"), target],
