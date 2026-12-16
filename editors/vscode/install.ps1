@@ -18,11 +18,26 @@ if ($code -and (-not (Test-Path $vsix)) -and (Get-Command python -ErrorAction Si
     Write-Host "Building package velo-lang-$version.vsix..." -ForegroundColor Cyan
     & python (Join-Path $root "pack_vsix.py")
 }
+# Always sync icons/*.svg into <extensions>/icons/ for Material Icon Theme custom associations
+foreach ($extRoot in @(
+    "$env:USERPROFILE\.vscode\extensions",
+    "$env:USERPROFILE\.antigravity-ide\extensions",
+    "$env:USERPROFILE\.antigravity\extensions"
+)) {
+    if (Test-Path $extRoot) {
+        $iconsDir = Join-Path $extRoot "icons"
+        New-Item -ItemType Directory -Force -Path $iconsDir | Out-Null
+        Get-ChildItem (Join-Path $root "icons") -Filter "*.svg" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item -Force $_.FullName (Join-Path $iconsDir $_.Name)
+        }
+    }
+}
+
 if ($code -and (Test-Path $vsix)) {
     & code --install-extension $vsix --force
     if ($LASTEXITCODE -eq 0) {
         Write-Host "Installed via 'code --install-extension'." -ForegroundColor Green
-        if (-not (Test-Path "$env:USERPROFILE\.antigravity-ide\extensions")) {
+        if (-not (Test-Path "$env:USERPROFILE\.antigravity-ide\extensions") -and -not (Test-Path "$env:USERPROFILE\.antigravity\extensions")) {
             Write-Host "Run 'Developer: Reload Window' to activate." -ForegroundColor Green
             return
         }
@@ -31,7 +46,7 @@ if ($code -and (Test-Path $vsix)) {
     }
 }
 
-# Path B: copy this source tree into versioned extensions folders (.vscode fallback and .antigravity-ide if present)
+# Path B: copy this source tree into versioned extensions folders (.vscode fallback and Antigravity dirs if present)
 $extRoots = @()
 if (-not ($code -and (Test-Path $vsix) -and $LASTEXITCODE -eq 0)) {
     $extRoots += "$env:USERPROFILE\.vscode\extensions"
@@ -39,18 +54,14 @@ if (-not ($code -and (Test-Path $vsix) -and $LASTEXITCODE -eq 0)) {
 if (Test-Path "$env:USERPROFILE\.antigravity-ide\extensions") {
     $extRoots += "$env:USERPROFILE\.antigravity-ide\extensions"
 }
+if (Test-Path "$env:USERPROFILE\.antigravity\extensions") {
+    $extRoots += "$env:USERPROFILE\.antigravity\extensions"
+}
 foreach ($extRoot in $extRoots) {
     $targetDir = Join-Path $extRoot "velo.velo-lang-$version"
     Write-Host "Copying to $targetDir" -ForegroundColor Cyan
     New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
     Copy-Item -Recurse -Force (Join-Path $root "*") $targetDir
-    # Also copy velo.svg into <extensions>/icons/velo.svg for Material Icon Theme custom association
-    $iconsDir = Join-Path $extRoot "icons"
-    New-Item -ItemType Directory -Force -Path $iconsDir | Out-Null
-    $svgSrc = Join-Path $root "icons\velo.svg"
-    if (Test-Path $svgSrc) {
-        Copy-Item -Force $svgSrc (Join-Path $iconsDir "velo.svg")
-    }
     Get-ChildItem $extRoot -Directory -Filter "velo.velo-lang-*" |
         Where-Object { $_.FullName -ne $targetDir } |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
