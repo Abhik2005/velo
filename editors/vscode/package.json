@@ -58,8 +58,8 @@
         ],
         "configuration": "./pkg-language-configuration.json",
         "icon": {
-          "light": "./icons/velo.svg",
-          "dark": "./icons/velo.svg"
+          "light": "./icons/velo-pkg.svg",
+          "dark": "./icons/velo-pkg.svg"
         }
       },
       {
