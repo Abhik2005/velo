@@ -196,16 +196,12 @@ act check_io_call(st: @SymbolTable, expr: @ExprNode, member: string) -> string {
         return "void"
     }
 
-    let fn_sym = find_function(st, member)
-    if fn_sym == null {
-        let msb = create_sb(str.len(member) + 32)
-        sb_append_str(@msb, "unknown io member '")
-        sb_append_str(@msb, member)
-        sb_append_str(@msb, "'")
-        report_error("semantic", expr.line, expr.col, sb_to_string(@msb))
-        st.error_count += 1
-        return "unknown"
-    }
+    // No find_function gate here: under the legacy sys.io namespace the
+    // stdlib print.vl acts are never loaded into the symbol table, so a
+    // lookup would reject every non-intrinsic member before the arity/type
+    // walls below could diagnose it. The closed-set list above is the gate;
+    // codegen_io still defends (internal error) if a known member reaches
+    // lowering unresolved.
 
     let arity = io_member_arity(member)
     if expr.arg_count != (arity as usize) {

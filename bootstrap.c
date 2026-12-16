@@ -39850,99 +39850,80 @@ const char* check_io_call(SymbolTable* st, ExprNode* expr, const char* member) {
 #line 196 "src/analysis/io_checks.vl"
         return "void";
     }
-#line 199 "src/analysis/io_checks.vl"
-    FunctionSym* fn_sym = find_function(st, member);
-#line 200 "src/analysis/io_checks.vl"
-    if ((fn_sym == NULL)) {
-#line 201 "src/analysis/io_checks.vl"
-        StringBuilder msb = create_sb((((usize)strlen(member)) + 32));
-#line 202 "src/analysis/io_checks.vl"
-        sb_append_str((&(msb)), "unknown io member '");
-#line 203 "src/analysis/io_checks.vl"
-        sb_append_str((&(msb)), member);
-#line 204 "src/analysis/io_checks.vl"
-        sb_append_str((&(msb)), "'");
-#line 205 "src/analysis/io_checks.vl"
-        report_error("semantic", expr->line, expr->col, sb_to_string((&(msb))));
 #line 206 "src/analysis/io_checks.vl"
-        st->error_count += 1;
-#line 207 "src/analysis/io_checks.vl"
-        return "unknown";
-    }
-#line 210 "src/analysis/io_checks.vl"
     int32_t arity = io_member_arity(member);
-#line 211 "src/analysis/io_checks.vl"
+#line 207 "src/analysis/io_checks.vl"
     if ((expr->arg_count != ((size_t)(arity)))) {
-#line 212 "src/analysis/io_checks.vl"
+#line 208 "src/analysis/io_checks.vl"
         StringBuilder msb = create_sb(192);
-#line 213 "src/analysis/io_checks.vl"
+#line 209 "src/analysis/io_checks.vl"
         sb_append_str((&(msb)), "io.");
-#line 214 "src/analysis/io_checks.vl"
+#line 210 "src/analysis/io_checks.vl"
         sb_append_str((&(msb)), member);
-#line 215 "src/analysis/io_checks.vl"
+#line 211 "src/analysis/io_checks.vl"
         sb_append_str((&(msb)), " expects exactly ");
-#line 216 "src/analysis/io_checks.vl"
+#line 212 "src/analysis/io_checks.vl"
         sb_append_int((&(msb)), arity);
-#line 217 "src/analysis/io_checks.vl"
+#line 213 "src/analysis/io_checks.vl"
         if ((arity == 1)) {
-#line 217 "src/analysis/io_checks.vl"
+#line 213 "src/analysis/io_checks.vl"
             sb_append_str((&(msb)), " argument");
         } else {
-#line 217 "src/analysis/io_checks.vl"
+#line 213 "src/analysis/io_checks.vl"
             sb_append_str((&(msb)), " arguments");
         }
-#line 218 "src/analysis/io_checks.vl"
+#line 214 "src/analysis/io_checks.vl"
         sb_append_str((&(msb)), io_member_sig(member));
-#line 219 "src/analysis/io_checks.vl"
+#line 215 "src/analysis/io_checks.vl"
         report_error("semantic", expr->line, expr->col, sb_to_string((&(msb))));
-#line 220 "src/analysis/io_checks.vl"
+#line 216 "src/analysis/io_checks.vl"
         st->error_count += 1;
-#line 221 "src/analysis/io_checks.vl"
+#line 217 "src/analysis/io_checks.vl"
         return "unknown";
     }
-#line 224 "src/analysis/io_checks.vl"
+#line 220 "src/analysis/io_checks.vl"
     size_t idx = 0;
-#line 225 "src/analysis/io_checks.vl"
+#line 221 "src/analysis/io_checks.vl"
     ExprNode* cur = expr->first_arg;
-#line 226 "src/analysis/io_checks.vl"
+#line 222 "src/analysis/io_checks.vl"
     for (int32_t it = 0; ((cur != NULL)); it++) {
-#line 227 "src/analysis/io_checks.vl"
+#line 223 "src/analysis/io_checks.vl"
         const char* expected = io_kind_expected(io_arg_kind(member, idx));
-#line 230 "src/analysis/io_checks.vl"
+#line 226 "src/analysis/io_checks.vl"
         bool adapt_ok = try_adapt_int_literal(st, expected, cur, cur->line, cur->col);
-#line 231 "src/analysis/io_checks.vl"
+#line 227 "src/analysis/io_checks.vl"
         if (adapt_ok) {
-#line 232 "src/analysis/io_checks.vl"
+#line 228 "src/analysis/io_checks.vl"
             const char* got = infer_expr_type(st, cur);
-#line 233 "src/analysis/io_checks.vl"
+#line 229 "src/analysis/io_checks.vl"
             if ((!types_are_compatible(expected, got))) {
-#line 234 "src/analysis/io_checks.vl"
+#line 230 "src/analysis/io_checks.vl"
                 StringBuilder msb = create_sb(160);
-#line 235 "src/analysis/io_checks.vl"
+#line 231 "src/analysis/io_checks.vl"
                 sb_append_str((&(msb)), "io.");
-#line 236 "src/analysis/io_checks.vl"
+#line 232 "src/analysis/io_checks.vl"
                 sb_append_str((&(msb)), member);
-#line 237 "src/analysis/io_checks.vl"
+#line 233 "src/analysis/io_checks.vl"
                 sb_append_str((&(msb)), " expects ");
-#line 238 "src/analysis/io_checks.vl"
+#line 234 "src/analysis/io_checks.vl"
                 sb_append_str((&(msb)), expected);
-#line 239 "src/analysis/io_checks.vl"
+#line 235 "src/analysis/io_checks.vl"
                 sb_append_str((&(msb)), " (got ");
-#line 240 "src/analysis/io_checks.vl"
+#line 236 "src/analysis/io_checks.vl"
                 sb_append_str((&(msb)), got);
-#line 241 "src/analysis/io_checks.vl"
+#line 237 "src/analysis/io_checks.vl"
                 sb_append_str((&(msb)), ")");
-#line 242 "src/analysis/io_checks.vl"
+#line 238 "src/analysis/io_checks.vl"
                 report_error("semantic", expr->line, expr->col, sb_to_string((&(msb))));
-#line 243 "src/analysis/io_checks.vl"
+#line 239 "src/analysis/io_checks.vl"
                 st->error_count += 1;
-#line 244 "src/analysis/io_checks.vl"
+#line 240 "src/analysis/io_checks.vl"
                 return "unknown";
             }
         }
-#line 247 "src/analysis/io_checks.vl"
+#line 243 "src/analysis/io_checks.vl"
         idx += 1;
-#line 248 "src/analysis/io_checks.vl"
+#line 244 "src/analysis/io_checks.vl"
         cur = cur->next;
 #if defined(__GNUC__) || defined(__clang__)
         __loop_cont_371: __attribute__((unused));
@@ -39955,7 +39936,7 @@ const char* check_io_call(SymbolTable* st, ExprNode* expr, const char* member) {
 #else
     __loop_break_371: ;
 #endif
-#line 250 "src/analysis/io_checks.vl"
+#line 246 "src/analysis/io_checks.vl"
     return io_member_ret(member);
 }
 

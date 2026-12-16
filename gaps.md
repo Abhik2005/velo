@@ -4268,10 +4268,15 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
   bootstrap budget (raised 4.5 MB/105k LOC to 5 MB/115k LOC in
   `driver_determinism.vl`) and the side-effectful emit-c budget test (now
   emits into `tmp_path`, no longer clobbering canonical `bootstrap.c`).
-  Still open for dedicated triage: `sys.io` non-intrinsic members not
-  resolving (`find_function` misses `std/io/print.vl` acts under the
-  legacy `sys.` namespace — `std.io` is correct; 2 audit tests), Windows
-  GDB invocation parsing (1), heap-provenance message mismatches (2),
+  Fixed since: `sys.io` audit diagnostics (2 tests) — `check_io_call`'s
+  `find_function` gate rejected every non-intrinsic member under the
+  legacy `sys.` namespace (which never loads `std/io/print.vl`) before
+  the arity/type walls could diagnose it; the closed-set list remains
+  the gate and codegen still defends. Residual: *building* non-intrinsic
+  io members under `sys.io` still hits that codegen defense (loader
+  `sys.`->`std.` aliasing is future work). Still open for dedicated
+  triage: Windows GDB invocation parsing (1), heap-provenance message
+  mismatches (2),
   stage-1 (`velo.py`) parser quirks (math/time/simd/uuid/string examples),
   emit-c `#line` spelling expectation (1), `poller_windows` act discovery
   (1), and the removed README "Lean Memory Footprint" claim (1).
