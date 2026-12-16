@@ -6,13 +6,22 @@ on:
     - cron: '0 2 * * *'
   workflow_dispatch:
 
+# Windows-only (owner decision, 2026-12-16): this lane used to build a
+# coverage-guided libFuzzer binary with Linux clang. libFuzzer has no
+# verified MinGW/MSVC build in this tree, so the Windows lane builds
+# the standalone driver already shipped in tests/fuzz/fuzz_transpiler.c
+# (which has _WIN32 branches and a --budget mutation mode) with MSYS2
+# GCC, runs it over the committed corpus, then for a fixed 60s budget.
+# This is mutation fuzzing without coverage guidance -- see gaps.md.
 jobs:
   fuzz-transpiler:
-    name: libFuzzer Transpiler (Ubuntu Clang + ASan + UBSan)
-    runs-on: ubuntu-24.04
+    name: Standalone mutation fuzzer (Windows GCC)
+    runs-on: windows-2022
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -20,26 +29,49 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
+      - name: Set up MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pytest
+          pip install pytest pyyaml cryptography
 
-      - name: Install Clang and LLVM
+      - name: Add MSYS2 UCRT64 to PATH
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang llvm libasan8 libubsan1
+          echo "C:/msys64/ucrt64/bin" >> $GITHUB_PATH
 
-      - name: Build libFuzzer target under ASan + UBSan
+      - name: Build standalone fuzz target
         run: |
-          mkdir -p bin
-          clang -O1 -c -Dmain=velo_compiler_main -I runtime -I velo/runtime bootstrap.c -o bin/bootstrap_lib.o
-          clang -O2 -fsanitize=fuzzer,address,undefined -I runtime tests/fuzz/fuzz_transpiler.c bin/bootstrap_lib.o -o bin/fuzz_transpiler
+          if (-not (Test-Path bin)) { New-Item -ItemType Directory bin }
+          gcc -O1 -c -Dmain=velo_compiler_main -I runtime -I velo/runtime bootstrap.c -o bin/bootstrap_lib.o
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gcc -O2 -I runtime tests/fuzz/fuzz_transpiler.c bin/bootstrap_lib.o -o bin/fuzz_transpiler.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Run libFuzzer on committed corpus for fixed budget (60s)
+      - name: Run standalone target over committed corpus
         run: |
-          ./bin/fuzz_transpiler tests/fuzz/corpus/transpiler -max_total_time=60 -max_len=65536 -close_fd_mask=3
+          foreach ($f in (Get-ChildItem tests/fuzz/corpus/transpiler/*.vl)) {
+            & .\bin\fuzz_transpiler.exe --silent $f.FullName
+            if ($LASTEXITCODE -ne 0) { throw "fuzz target failed on $($f.Name) (exit $LASTEXITCODE)" }
+          }
+
+      - name: Run standalone mutation fuzzer for fixed budget (60s)
+        run: |
+          & .\bin\fuzz_transpiler.exe --budget 60 tests/fuzz/corpus/transpiler/01_valid_hello.vl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Bootstrap self-hosted Velo compiler (3-stage Gen1 -> Gen2 -> Gen3)
+        shell: cmd
+        run: |
+          scripts\bootstrap.bat --full
 
       - name: Run pytest fuzz suite
         run: |
-          python3 -m pytest tests/test_fuzz_transpiler.py -v
+          python -m pytest tests/test_fuzz_transpiler.py -v

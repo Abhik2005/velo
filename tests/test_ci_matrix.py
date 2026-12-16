@@ -1,7 +1,7 @@
 """
 Unit and integration tests for Task 49.1:
-Multi-platform continuous integration matrix, POSIX bootstrap scripts,
-and cross-platform determinism verification.
+Windows continuous integration matrix (Windows-only since 2026-12-16;
+formerly multi-platform), bootstrap scripts, and determinism verification.
 """
 
 import os
@@ -46,7 +46,10 @@ def test_ci_workflow_exists_and_configured():
     jobs = doc.get("jobs") or {}
     assert jobs, "workflow must declare jobs"
 
-    required = {"linux", "macos", "windows-gcc", "windows-msvc", "sanitizer"}
+    # Windows-only CI (owner decision, 2026-12-16): the former Linux/macOS
+    # matrix jobs and the Linux sanitizer lane are gone; see gaps.md
+    # "Windows-only GitHub Actions" for rationale and residuals.
+    required = {"fast", "deps-lock", "windows-gcc", "windows-msvc", "clean-checkout"}
     missing = required - set(jobs)
     assert not missing, f"workflow is missing required jobs: {sorted(missing)}"
 
@@ -60,29 +63,35 @@ def test_ci_workflow_exists_and_configured():
             )
 
 
-def test_linux_and_macos_jobs_use_a_matrix():
+def test_all_workflows_run_on_windows():
+    """Windows-only CI (2026-12-16): every job in every workflow runs on Windows.
+
+    The former Linux/macOS matrix jobs were removed by owner decision. This
+    guard fails if a non-Windows runner creeps back into ci.yml,
+    fuzz_nightly.yml, or pages.yml.
+    """
     yaml = pytest.importorskip("yaml")
-    doc = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))
-    jobs = doc["jobs"]
+    workflows_dir = REPO_ROOT / ".github" / "workflows"
+    for filename in ("ci.yml", "fuzz_nightly.yml", "pages.yml"):
+        path = workflows_dir / filename
+        assert path.exists(), f"{filename} must exist"
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        jobs = doc.get("jobs") or {}
+        assert jobs, f"{filename} declares no jobs"
+        for name, job in jobs.items():
+            runs_on = str(job.get("runs-on") or "")
+            assert "windows" in runs_on, (
+                f"{filename} job {name} must run on a Windows runner, "
+                f"got runs-on={runs_on!r}"
+            )
 
-    for name in ("linux", "macos"):
-        strategy = jobs[name].get("strategy") or {}
-        matrix = strategy.get("matrix") or {}
-        assert matrix, f"job {name} must define a matrix"
-        # runs-on must reference the matrix, otherwise every leg runs on one OS.
-        runs_on = str(jobs[name]["runs-on"])
-        assert "matrix." in runs_on, (
-            f"job {name} has a matrix but runs-on does not use it: {runs_on}"
-        )
 
-
-def test_linux_matrix_covers_both_compilers():
+def test_windows_jobs_cover_gcc_and_msvc():
+    """Both Windows backends must be exercised: MSYS2 GCC and MSVC cl.exe."""
     yaml = pytest.importorskip("yaml")
     jobs = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))["jobs"]
-    compilers = jobs["linux"]["strategy"]["matrix"].get("compiler") or []
-    assert {"gcc", "clang"} <= set(compilers), (
-        f"the linux job must test gcc and clang, got {compilers}"
-    )
+    assert "windows-gcc" in jobs, "ci.yml must define a windows-gcc job"
+    assert "windows-msvc" in jobs, "ci.yml must define a windows-msvc job"
 
 
 def test_every_job_runs_the_test_suite():
@@ -131,23 +140,24 @@ def test_fast_job_runs_only_the_fast_lane():
     )
 
 
-def test_heavy_jobs_do_not_run_on_push():
+def test_all_jobs_run_on_every_trigger():
     """
-    Only the fast lane runs on a push; the suite runs on pull requests.
+    Windows-only CI (owner decision, 2026-12-16) superseded the Task 76.6
+    push gating: heavy jobs run on push as well as pull_request and manual
+    dispatch, accepting the ~16-minute cost on every push. The `fast` job
+    remains the seconds-long lane; it is no longer the only push signal.
 
-    Without this, every push starts six jobs that each spend ~16 minutes
-    compiling, which is exactly the cost Task 76.6 was written to remove.
+    No job may carry a `github.event_name` condition.
     """
     yaml = pytest.importorskip("yaml")
     jobs = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))["jobs"]
 
     for name, job in jobs.items():
-        if name == "fast":
-            continue
         condition = str(job.get("if") or "")
-        assert "github.event_name" in condition and "push" in condition, (
-            f"job {name} has no condition excluding push, so it runs on every "
-            f"push (condition was {condition!r})"
+        assert "github.event_name" not in condition, (
+            f"job {name} is gated on the event type ({condition!r}); "
+            "Windows-only CI runs every job on push, pull_request, and "
+            "workflow_dispatch"
         )
 
 def test_bootstrap_sh_structure():
@@ -316,15 +326,24 @@ def test_bootstrap_sanitized_sh_structure():
     assert "pytest" in content
 
 
-def test_ci_sanitizer_job_uses_bootstrap_sanitized_script():
-    """Verify that .github/workflows/ci.yml sanitizer job invokes scripts/bootstrap_sanitized.sh."""
+def test_ci_has_no_sanitizer_job_under_windows_only():
+    """Windows-only CI dropped the Linux ASan+UBSan lane (2026-12-16).
+
+    `-fsanitize=address,undefined` + bootstrap_sanitized.sh are clang/Linux
+    tooling with no verified Windows equivalent in-tree, so ci.yml must not
+    claim a sanitizer job it cannot run. The script itself is retained for
+    manual Linux runs (see test_bootstrap_sanitized_sh_structure) and the
+    loss is recorded as a residual limitation in gaps.md.
+    """
     yaml = pytest.importorskip("yaml")
     jobs = yaml.safe_load(CI_YML.read_text(encoding="utf-8"))["jobs"]
-    assert "sanitizer" in jobs, "ci.yml must define a sanitizer job"
-    steps = jobs["sanitizer"].get("steps") or []
-    runs = "\n".join(str(s.get("run", "")) for s in steps)
-    assert "bootstrap_sanitized.sh" in runs, "sanitizer job must invoke bootstrap_sanitized.sh"
-    assert "pytest" in runs, "sanitizer job must run pytest"
+    assert "sanitizer" not in jobs, (
+        "ci.yml must not define a sanitizer job under Windows-only CI; "
+        "the ASan+UBSan lane was Linux-only (see gaps.md)"
+    )
+    assert BOOTSTRAP_SANITIZED_SH.exists(), (
+        "scripts/bootstrap_sanitized.sh must be retained for manual Linux runs"
+    )
 
 
 def test_build_modes_doc_has_sanitizer_local_section():

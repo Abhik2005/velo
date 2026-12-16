@@ -129,8 +129,9 @@ def test_ci_status_file_exists():
 @pytest.mark.xfail(
     strict=True,
     reason=(
-        "Task 76.1 unblocked and fast push lane verified; heavy PR jobs and "
-        "POSIX matrix lanes pending Phase 70 POSIX bootstrap."
+        "Fast push lane verified on GitHub Actions; Windows-only heavy jobs "
+        "(windows-gcc, windows-msvc, clean-checkout, deps-lock) pending their "
+        "first green run under the 2026-12-16 Windows-only workflow."
     ),
 )
 def test_every_declared_job_has_evidence():

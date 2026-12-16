@@ -353,10 +353,18 @@ def test_probe_row5_sanitizer_local_doc_section_exists():
     assert "libubsan1" in content
 
 
-def test_probe_row5_ci_workflow_has_sanitizer_lane():
-    """ci.yml defines a sanitizer lane invoking bootstrap_sanitized.sh."""
+def test_probe_row5_ci_workflow_sanitizer_status():
+    """Windows-only CI (2026-12-16) has no sanitizer lane; the script is retained.
+
+    The ASan+UBSan lane was Linux clang tooling (`bootstrap_sanitized.sh`)
+    with no verified Windows equivalent in-tree. ci.yml must not claim a
+    sanitizer job under Windows-only CI; local Linux sanitizer runs remain
+    available via the retained script. Residual recorded in gaps.md.
+    """
     ci = REPO_ROOT / ".github" / "workflows" / "ci.yml"
     assert ci.exists()
     content = ci.read_text(encoding="utf-8")
-    assert "sanitizer:" in content
-    assert "bootstrap_sanitized.sh" in content
+    assert "sanitizer:" not in content
+    assert "bootstrap_sanitized.sh" not in content
+    script = REPO_ROOT / "scripts" / "bootstrap_sanitized.sh"
+    assert script.exists(), "scripts/bootstrap_sanitized.sh must be retained"

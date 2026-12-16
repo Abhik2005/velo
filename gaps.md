@@ -4201,6 +4201,66 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
   - Fix Applied: Added `verify_executable_has_main` in [src/backend/driver_run.vl](file:///c:/projects/easylang/src/backend/driver_run.vl) (invoked in `build_executable_target_test_mode` only when `not is_test and not is_freestanding and not compile_only`, leaving libraries under `velo check`/`-c`, `--freestanding` kernels, and `velo test`/`--test` unaffected) to emit a snippet-rendered Velo error with `= help:` hinting `velo test` when `DECL_TEST` blocks exist or `act main() { ... }` / `-c` otherwise; regenerated `bootstrap.c` + [docs/ROADMAP.md](file:///c:/projects/easylang/docs/ROADMAP.md) and added `test_missing_main_diagnostic_for_run_and_build` in [tests/test_rust_error_system.py](file:///c:/projects/easylang/tests/test_rust_error_system.py). Residual limitation: `velo emit-c` continues to emit C without requiring `main` so standalone module/library emission still works.
   - Verification: `Gen2 == Gen3 == bootstrap.c` SHA-256 determinism (`AD0CAEB02D1193EB70DBEF89F97AFE5084859301D335A5479262BB7032A510BB`), `scripts/count_lines.py` (`< 400` lines), live `velo run test/tests/test_test.vl` (`Executable entry point 'act main()' not found; file defines 'test' blocks` + `= help:` hint, exit code `1`), `pytest tests/test_rust_error_system.py tests/test_error_registry.py tests/test_bootstrap_snapshot.py -q` (`37 passed`), and `pytest -m fast -q` (`57 passed, 1 xfailed`).
 
+# Windows-only GitHub Actions (2026-12-16) - [COMPLETED] ✅
+
+- Former Defect: All three workflows ran on Linux/macOS runners (`ci.yml` had
+  ubuntu-22.04/24.04 × gcc/clang, macos-14/15, and a Linux ASan+UBSan
+  `sanitizer` lane; `fuzz_nightly.yml` built a libFuzzer binary with Linux
+  clang; `pages.yml` built on `ubuntu-latest` and cross-compiled `velo.exe`
+  with MinGW), i.e. CI executed on platforms where `bootstrap.c` cannot link
+  (unguarded Win32 externs, Phase 70) while the maintainer platform (Windows)
+  was only two of eight jobs. Owner decision (2026-12-16): GitHub Actions
+  becomes Windows-only across all workflows, testing both Windows compilers
+  (MSYS2 GCC and MSVC), running on push + pull_request + manual dispatch.
+- Fix Applied: `ci.yml` now declares five `windows-2022` jobs — `fast`
+  (pure-Python lane, unchanged selection), `deps-lock` (ported to MSYS2 UCRT64
+  + `scripts\bootstrap.bat --full`), `windows-gcc`, `windows-msvc` (steps
+  unchanged), and `clean-checkout` (ported: PowerShell `Test-Path scratch`
+  assert, `python scripts/check_clean_tree.py -- python -m pytest tests -q`).
+  The Linux/macOS matrix jobs and the Linux clang `sanitizer` lane were
+  removed, and the Phase 76 `if: github.event_name != 'push'` gating was
+  removed per the owner's push+PR+manual choice (full suite cost on every
+  push is accepted). `fuzz_nightly.yml` now builds the standalone driver in
+  `tests/fuzz/fuzz_transpiler.c` (already `_WIN32`-ready) with MSYS2 GCC,
+  runs the committed corpus file-by-file plus a fixed 60 s `--budget`
+  mutation run, bootstraps `bin\velo.exe`, then runs
+  `tests/test_fuzz_transpiler.py`. `pages.yml` builds on `windows-2022` and
+  compiles `website/dist/velo.exe` natively with MSYS2 GCC instead of
+  MinGW cross-compilation. Structural tests updated to the new contract:
+  `tests/test_ci_matrix.py` (required jobs, `test_all_workflows_run_on_windows`
+  across all three workflows, both-compiler coverage, no event gating, no
+  sanitizer job), `tests/test_clean_tree.py` (bootstrap.bat / Test-Path /
+  `python -m pytest` spellings), `tests/test_ub_probes.py` row 5 (script
+  retained, no CI sanitizer lane claimed), `tests/test_ci_evidence.py`
+  (xfail reason), and `docs/CI_STATUS.md` (job table, lanes, rationale).
+- Residual Limitation: (1) No Linux/macOS execution in CI — POSIX-only
+  defects surface only on a maintainer machine; §6.2/§6.3 remain `[ ]`.
+  (2) No sanitizer lane: ASan+UBSan (`scripts/bootstrap_sanitized.sh`,
+  `docs/build_sheets/build_modes.md` sanitizer-local) is retained for manual
+  Linux runs but no longer runs in CI; §6.5's "sanitizer lane green" must be
+  re-earned with a verified Windows sanitizer lane (MSVC ASan is
+  address-only; MSYS2 clang64 ASan/UBSan is uninstalled and unverified
+  in-tree). (3) Nightly fuzzing is standalone mutation fuzzing without
+  coverage guidance, not libFuzzer (no verified MinGW/MSVC libFuzzer build
+  in-tree). (4) Every push now launches the heavy Windows jobs (~16 min
+  suite each, owner-accepted cost). (5) First green GitHub Actions run of
+  the Windows-only workflows is still pending; `test_every_declared_job_has_evidence`
+  remains strict-xfail until `docs/CI_STATUS.md` is filled.
+- Verification: YAML parsed for all three workflows (every `runs-on` is
+  `windows-2022`, no `github.event_name` gating);
+  `python -m pytest tests/test_ci_matrix.py tests/test_clean_tree.py tests/test_ub_probes.py tests/test_ci_evidence.py -q`
+  (`59 passed, 1 xfailed`); `python -m pytest tests/test_fuzz_transpiler.py -q`
+  (`19 passed`); standalone fuzz commands verified locally with MSYS2
+  UCRT64 GCC before writing the workflow (build OK, corpus run exit 0,
+  `--budget 2` completed 258 iterations, exit 0). Fast lane
+  (`pytest tests -q -m fast`) shows `56 passed, 1 xfailed, 1 failed`:
+  `test_roadmap_generator.py::test_roadmap_stdout_matches_file` fails with a
+  local cp1252 `UnicodeEncodeError` in `gen_roadmap.py --stdout` and was
+  verified byte-identical on the stashed pre-change tree (pre-existing,
+  unrelated). No `src/**/*.vl` changed, so the Gen2/Gen3 bootstrap chain and
+  `bootstrap.c` snapshot are intentionally untouched and the full ~16-minute
+  suite was not re-run for this workflow-only change.
+
 ## Phase Exit Criteria
 
 - `[x]` `or return` promotes errors seamlessly into `T or Error`, `or wrap "<ctx>"` attaches context lazily on failure, and `.is_ok()`, `.is_err()`, `.unwrap_or(...)`, and `.expect(...)` pass runtime tests.
@@ -4225,7 +4285,10 @@ following are true and each is backed by a committed artifact, not a claim:
    function either works or refuses (Phases 75, 83). `[x]` [VERIFIED: tests/test_silent_stubs.py passes 100%]
 5. **Memory safety story:** defined overflow semantics, divide-by-zero
    diagnostic, runtime bounds checks for dynamic indices, sanitizer lane green
-   (Phase 74). `[x]` [VERIFIED: tests/test_ub_containment.py, tests/test_overflow_traps.py pass 100%]
+   (Phase 74). `[x]` [VERIFIED: tests/test_ub_containment.py, tests/test_overflow_traps.py pass 100%;
+   UPDATED 2026-12-16: the CI sanitizer lane was removed by the Windows-only
+   GitHub Actions decision — ASan+UBSan is manual-Linux-only until a verified
+   Windows sanitizer lane exists; see "Windows-only GitHub Actions" above]
 6. **Network reality:** TLS with verification on by default, DNS resolution,
    constant-time MAC verification, fail-closed CSPRNG (Phases 73, 78). `[x]` [VERIFIED: tests/test_tls_verification.py, tests/test_dns_resolver.py, tests/test_crypto_audit.py pass 100%]
 7. **Packages:** `pkg install` fetches, verifies hashes, and never reports

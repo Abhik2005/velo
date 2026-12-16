@@ -277,7 +277,7 @@ def test_ci_has_a_clean_checkout_job():
     steps = job["steps"]
     scripts = "\n".join(str(step.get("run", "")) for step in steps)
 
-    assert "bootstrap.sh" in scripts, "clean-checkout must build the compiler"
+    assert "bootstrap.bat" in scripts, "clean-checkout must build the compiler"
     assert "scripts/check_clean_tree.py" in scripts, (
         "clean-checkout must run the suite under the clean-tree gate"
     )
@@ -294,7 +294,7 @@ def test_ci_clean_checkout_job_asserts_scratch_is_absent():
     """
     job = ci_job("clean-checkout")
     scripts = "\n".join(str(step.get("run", "")) for step in job["steps"])
-    assert "if [ -e scratch ]" in scripts, (
+    assert "Test-Path scratch" in scripts, (
         "clean-checkout must fail when a scratch/ directory exists"
     )
 
@@ -316,6 +316,6 @@ def test_ci_clean_checkout_gate_precedes_the_suite_in_the_same_step():
         f"expected exactly one gate step, found {len(gate_steps)}"
     )
     run = str(gate_steps[0]["run"])
-    assert "-- python3 -m pytest tests" in run, (
+    assert "-- python -m pytest tests" in run, (
         f"the gate step must launch pytest itself:\n{run}"
     )
