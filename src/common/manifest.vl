@@ -30,7 +30,7 @@ data PackageMeta {
     license: string
 }
 
-data DependencySpec {
+view data DependencySpec {
     name: string
     kind: string
     source: string
@@ -255,10 +255,10 @@ act parse_manifest_link(lex: @ManifestLexer, m: @PackageManifest) {
 }
 
 act create_empty_manifest() -> PackageManifest {
-    return PackageManifest{
-        pkg: PackageMeta{ name: "", version: "", entry: "", first_author: null, author_count: 0, description: "", license: "" },
+    return PackageManifest {
+        pkg: PackageMeta { name: "", version: "", entry: "", first_author: null, author_count: 0, description: "", license: "" },
         first_dep: null, dep_count: 0,
-        link: LinkConfig{ first_lib: null, lib_count: 0, first_flag: null, flag_count: 0 },
+        link: LinkConfig { first_lib: null, lib_count: 0, first_flag: null, flag_count: 0 },
         has_error: false, error_msg: ""
     }
 }
@@ -268,7 +268,7 @@ act manifest_parse(source: string, filename: string) -> PackageManifest {
     if source == null or str.len(source) == 0 {
         m.has_error = true; m.error_msg = format_manifest_error(filename, 1, 1, "missing required 'pkg' block in manifest"); return m
     }
-    mut lex: ManifestLexer = ManifestLexer{
+    mut lex: ManifestLexer = ManifestLexer {
         source: source, pos: 0, len: str.len(source), line: 1, col: 1,
         cur_kind: 0, cur_val: "", cur_line: 1, cur_col: 1, has_error: false, error_msg: "", filename: filename
     }

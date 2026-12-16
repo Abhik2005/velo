@@ -12,7 +12,7 @@ use "semver.vl"
 use "string_builder.vl"
 use "utils.vl"
 
-data DepLocation {
+view data DepLocation {
     path: string
     commit: string
     version: string
@@ -41,18 +41,18 @@ act run_sys_cmd(cmd: string) -> i32 {
 }
 
 // Resolves a dependency specification to a local directory location and commit/version.
-act manifest_resolve_dep(dep: @DependencySpec) -> DepLocation {
+view act manifest_resolve_dep(dep: @DependencySpec) -> DepLocation {
     return manifest_resolve_dep_in(".", dep)
 }
 
 // Resolves a dependency specification relative to a base manifest directory.
-act manifest_resolve_dep_in(m_dir: string, dep: @DependencySpec) -> DepLocation {
+view act manifest_resolve_dep_in(m_dir: string, dep: @DependencySpec) -> DepLocation {
     return manifest_resolve_dep_full(m_dir, dep, false, "")
 }
 
 // Resolves a dependency with full options (insecure TLS override, custom registry URL).
-act manifest_resolve_dep_full(m_dir: string, dep: @DependencySpec, insecure: bool, registry_override: string) -> DepLocation {
-    mut loc = DepLocation{ path: "", commit: "", version: "", archive_url: "", expected_hash: "", has_error: false, error_msg: "" }
+view act manifest_resolve_dep_full(m_dir: string, dep: @DependencySpec, insecure: bool, registry_override: string) -> DepLocation {
+    mut loc = DepLocation { path: "", commit: "", version: "", archive_url: "", expected_hash: "", has_error: false, error_msg: "" }
     if dep == null {
         loc.has_error = true
         loc.error_msg = "[Velo Error] Null dependency specification"
@@ -323,7 +323,7 @@ act manifest_resolve_dep_full(m_dir: string, dep: @DependencySpec, insecure: boo
         }
 
         mut best_obj: @JsonValue = null
-        mut best_ver = SemVer{ major: -1, minor: -1, patch: -1, is_valid: false }
+        mut best_ver = SemVer { major: -1, minor: -1, patch: -1, is_valid: false }
         mut best_key = ""
 
         mut cur_child = versions_obj.first_child

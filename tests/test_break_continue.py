@@ -302,7 +302,7 @@ class TestOnBreakLoopInteraction:
             mut break_hit = 0
             mut iters = 0
             loop i in 0..5 {
-                let buf = mem.alloc(@u8, 1024)
+                let buf = mem.heap_alloc(@u8, 1024)
                 defer mem.free(buf)
                 on i {
                     2 => {
@@ -408,9 +408,9 @@ class TestOnBreakLoopInteraction:
             let base = mem.heap_used()
             mut iters = 0
             zone {
-                let outer_buf = mem.alloc(@u8, 2048)
+                let outer_buf = mem.heap_alloc(@u8, 2048)
                 loop i in 0..5 {
-                    let inner_buf = mem.alloc(@u8, 512)
+                    let inner_buf = mem.heap_alloc(@u8, 512)
                     defer mem.free(inner_buf)
                     on i {
                         2 => { break }
@@ -439,7 +439,7 @@ class TestOnBreakLoopInteraction:
             let base = mem.heap_used()
             mut sum = 0
             loop i in 0..5 {
-                let buf = mem.alloc(@u8, 1024)
+                let buf = mem.heap_alloc(@u8, 1024)
                 defer mem.free(buf)
                 on i {
                     2 => { continue }
@@ -539,7 +539,7 @@ class TestOnControlFlowWarningsAndSecurityGate:
             let base = mem.heap_used()
             mut iters = 0
             loop i in 0..5 {
-                let buf = mem.alloc(@u8, 512)
+                let buf = mem.heap_alloc(@u8, 512)
                 defer mem.free(buf)
                 on i {
                     2 => {

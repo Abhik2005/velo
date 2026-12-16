@@ -5,14 +5,14 @@
 use "string_builder.vl"
 use "utils.vl"
 
-data SemVer {
+view data SemVer {
     major: i64
     minor: i64
     patch: i64
     is_valid: bool
 }
 
-data SemVerReq {
+view data SemVerReq {
     op: string
     version: SemVer
     is_valid: bool
@@ -42,8 +42,8 @@ act parse_semver_component(s: string, start_idx: usize, end_idx: usize, out_val:
 }
 
 // Parses a concrete version string in MAJOR.MINOR.PATCH format (e.g. "1.2.3").
-act semver_parse(s: string) -> SemVer {
-    mut res = SemVer{ major: 0, minor: 0, patch: 0, is_valid: false }
+view act semver_parse(s: string) -> SemVer {
+    mut res = SemVer { major: 0, minor: 0, patch: 0, is_valid: false }
     if s == null { return res }
     let slen = str.len(s)
     if slen == 0 { return res }
@@ -98,7 +98,7 @@ act semver_parse(s: string) -> SemVer {
 }
 
 // Converts a SemVer struct to a string representation "MAJOR.MINOR.PATCH".
-act semver_to_str(v: @SemVer) -> string {
+view act semver_to_str(v: @SemVer) -> string {
     if v == null or !v.is_valid { return "" }
     mut sb = create_sb(32)
     sb_append_int64(@sb, v.major)
@@ -110,7 +110,7 @@ act semver_to_str(v: @SemVer) -> string {
 }
 
 // Compares two SemVer values: returns 1 if a > b, -1 if a < b, 0 if equal.
-act semver_cmp(a: @SemVer, b: @SemVer) -> i32 {
+view act semver_cmp(a: @SemVer, b: @SemVer) -> i32 {
     if a.major != b.major {
         return if a.major > b.major { 1 } else { -1 }
     }
@@ -125,10 +125,10 @@ act semver_cmp(a: @SemVer, b: @SemVer) -> i32 {
 
 // Parses a SemVer requirement string supporting '=', '^', '~', and '>='.
 // Rejects ambiguous ranges, wildcards, and invalid syntax with descriptive error.
-act semver_parse_req(req_str: string) -> SemVerReq {
-    mut req = SemVerReq{
+view act semver_parse_req(req_str: string) -> SemVerReq {
+    mut req = SemVerReq {
         op: "=",
-        version: SemVer{ major: 0, minor: 0, patch: 0, is_valid: false },
+        version: SemVer { major: 0, minor: 0, patch: 0, is_valid: false },
         is_valid: false,
         error_msg: ""
     }
@@ -235,7 +235,7 @@ act semver_parse_req(req_str: string) -> SemVerReq {
 }
 
 // Evaluates whether a concrete SemVer satisfies a SemVer requirement.
-act semver_satisfies(v: @SemVer, req: @SemVerReq) -> bool {
+view act semver_satisfies(v: @SemVer, req: @SemVerReq) -> bool {
     if v == null or !v.is_valid or req == null or !req.is_valid {
         return false
     }
@@ -272,7 +272,7 @@ act semver_satisfies(v: @SemVer, req: @SemVerReq) -> bool {
 }
 
 // Convenience act: checks whether a version string matches a requirement string.
-act semver_matches(version_str: string, req_str: string) -> bool {
+view act semver_matches(version_str: string, req_str: string) -> bool {
     let v = semver_parse(version_str)
     let req = semver_parse_req(req_str)
     return semver_satisfies(@v, @req)

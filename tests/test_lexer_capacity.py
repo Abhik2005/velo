@@ -84,8 +84,9 @@ def test_lexer_overflow_reports_diagnostic(monkeypatch, tmp_path_factory):
 
     driver_vl = src_dir / "backend" / "driver.vl"
     text = driver_vl.read_text(encoding="utf-8")
-    text = text.replace("create_lexer(source, slen, slen + 2)", "create_lexer(source, slen, 100)")
-    driver_vl.write_text(text, encoding="utf-8")
+    patched = text.replace("create_lexer(source, slen, cap)", "create_lexer(source, slen, 100)")
+    assert patched != text, "create_lexer call drifted; update the saturation patch"
+    driver_vl.write_text(patched, encoding="utf-8")
 
     tiny_exe = out_dir / "velo_tinycap.exe"
     builder = [str(VELO_EXE), "build", str(src_dir / "main.vl"), "-o", str(tiny_exe)] if VELO_EXE.exists() else [
@@ -116,6 +117,5 @@ def test_lexer_overflow_reports_diagnostic(monkeypatch, tmp_path_factory):
         env=get_env(),
     )
     assert res.returncode != 0, "Saturated lexer must fail the build"
-    assert "lexer token buffer too small" in res.stdout
-    assert "tokens were truncated" in res.stdout
+    assert "token count exceeds limit of 500,000 tokens" in res.stdout
     assert str(big_src).replace("\\", "/") in res.stdout

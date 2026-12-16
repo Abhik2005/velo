@@ -214,11 +214,11 @@ act emit_map_loop(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode, indent:
     let scan = shelf_fresh_name(st, "lscan_")
     mut vname = "it"
     if stmt.loop_var != null and str.len(stmt.loop_var) > 0 { vname = stmt.loop_var }
-    mut iname = idx  // an explicit second binding names the step index
+    mut iname = idx // an explicit second binding names the step index
     if stmt.loop_index != null and str.len(stmt.loop_index) > 0 { iname = stmt.loop_index }
     sb_append_indent(sb, indent)
     sb_append_str(sb, "{ VeloMap "); sb_append_str(sb, src); sb_append_str(sb, " = (")
-    if str.len(coll_t) > 0 and coll_t[0] == '@' { sb_append_str(sb, "*("); emit_c_expr(sb, st, stmt.expr); sb_append_str(sb, ")") } else { emit_c_expr(sb, st, stmt.expr) }  // @-pointers unpack to the stable view header
+    if str.len(coll_t) > 0 and coll_t[0] == '@' { sb_append_str(sb, "*("); emit_c_expr(sb, st, stmt.expr); sb_append_str(sb, ")") } else { emit_c_expr(sb, st, stmt.expr) } // @-pointers unpack to the stable view header
     sb_append_str(sb, "); usize "); sb_append_str(sb, cnt)
     sb_append_str(sb, " = 0; for (size_t ")
     sb_append_str(sb, scan); sb_append_str(sb, " = 0; "); sb_append_str(sb, scan); sb_append_str(sb, " < "); sb_append_str(sb, src)
@@ -251,10 +251,10 @@ act emit_map_loop(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode, indent:
     emit_c_block_stmts(sb, st, stmt.body, indent + 1, defers)
     pop_loop_scope(defers, loop_prev)
     exit_scope(st)
-    sb_append_indent(sb, indent + 1); sb_append_str(sb, "__loop_cont_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": __attribute__((unused));\n")
-    sb_append_indent(sb, indent); sb_append_str(sb, "}\n")   // for-body close
-    sb_append_indent(sb, indent); sb_append_str(sb, "__loop_break_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": __attribute__((unused));\n")
-    sb_append_indent(sb, indent); sb_append_str(sb, "}\n")   // snapshot view block close
+    sb_append_str(sb, "#if defined(__GNUC__) || defined(__clang__)\n"); sb_append_indent(sb, indent + 1); sb_append_str(sb, "__loop_cont_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": __attribute__((unused));\n#else\n"); sb_append_indent(sb, indent + 1); sb_append_str(sb, "__loop_cont_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": ;\n#endif\n")
+    sb_append_indent(sb, indent); sb_append_str(sb, "}\n") // for-body close
+    sb_append_str(sb, "#if defined(__GNUC__) || defined(__clang__)\n"); sb_append_indent(sb, indent); sb_append_str(sb, "__loop_break_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": __attribute__((unused));\n#else\n"); sb_append_indent(sb, indent); sb_append_str(sb, "__loop_break_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": ;\n#endif\n")
+    sb_append_indent(sb, indent); sb_append_str(sb, "}\n") // snapshot view block close
 }
 
 // Indexed write: keys and values bind into their slots (value first would

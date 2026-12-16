@@ -290,16 +290,15 @@ act emit_type_declarations(sb: @StringBuilder, st: @SymbolTable, prog: @ProgramN
     loop cur != null {
         if cur.kind == DECL_DATA {
             if cur.align_bytes > 0 or cur.is_packed {
-                sb_append_str(sb, "struct __attribute__((")
+                sb_append_str(sb, "#if defined(__GNUC__) || defined(__clang__)\nstruct __attribute__((")
                 mut attr_first = true
                 if cur.align_bytes > 0 {
                     sb_append_str(sb, "aligned("); sb_append_int(sb, cur.align_bytes); sb_append_char(sb, ')')
                     attr_first = false
                 }
                 if cur.is_packed { if not attr_first { sb_append_str(sb, ", ") }; sb_append_str(sb, "packed") }
-                sb_append_str(sb, ")) ")
-            } else { sb_append_str(sb, "struct ") }
-            sb_append_str(sb, cur.name); sb_append_str(sb, " {\n")
+                sb_append_str(sb, ")) "); sb_append_str(sb, cur.name); sb_append_str(sb, " {\n#else\nstruct "); sb_append_str(sb, cur.name); sb_append_str(sb, " {\n#endif\n")
+            } else { sb_append_str(sb, "struct "); sb_append_str(sb, cur.name); sb_append_str(sb, " {\n") }
             mut cur_f = cur.first_field
             loop cur_f != null {
                 sb_append_indent(sb, 1)

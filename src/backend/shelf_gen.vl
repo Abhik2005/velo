@@ -28,7 +28,7 @@ use "shelf_helpers.vl"
 // binds each element once into a typed temp (left-to-right) and puts it.
 act emit_shelf_literal(sb: @StringBuilder, st: @SymbolTable, expr: @ExprNode) {
     mut elem = expr.type_name
-    if elem == null or str.len(elem) == 0 { 
+    if elem == null or str.len(elem) == 0 {
         elem = infer_expr_type(st, expr.first_arg)
     }
     let elem_c = map_type_to_c(elem)
@@ -244,10 +244,10 @@ act emit_shelf_loop(sb: @StringBuilder, st: @SymbolTable, stmt: @StmtNode, inden
     emit_c_block_stmts(sb, st, stmt.body, indent + 1, defers)
     pop_loop_scope(defers, loop_prev)
     exit_scope(st)
-    sb_append_indent(sb, indent + 1); sb_append_str(sb, "__loop_cont_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": __attribute__((unused));\n")
-    sb_append_indent(sb, indent)   // for-body close
+    sb_append_str(sb, "#if defined(__GNUC__) || defined(__clang__)\n"); sb_append_indent(sb, indent + 1); sb_append_str(sb, "__loop_cont_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": __attribute__((unused));\n#else\n"); sb_append_indent(sb, indent + 1); sb_append_str(sb, "__loop_cont_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": ;\n#endif\n")
+    sb_append_indent(sb, indent) // for-body close
     sb_append_str(sb, "}\n")
-    sb_append_indent(sb, indent); sb_append_str(sb, "__loop_break_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": __attribute__((unused));\n")
-    sb_append_indent(sb, indent)   // snapshot view block close
+    sb_append_str(sb, "#if defined(__GNUC__) || defined(__clang__)\n"); sb_append_indent(sb, indent); sb_append_str(sb, "__loop_break_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": __attribute__((unused));\n#else\n"); sb_append_indent(sb, indent); sb_append_str(sb, "__loop_break_"); sb_append_int(sb, loop_id as i32); sb_append_str(sb, ": ;\n#endif\n")
+    sb_append_indent(sb, indent) // snapshot view block close
     sb_append_str(sb, "}\n")
 }

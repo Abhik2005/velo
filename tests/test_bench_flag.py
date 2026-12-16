@@ -56,6 +56,9 @@ def test_benchmarks_run_with_flag():
     ]
     res = subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, encoding="utf-8")
     assert res.returncode == 0
-    assert "PASSED" in res.stdout
-    assert "test_filescan_throughput_cliff PASSED" in res.stdout
-    assert "test_json_parsing_throughput_cliff PASSED" in res.stdout
+    # With --bench the tier gate must not skip. Individual benchmark tests
+    # may still skip when peer binaries are not built (fresh CI checkout);
+    # what matters here is that execution reached the test bodies.
+    assert "Benchmark tier: run with pytest --bench" not in res.stdout
+    assert "test_filescan_throughput_cliff" in res.stdout
+    assert "test_json_parsing_throughput_cliff" in res.stdout

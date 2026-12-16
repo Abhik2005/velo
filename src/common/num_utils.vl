@@ -6,7 +6,7 @@ use "num_format.vl"
 
 // Wide integer literal representation: holds magnitude (u64), base (2, 8, 10, 16),
 // sign flag, and an explicit overflow flag.
-data IntLiteral {
+view data IntLiteral {
     val: u64
     base: i32
     is_neg: bool
@@ -14,48 +14,48 @@ data IntLiteral {
 }
 
 // Constructs an IntLiteral with explicit field values.
-act make_int_literal(val: u64, base: i32, is_neg: bool, overflow: bool) -> IntLiteral {
-    return IntLiteral{ val: val, base: base, is_neg: is_neg, overflow: overflow }
+view act make_int_literal(val: u64, base: i32, is_neg: bool, overflow: bool) -> IntLiteral {
+    return IntLiteral { val: val, base: base, is_neg: is_neg, overflow: overflow }
 }
 
 // Constructs a valid, non-negative, non-overflowing IntLiteral.
-act make_int_literal_val(val: u64, base: i32) -> IntLiteral {
-    return IntLiteral{ val: val, base: base, is_neg: false, overflow: false }
+view act make_int_literal_val(val: u64, base: i32) -> IntLiteral {
+    return IntLiteral { val: val, base: base, is_neg: false, overflow: false }
 }
 
 // Constructs an explicit overflow IntLiteral marker.
-act make_int_literal_overflow(base: i32, is_neg: bool) -> IntLiteral {
-    return IntLiteral{ val: 0u64, base: base, is_neg: is_neg, overflow: true }
+view act make_int_literal_overflow(base: i32, is_neg: bool) -> IntLiteral {
+    return IntLiteral { val: 0u64, base: base, is_neg: is_neg, overflow: true }
 }
 
 // Returns true if the literal fits within signed 32-bit integer range [-2147483648, 2147483647].
-act int_lit_fits_i32(lit: IntLiteral) -> bool {
+view act int_lit_fits_i32(lit: IntLiteral) -> bool {
     if lit.overflow { return false }
     if lit.is_neg { return lit.val <= 2147483648u64 }
     return lit.val <= 2147483647u64
 }
 
 // Returns true if the literal fits within unsigned 32-bit integer range [0, 4294967295].
-act int_lit_fits_u32(lit: IntLiteral) -> bool {
+view act int_lit_fits_u32(lit: IntLiteral) -> bool {
     if lit.overflow or lit.is_neg { return false }
     return lit.val <= 4294967295u64
 }
 
 // Returns true if the literal fits within signed 64-bit integer range [-9223372036854775808, 9223372036854775807].
-act int_lit_fits_i64(lit: IntLiteral) -> bool {
+view act int_lit_fits_i64(lit: IntLiteral) -> bool {
     if lit.overflow { return false }
     if lit.is_neg { return lit.val <= 0x8000000000000000u64 }
     return lit.val <= 0x7FFFFFFFFFFFFFFFu64
 }
 
 // Returns true if the literal fits within unsigned 64-bit integer range [0, 18446744073709551615].
-act int_lit_fits_u64(lit: IntLiteral) -> bool {
+view act int_lit_fits_u64(lit: IntLiteral) -> bool {
     return not lit.overflow and not lit.is_neg
 }
 
 // Safely converts an IntLiteral to signed 32-bit integer without truncation.
 // Returns false if the value does not fit i32 or has overflow set.
-act int_lit_to_i32_checked(lit: IntLiteral, out_val: @i32) -> bool {
+view act int_lit_to_i32_checked(lit: IntLiteral, out_val: @i32) -> bool {
     if out_val == null or not int_lit_fits_i32(lit) { return false }
     if lit.is_neg {
         if lit.val == 2147483648u64 {
@@ -71,7 +71,7 @@ act int_lit_to_i32_checked(lit: IntLiteral, out_val: @i32) -> bool {
 
 // Safely converts an IntLiteral to unsigned 64-bit integer without truncation.
 // Returns false if the value is negative or has overflow set.
-act int_lit_to_u64_checked(lit: IntLiteral, out_val: @u64) -> bool {
+view act int_lit_to_u64_checked(lit: IntLiteral, out_val: @u64) -> bool {
     if out_val == null or lit.overflow or lit.is_neg { return false }
     out_val[0] = lit.val
     return true
@@ -79,7 +79,7 @@ act int_lit_to_u64_checked(lit: IntLiteral, out_val: @u64) -> bool {
 
 // Safely converts an IntLiteral to signed 64-bit integer without truncation.
 // Returns false if the value does not fit i64 or has overflow set.
-act int_lit_to_i64_checked(lit: IntLiteral, out_val: @i64) -> bool {
+view act int_lit_to_i64_checked(lit: IntLiteral, out_val: @i64) -> bool {
     if out_val == null or not int_lit_fits_i64(lit) { return false }
     if lit.is_neg {
         if lit.val == 0x8000000000000000u64 {
@@ -130,7 +130,7 @@ act u64_to_decimal_string(val: u64, suffix: string) -> string {
 
 // Parses a decimal integer literal from an ASCII slice into the wide IntLiteral model.
 // Gating: checks for overflow beyond UINT64_MAX (18446744073709551615) and rejects malformed characters.
-act parse_decimal_int_literal(source: string, start: usize, len: usize) -> IntLiteral {
+view act parse_decimal_int_literal(source: string, start: usize, len: usize) -> IntLiteral {
     let suffix = extract_literal_suffix(source, start, len)
     let s_len = str.len(suffix)
     let digits_len = len - s_len
@@ -174,7 +174,7 @@ act parse_hex_digit(c: u8) -> i32 {
 }
 
 // Parses an integer or character literal value from an ASCII slice.
-act parse_int_from_slice(source: string, start: usize, len: usize) -> i32 {
+view act parse_int_from_slice(source: string, start: usize, len: usize) -> i32 {
     if len >= 2 and source[start] == '\'' {
         return parse_char_literal(source, start, len)
     }
@@ -198,7 +198,7 @@ act parse_int_from_slice(source: string, start: usize, len: usize) -> i32 {
 
 // Parses a hexadecimal integer literal (0x... or 0X...) into the wide IntLiteral model.
 // Gating: checks for overflow beyond UINT64_MAX (0xFFFFFFFFFFFFFFFF) and rejects empty or malformed hex digits.
-act parse_hex_int_literal(source: string, start: usize, len: usize) -> IntLiteral {
+view act parse_hex_int_literal(source: string, start: usize, len: usize) -> IntLiteral {
     let suffix = extract_literal_suffix(source, start, len)
     let s_len = str.len(suffix)
     let digits_len = len - s_len
@@ -243,7 +243,7 @@ act parse_hex_int_literal(source: string, start: usize, len: usize) -> IntLitera
 
 // Parses a binary integer literal (0b... or 0B...) into the wide IntLiteral model.
 // Gating: checks for overflow beyond UINT64_MAX, rejects empty (0b only) or invalid binary digits.
-act parse_bin_int_literal(source: string, start: usize, len: usize) -> IntLiteral {
+view act parse_bin_int_literal(source: string, start: usize, len: usize) -> IntLiteral {
     let suffix = extract_literal_suffix(source, start, len)
     let s_len = str.len(suffix)
     let digits_len = len - s_len
@@ -288,7 +288,7 @@ act parse_bin_int_literal(source: string, start: usize, len: usize) -> IntLitera
 
 // Parses an octal integer literal (0o... or 0O...) into the wide IntLiteral model.
 // Gating: checks for overflow beyond UINT64_MAX, rejects empty (0o only) or invalid octal digits.
-act parse_oct_int_literal(source: string, start: usize, len: usize) -> IntLiteral {
+view act parse_oct_int_literal(source: string, start: usize, len: usize) -> IntLiteral {
     let suffix = extract_literal_suffix(source, start, len)
     let s_len = str.len(suffix)
     let digits_len = len - s_len
@@ -330,4 +330,3 @@ act parse_oct_int_literal(source: string, start: usize, len: usize) -> IntLitera
     if not has_digits { overflow = true }
     return make_int_literal(val, 8, false, overflow)
 }
-

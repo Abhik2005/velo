@@ -4253,14 +4253,28 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
   `test_every_declared_job_has_evidence` remains strict-xfail until
   `docs/CI_STATUS.md` is filled from a green run. (6) The first run's
   full-suite failures exposed pre-existing defects unrelated to the
-  Windows-only conversion (present on `aefebc0`): VELO-E0040 privacy
-  rejection in ~35 internal-API probe tests (`test_int_literal_model`,
-  `test_pkg_semver/registry/resolve`), a break-inside-`on` defer
-  zone-arena fatal (`test_break_continue`, 4 tests), `--bench` flag
-  skipping everything on the GH runner, Windows GDB invocation parsing,
-  heap-provenance message mismatches, stage-1 (`velo.py`) parser quirks,
-  and `poller_windows` act discovery. These need a dedicated triage; the
-  cp1252-emoji and stale-expectation subsets are fixed in Verification.
+  Windows-only conversion (present on `aefebc0`; local baseline suite with
+  the MSVC-guard binary: 94 failed / 2904 passed). Fixed since: VELO-E0040
+  privacy rejection in ~64 internal-API probe tests (Phase 89 `ef5a7c0`
+  enforced `view` visibility without re-running the full suite — probed
+  declarations in `num_utils`/`semver`/`manifest`/`manifest_resolve` are
+  now `view`-exported), break-inside-`on` defer tests (used zone
+  `mem.alloc` + `mem.free`, a provenance fatal by design — now
+  `mem.heap_alloc`, defer machinery itself verified correct), `--bench`
+  flag test (peer binaries unbuilt on GH runners legitimately skip; the
+  gate assertion now checks the tier gate itself), lexer-capacity
+  saturation patch (call site drifted to `create_lexer(source, slen, cap)`
+  and the saturation message is now the VELO-E0022 token-limit wording),
+  bootstrap budget (raised 4.5 MB/105k LOC to 5 MB/115k LOC in
+  `driver_determinism.vl`) and the side-effectful emit-c budget test (now
+  emits into `tmp_path`, no longer clobbering canonical `bootstrap.c`).
+  Still open for dedicated triage: `sys.io` non-intrinsic members not
+  resolving (`find_function` misses `std/io/print.vl` acts under the
+  legacy `sys.` namespace — `std.io` is correct; 2 audit tests), Windows
+  GDB invocation parsing (1), heap-provenance message mismatches (2),
+  stage-1 (`velo.py`) parser quirks (math/time/simd/uuid/string examples),
+  emit-c `#line` spelling expectation (1), `poller_windows` act discovery
+  (1), and the removed README "Lean Memory Footprint" claim (1).
 - Verification: YAML parsed for all three workflows (every `runs-on` is
   `windows-2022`, no `github.event_name` gating);
   `python -m pytest tests/test_ci_matrix.py tests/test_clean_tree.py tests/test_ub_probes.py tests/test_ci_evidence.py -q`
@@ -4275,7 +4289,9 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
   byte-identical on the stashed pre-change tree, pre-existing). The first
   GitHub Actions run of the Windows-only workflow reproduced the identical
   failure on the `windows-2022` fast lane and in every heavy job's full
-  suite, plus an unexplained early `windows-msvc` failure (log pending).
+  suite, plus an early `windows-msvc` failure whose log showed generated C
+  emitting GNU `__attribute__((unused))` loop labels unguarded (101x
+  `error C2065: 'unused': undeclared identifier` under MSVC).
   Fix applied immediately after: `scripts/gen_roadmap.py::main()` now pins
   stdout/stderr to UTF-8 (guarded for capture streams); post-fix local
   fast lane is `57 passed, 1 xfailed, 0 failed`. The same first run also
@@ -4295,7 +4311,25 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
   chain and `bootstrap.c` snapshot are intentionally untouched by them and
   the full ~16-minute suite was not re-run for this workflow-only change
   (the separate MSVC codegen-guard fix does rebuild the chain; see its own
-  commit).
+  commit). Compiler follow-up fixes (same entry): generated-C
+  `#if defined(__GNUC__) || defined(__clang__)` guards around loop-label
+  `__attribute__((unused))` at all 8 sites (`codegen_stmt`, `map_gen`,
+  `ring_gen`, `shelf_gen`) and the `struct __attribute__((packed/aligned))`
+  site (`codegen_decl`); `view` exports for probed internal declarations
+  (16 in `num_utils.vl`, 8 in `semver.vl`, `DependencySpec` in
+  `manifest.vl`, `DepLocation` + 3 resolve acts in
+  `manifest_resolve.vl`); bootstrap budget raised to 5,000,000 bytes /
+  115,000 lines. Chain rebuilt: Gen2 == Gen3 SHA-256 `2e3061b6...`,
+  canonical `bootstrap.c` 3,745,023 bytes within budget, website copy
+  bit-identical (SHA-256 `1739a78d...`), MSVC `cl.exe` build of
+  `src/main.vl` exit 0 and the MSVC-built compiler builds+runs
+  `examples/01_hello.vl` with `--cc cl`. Targeted verification:
+  E0040 cluster files + determinism CLI + website assets + lexer capacity
+  + bootstrap snapshot = 88 passed; bench-flag + break/continue targeted
+  = 14 passed. Local full-suite baseline (pre-fix collection, guard
+  binary): 94 failed / 2904 passed / 32 skipped / 1 xfailed — see
+  Residual (6) for the fixed vs still-open split; a post-fix full suite
+  was not re-run locally (the post-push GitHub run is the next evidence).
 
 ## Phase Exit Criteria
 

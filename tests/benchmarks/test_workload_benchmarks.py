@@ -28,6 +28,7 @@ def test_filescan_throughput_cliff():
         pytest.skip("filescan_velo binary or bootstrap.c not found")
 
     file_size_mb = BOOTSTRAP_C.stat().st_size / (1024.0 * 1024.0)
+    expected_lines = BOOTSTRAP_C.read_bytes().count(b"\n")
 
     # Best of 3 runs
     times = []
@@ -41,7 +42,7 @@ def test_filescan_throughput_cliff():
         )
         elapsed = time.perf_counter() - t0
         assert res.returncode == 0
-        assert "lines=76931" in res.stdout
+        assert f"lines={expected_lines}" in res.stdout
         times.append(elapsed)
 
     best_time = min(times)
