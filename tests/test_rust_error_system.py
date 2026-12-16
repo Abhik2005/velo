@@ -336,3 +336,35 @@ def test_colorful_diagnostics_across_commands_and_env(tmp_path):
         cwd=str(tmp_path), capture_output=True, text=True, encoding="utf-8", errors="replace", env=env_nc
     )
     assert "\x1b[" not in (nc_res.stdout + nc_res.stderr)
+
+
+def test_missing_main_diagnostic_for_run_and_build(tmp_path):
+    """velo run/build without act main() must emit a Velo error instead of a C linker WinMain/main error."""
+    test_only = tmp_path / "only_test.vl"
+    test_only.write_text('test "smoke" {\n    assert(1 + 1 == 2)\n}\n', encoding="utf-8")
+
+    r_run = _run(["run", str(test_only)], cwd=tmp_path)
+    assert r_run.returncode != 0
+    out_run = r_run.stdout + r_run.stderr
+    assert "Executable entry point 'act main()' not found; file defines 'test' blocks" in out_run
+    assert "velo test" in out_run
+    assert "WinMain" not in out_run
+    assert "compilation failed" not in out_run
+
+    r_test = _run(["test", str(test_only)], cwd=tmp_path)
+    assert r_test.returncode == 0, r_test.stdout + r_test.stderr
+
+    lib_only = tmp_path / "lib.vl"
+    lib_only.write_text("act helper() -> i32 { return 7 }\n", encoding="utf-8")
+
+    r_build = _run(["build", str(lib_only)], cwd=tmp_path)
+    assert r_build.returncode != 0
+    out_build = r_build.stdout + r_build.stderr
+    assert "Executable entry point 'act main()' not found" in out_build
+    assert "WinMain" not in out_build
+
+    r_chk = _run(["check", str(lib_only)], cwd=tmp_path)
+    assert r_chk.returncode == 0, r_chk.stdout + r_chk.stderr
+
+    r_obj = _run(["build", "-c", str(lib_only), "-o", str(tmp_path / "lib.o")], cwd=tmp_path)
+    assert r_obj.returncode == 0, r_obj.stdout + r_obj.stderr

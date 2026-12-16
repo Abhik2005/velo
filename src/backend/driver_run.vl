@@ -10,6 +10,58 @@ use "driver_cc.vl"
 use "driver.vl"
 use "driver_cache.vl"
 
+// Emits a clear Velo diagnostic (with 'velo test' hint when test blocks exist) if
+// a hosted executable target defines no 'act main()' entry point.
+act verify_executable_has_main(source_path: string, c_code: string) -> bool {
+    if str.contains(c_code, "\nint main(int argc, char** argv) {\n") {
+        return true
+    }
+    mut d: CompilerDriver
+    init_driver(@d)
+    let prog = resolve_and_parse(@d, source_path)
+    mut err_file = source_path
+    mut err_line: i32 = 1
+    mut err_col: i32 = 1
+    mut span_len: usize = 1
+    mut has_tests = false
+    if prog != null {
+        mut cur = prog.first_decl
+        loop cur != null {
+            if cur.kind == DECL_TEST {
+                has_tests = true
+                if cur.file_path != null and str.len(cur.file_path) > 0 { err_file = cur.file_path }
+                err_line = cur.line
+                err_col = cur.col
+                span_len = 4
+                break
+            }
+            cur = cur.next
+        }
+    }
+    let msg = if has_tests {
+        "Executable entry point 'act main()' not found; file defines 'test' blocks"
+    } else {
+        "Executable entry point 'act main()' not found in '{source_path}'"
+    }
+    let help_msg = if has_tests {
+        "run tests with 'velo test {source_path}' instead (or pass '--test' to 'velo build')"
+    } else {
+        "add 'act main() { ... }', or compile as an object file with '-c'"
+    }
+    println_str("[Velo Error] {err_file}:{err_line}:{err_col} - {msg}")
+    let src = fs_read_to_str(err_file)
+    if src != null {
+        pretty_render_block(err_file, err_line, err_col, span_len, msg, "error", src)
+        heap_free_str(src)
+    }
+    if pretty_get_color() {
+        println_str("  \x1b[1;34m=\x1b[0m \x1b[32mhelp\x1b[0m: \x1b[32m{help_msg}\x1b[0m")
+    } else {
+        println_str("  = help: {help_msg}")
+    }
+    return false
+}
+
 // Builds a native executable from a Velo source file by compiling to C and invoking the C compiler backend.
 // Content-hashes the build cache: keys .velo_cache artifacts by SHA-256 of the fully resolved source closure,
 // compiler version, and flags (Task 79.3 / Security Invariant I79.2).
@@ -70,6 +122,11 @@ act build_executable_target_test_mode(source_path: string, output_exe: string, u
     let c_code = compile_source_to_c_all_opts(source_path, unsafe_index, is_test, no_line_directives, strict_safety, is_freestanding)
     if c_code == null {
         return false
+    }
+    if not is_test and not is_freestanding and not compile_only {
+        if not verify_executable_has_main(source_path, c_code) {
+            return false
+        }
     }
 
     fs_write_str(cached_c, c_code)
