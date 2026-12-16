@@ -4244,8 +4244,11 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
   coverage guidance, not libFuzzer (no verified MinGW/MSVC libFuzzer build
   in-tree). (4) Every push now launches the heavy Windows jobs (~16 min
   suite each, owner-accepted cost). (5) First green GitHub Actions run of
-  the Windows-only workflows is still pending; `test_every_declared_job_has_evidence`
-  remains strict-xfail until `docs/CI_STATUS.md` is filled.
+  the Windows-only workflows is still pending (first run executed: fast
+  lane failed on the gen_roadmap cp1252 defect fixed below in Verification,
+  `windows-msvc` failed early for a reason whose log is still pending);
+  `test_every_declared_job_has_evidence` remains strict-xfail until
+  `docs/CI_STATUS.md` is filled from a green run.
 - Verification: YAML parsed for all three workflows (every `runs-on` is
   `windows-2022`, no `github.event_name` gating);
   `python -m pytest tests/test_ci_matrix.py tests/test_clean_tree.py tests/test_ub_probes.py tests/test_ci_evidence.py -q`
@@ -4253,13 +4256,20 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
   (`19 passed`); standalone fuzz commands verified locally with MSYS2
   UCRT64 GCC before writing the workflow (build OK, corpus run exit 0,
   `--budget 2` completed 258 iterations, exit 0). Fast lane
-  (`pytest tests -q -m fast`) shows `56 passed, 1 xfailed, 1 failed`:
-  `test_roadmap_generator.py::test_roadmap_stdout_matches_file` fails with a
-  local cp1252 `UnicodeEncodeError` in `gen_roadmap.py --stdout` and was
-  verified byte-identical on the stashed pre-change tree (pre-existing,
-  unrelated). No `src/**/*.vl` changed, so the Gen2/Gen3 bootstrap chain and
-  `bootstrap.c` snapshot are intentionally untouched and the full ~16-minute
-  suite was not re-run for this workflow-only change.
+  (`pytest tests -q -m fast`) initially showed `56 passed, 1 xfailed, 1 failed`:
+  `test_roadmap_generator.py::test_roadmap_stdout_matches_file` failed with a
+  cp1252 `UnicodeEncodeError` in `gen_roadmap.py --stdout` (emoji-heavy
+  generated markdown vs Windows' default stdout encoding; verified
+  byte-identical on the stashed pre-change tree, pre-existing). The first
+  GitHub Actions run of the Windows-only workflow reproduced the identical
+  failure on the `windows-2022` fast lane and in every heavy job's full
+  suite, plus an unexplained early `windows-msvc` failure (log pending).
+  Fix applied immediately after: `scripts/gen_roadmap.py::main()` now pins
+  stdout/stderr to UTF-8 (guarded for capture streams); post-fix local
+  fast lane is `57 passed, 1 xfailed, 0 failed`. No `src/**/*.vl` changed, so
+  the Gen2/Gen3 bootstrap chain and `bootstrap.c` snapshot are intentionally
+  untouched and the full ~16-minute suite was not re-run for this
+  workflow-only change.
 
 ## Phase Exit Criteria
 

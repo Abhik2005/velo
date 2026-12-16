@@ -313,6 +313,17 @@ def generate_roadmap_markdown(gaps_text: str) -> str:
 
 
 def main() -> int:
+    # The generated roadmap contains emoji and other non-cp1252 characters.
+    # On Windows the default stdout/stderr encoding is cp1252, so writing
+    # --stdout (and drift diffs to stderr) raises UnicodeEncodeError.
+    # Pin both streams to UTF-8 -- the test harness decodes child output
+    # as UTF-8. Guarded: pytest capture streams may not support reconfigure.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError, OSError):
+            pass
+
     parser = argparse.ArgumentParser(description="Generate docs/ROADMAP.md from gaps.md")
     parser.add_argument("--check", action="store_true", help="Check if docs/ROADMAP.md is fresh (exit 1 on drift)")
     parser.add_argument("--stdout", action="store_true", help="Print generated markdown to stdout")
