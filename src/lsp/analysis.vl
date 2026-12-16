@@ -26,17 +26,60 @@ use "../analysis/monomorphize.vl"
 use "../backend/driver.vl"
 use "transport.vl"
 
-// Converts a file:// URI to an OS filesystem path.
+// Returns 0..15 for an ASCII hex digit, or -1 otherwise.
+act lsp_hex_digit_val(b: u8) -> i32 {
+    if b >= '0' as u8 and b <= '9' as u8 { return (b - ('0' as u8)) as i32 }
+    if b >= 'a' as u8 and b <= 'f' as u8 { return 10 + ((b - ('a' as u8)) as i32) }
+    if b >= 'A' as u8 and b <= 'F' as u8 { return 10 + ((b - ('A' as u8)) as i32) }
+    return -1
+}
+
+// Converts a file:// URI (with percent-encoding such as %3A / %20) to an OS filesystem path.
 act lsp_uri_to_path(uri: string) -> string {
     if uri == null { return "" }
     let ulen = str.len(uri)
-    if ulen > 8 and uri[0] == 'f' and uri[1] == 'i' and uri[2] == 'l' and uri[3] == 'e' and uri[4] == ':' and uri[5] == '/' and uri[6] == '/' and uri[7] == '/' {
-        if ulen > 9 and uri[9] == ':' {
-            return copy_slice_to_string(uri, 8, ulen - 8)
+    mut start: usize = 0
+    if ulen > 8 and uri[0] == 'f' and uri[1] == 'i' and uri[2] == 'l' and uri[3] == 'e' and uri[4] == ':' and uri[5] == '/' and uri[6] == '/' {
+        if ulen > 17 and copy_slice_to_string(uri, 7, 10) == "localhost/" {
+            start = 16
+        } else if uri[7] == '/' {
+            start = 7
+        } else {
+            return uri
         }
-        return copy_slice_to_string(uri, 7, ulen - 7)
+    } else {
+        return uri
     }
-    return uri
+
+    let raw_len = ulen - start
+    mut out: @u8 = mem.alloc(@u8, raw_len + 1)
+    mut o: usize = 0
+    mut i: usize = start
+    loop i < ulen {
+        if uri[i] == '%' as u8 and i + 2 < ulen {
+            let hi = lsp_hex_digit_val(uri[i + 1])
+            let lo = lsp_hex_digit_val(uri[i + 2])
+            if hi >= 0 and lo >= 0 {
+                out[o] = ((hi * 16) + lo) as u8
+                o += 1
+                i += 3
+                continue
+            }
+        }
+        out[o] = uri[i]
+        o += 1
+        i += 1
+    }
+    out[o] = 0 as u8
+
+    // Strip leading '/' before Windows drive letters (e.g. "/c:/..." -> "c:/...").
+    if o >= 3 and out[0] == '/' as u8 and out[2] == ':' as u8 {
+        let is_alpha = (out[1] >= 'A' as u8 and out[1] <= 'Z' as u8) or (out[1] >= 'a' as u8 and out[1] <= 'z' as u8)
+        if is_alpha {
+            return copy_slice_to_string(out as string, 1, o - 1)
+        }
+    }
+    return out as string
 }
 
 // Publishes empty diagnostics array for a URI (e.g. on document close).

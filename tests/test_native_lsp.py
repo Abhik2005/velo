@@ -752,6 +752,22 @@ def test_native_lsp_pkg_dep_resolution_and_definition(tmp_path):
         assert diag_open["method"] == "textDocument/publishDiagnostics"
         assert diag_open["params"]["diagnostics"] == []
 
+        # Also verify VS Code-style Windows percent-encoded drive colon (%3A) URI.
+        if len(app_main.drive) == 2 and app_main.drive[1] == ":":
+            posix = app_main.resolve().as_posix()
+            encoded_uri = f"file:///{posix[0].lower()}%3A{posix[2:]}"
+            send_lsp_msg(proc, {
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {
+                    "textDocument": {"uri": encoded_uri, "languageId": "velo", "version": 1, "text": main_code}
+                },
+            })
+            diag_enc = recv_lsp_msg(proc)
+            assert diag_enc is not None
+            assert diag_enc["method"] == "textDocument/publishDiagnostics"
+            assert diag_enc["params"]["diagnostics"] == []
+
         send_lsp_msg(proc, {
             "jsonrpc": "2.0",
             "id": 2,

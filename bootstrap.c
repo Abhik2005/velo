@@ -3168,6 +3168,7 @@ void lsp_send_method_not_found(JsonValue* id_node);
 const char* lsp_path_to_uri(const char* path);
 void lsp_send_null_definition(JsonValue* id_node);
 void lsp_send_definition_location(JsonValue* id_node, const char* target_uri, int32_t line0, int32_t start_col, int32_t end_col);
+int32_t lsp_hex_digit_val(uint8_t b);
 const char* lsp_uri_to_path(const char* uri);
 void lsp_publish_empty_diagnostics(const char* uri);
 const char* lsp_extract_error_code(const char* msg);
@@ -77115,378 +77116,459 @@ void lsp_send_definition_location(JsonValue* id_node, const char* target_uri, in
 }
 
 #line 30 "src/lsp/analysis.vl"
-const char* lsp_uri_to_path(const char* uri) {
+int32_t lsp_hex_digit_val(uint8_t b) {
 #line 31 "src/lsp/analysis.vl"
-    if ((uri == NULL)) {
+    if (((b >= ((uint8_t)('0'))) && (b <= ((uint8_t)('9'))))) {
 #line 31 "src/lsp/analysis.vl"
-        return "";
+        return ((int32_t)((b - ((uint8_t)('0')))));
     }
 #line 32 "src/lsp/analysis.vl"
-    size_t ulen = ((usize)strlen(uri));
-#line 33 "src/lsp/analysis.vl"
-    if (((((((((velo_cmp_gt_u_s(ulen, 8) && velo_cmp_eq_u_s(uri[0], 'f')) && velo_cmp_eq_u_s(uri[1], 'i')) && velo_cmp_eq_u_s(uri[2], 'l')) && velo_cmp_eq_u_s(uri[3], 'e')) && velo_cmp_eq_u_s(uri[4], ':')) && velo_cmp_eq_u_s(uri[5], '/')) && velo_cmp_eq_u_s(uri[6], '/')) && velo_cmp_eq_u_s(uri[7], '/'))) {
-#line 34 "src/lsp/analysis.vl"
-        if ((velo_cmp_gt_u_s(ulen, 9) && velo_cmp_eq_u_s(uri[9], ':'))) {
-#line 35 "src/lsp/analysis.vl"
-            return copy_slice_to_string(uri, 8, (ulen - 8));
-        }
-#line 37 "src/lsp/analysis.vl"
-        return copy_slice_to_string(uri, 7, (ulen - 7));
+    if (((b >= ((uint8_t)('a'))) && (b <= ((uint8_t)('f'))))) {
+#line 32 "src/lsp/analysis.vl"
+        return (10 + ((int32_t)((b - ((uint8_t)('a'))))));
     }
-#line 39 "src/lsp/analysis.vl"
-    return uri;
+#line 33 "src/lsp/analysis.vl"
+    if (((b >= ((uint8_t)('A'))) && (b <= ((uint8_t)('F'))))) {
+#line 33 "src/lsp/analysis.vl"
+        return (10 + ((int32_t)((b - ((uint8_t)('A'))))));
+    }
+#line 34 "src/lsp/analysis.vl"
+    return (-1);
 }
 
+#line 38 "src/lsp/analysis.vl"
+const char* lsp_uri_to_path(const char* uri) {
+#line 39 "src/lsp/analysis.vl"
+    if ((uri == NULL)) {
+#line 39 "src/lsp/analysis.vl"
+        return "";
+    }
+#line 40 "src/lsp/analysis.vl"
+    size_t ulen = ((usize)strlen(uri));
+#line 41 "src/lsp/analysis.vl"
+    size_t start = 0;
+#line 42 "src/lsp/analysis.vl"
+    if ((((((((velo_cmp_gt_u_s(ulen, 8) && velo_cmp_eq_u_s(uri[0], 'f')) && velo_cmp_eq_u_s(uri[1], 'i')) && velo_cmp_eq_u_s(uri[2], 'l')) && velo_cmp_eq_u_s(uri[3], 'e')) && velo_cmp_eq_u_s(uri[4], ':')) && velo_cmp_eq_u_s(uri[5], '/')) && velo_cmp_eq_u_s(uri[6], '/'))) {
 #line 43 "src/lsp/analysis.vl"
-void lsp_publish_empty_diagnostics(const char* uri) {
+        if ((velo_cmp_gt_u_s(ulen, 17) && velo_str_eq(copy_slice_to_string(uri, 7, 10), "localhost/"))) {
 #line 44 "src/lsp/analysis.vl"
-    StringBuilder sb = create_sb(256);
+            start = 16;
+        } else
 #line 45 "src/lsp/analysis.vl"
-    sb_append_str((&(sb)), "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"");
+        if (velo_cmp_eq_u_s(uri[7], '/')) {
 #line 46 "src/lsp/analysis.vl"
-    lsp_json_escape((&(sb)), uri);
-#line 47 "src/lsp/analysis.vl"
-    sb_append_str((&(sb)), "\",\"diagnostics\":[]}}");
+            start = 7;
+        } else {
 #line 48 "src/lsp/analysis.vl"
+            return uri;
+        }
+    } else {
+#line 51 "src/lsp/analysis.vl"
+        return uri;
+    }
+#line 54 "src/lsp/analysis.vl"
+    size_t raw_len = (ulen - start);
+#line 55 "src/lsp/analysis.vl"
+    uint8_t* out = ((uint8_t*)velo_mem_alloc(sizeof(uint8_t), (size_t)((raw_len + 1))));
+#line 56 "src/lsp/analysis.vl"
+    size_t o = 0;
+#line 57 "src/lsp/analysis.vl"
+    size_t i = start;
+#line 58 "src/lsp/analysis.vl"
+    for (int32_t it = 0; ((i < ulen)); it++) {
+#line 59 "src/lsp/analysis.vl"
+        if (((uri[i] == ((uint8_t)('%'))) && ((i + 2) < ulen))) {
+#line 60 "src/lsp/analysis.vl"
+            int32_t hi = lsp_hex_digit_val(uri[(i + 1)]);
+#line 61 "src/lsp/analysis.vl"
+            int32_t lo = lsp_hex_digit_val(uri[(i + 2)]);
+#line 62 "src/lsp/analysis.vl"
+            if (((hi >= 0) && (lo >= 0))) {
+#line 63 "src/lsp/analysis.vl"
+                out[o] = ((uint8_t)(((hi * 16) + lo)));
+#line 64 "src/lsp/analysis.vl"
+                o += 1;
+#line 65 "src/lsp/analysis.vl"
+                i += 3;
+#line 66 "src/lsp/analysis.vl"
+                goto __loop_cont_862;
+            }
+        }
+#line 69 "src/lsp/analysis.vl"
+        out[o] = uri[i];
+#line 70 "src/lsp/analysis.vl"
+        o += 1;
+#line 71 "src/lsp/analysis.vl"
+        i += 1;
+        __loop_cont_862: __attribute__((unused));
+    }
+    __loop_break_862: __attribute__((unused));
+#line 73 "src/lsp/analysis.vl"
+    out[o] = ((uint8_t)(0));
+#line 76 "src/lsp/analysis.vl"
+    if (((velo_cmp_ge_u_s(o, 3) && (out[0] == ((uint8_t)('/')))) && (out[2] == ((uint8_t)(':'))))) {
+#line 77 "src/lsp/analysis.vl"
+        bool is_alpha = (((out[1] >= ((uint8_t)('A'))) && (out[1] <= ((uint8_t)('Z')))) || ((out[1] >= ((uint8_t)('a'))) && (out[1] <= ((uint8_t)('z')))));
+#line 78 "src/lsp/analysis.vl"
+        if (is_alpha) {
+#line 79 "src/lsp/analysis.vl"
+            return copy_slice_to_string(((const char*)(out)), 1, (o - 1));
+        }
+    }
+#line 82 "src/lsp/analysis.vl"
+    return ((const char*)(out));
+}
+
+#line 86 "src/lsp/analysis.vl"
+void lsp_publish_empty_diagnostics(const char* uri) {
+#line 87 "src/lsp/analysis.vl"
+    StringBuilder sb = create_sb(256);
+#line 88 "src/lsp/analysis.vl"
+    sb_append_str((&(sb)), "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"");
+#line 89 "src/lsp/analysis.vl"
+    lsp_json_escape((&(sb)), uri);
+#line 90 "src/lsp/analysis.vl"
+    sb_append_str((&(sb)), "\",\"diagnostics\":[]}}");
+#line 91 "src/lsp/analysis.vl"
     const char* payload = sb_to_string((&(sb)));
-#line 49 "src/lsp/analysis.vl"
+#line 92 "src/lsp/analysis.vl"
     lsp_send_payload(payload);
 }
 
-#line 53 "src/lsp/analysis.vl"
+#line 96 "src/lsp/analysis.vl"
 const char* lsp_extract_error_code(const char* msg) {
-#line 54 "src/lsp/analysis.vl"
+#line 97 "src/lsp/analysis.vl"
     if (((msg == NULL) || velo_cmp_lt_u_s(((usize)strlen(msg)), 12))) {
-#line 54 "src/lsp/analysis.vl"
+#line 97 "src/lsp/analysis.vl"
         return "";
     }
-#line 55 "src/lsp/analysis.vl"
+#line 98 "src/lsp/analysis.vl"
     if ((diag_starts_with(msg, "[VELO-E") && (msg[11] == ((uint8_t)(']'))))) {
-#line 56 "src/lsp/analysis.vl"
+#line 99 "src/lsp/analysis.vl"
         return copy_slice_to_string(msg, 1, 10);
     }
-#line 58 "src/lsp/analysis.vl"
+#line 101 "src/lsp/analysis.vl"
     return "";
 }
 
-#line 62 "src/lsp/analysis.vl"
+#line 105 "src/lsp/analysis.vl"
 void lsp_publish_collected_diagnostics(const char* uri, int32_t version, const char* text) {
-#line 63 "src/lsp/analysis.vl"
+#line 106 "src/lsp/analysis.vl"
     {
         size_t __zone_wm_1 = velo_zone_push();
-#line 64 "src/lsp/analysis.vl"
+#line 107 "src/lsp/analysis.vl"
         const char* doc_path = lsp_uri_to_path(uri);
-#line 65 "src/lsp/analysis.vl"
+#line 108 "src/lsp/analysis.vl"
         StringBuilder sb = create_sb(512);
-#line 66 "src/lsp/analysis.vl"
+#line 109 "src/lsp/analysis.vl"
         sb_append_str((&(sb)), "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"");
-#line 67 "src/lsp/analysis.vl"
+#line 110 "src/lsp/analysis.vl"
         lsp_json_escape((&(sb)), uri);
-#line 68 "src/lsp/analysis.vl"
+#line 111 "src/lsp/analysis.vl"
         sb_append_str((&(sb)), "\",\"version\":");
-#line 69 "src/lsp/analysis.vl"
+#line 112 "src/lsp/analysis.vl"
         sb_append_int((&(sb)), version);
-#line 70 "src/lsp/analysis.vl"
+#line 113 "src/lsp/analysis.vl"
         sb_append_str((&(sb)), ",\"diagnostics\":[");
-#line 72 "src/lsp/analysis.vl"
+#line 115 "src/lsp/analysis.vl"
         InMemDiag* cur = g_diag_head;
-#line 73 "src/lsp/analysis.vl"
+#line 116 "src/lsp/analysis.vl"
         int32_t count = 0;
-#line 74 "src/lsp/analysis.vl"
+#line 117 "src/lsp/analysis.vl"
         for (int32_t it = 0; ((cur != NULL)); it++) {
-#line 75 "src/lsp/analysis.vl"
+#line 118 "src/lsp/analysis.vl"
             bool match_doc = false;
-#line 76 "src/lsp/analysis.vl"
+#line 119 "src/lsp/analysis.vl"
             if (((cur->filename == NULL) || velo_cmp_eq_u_s(((usize)strlen(cur->filename)), 0))) {
-#line 77 "src/lsp/analysis.vl"
+#line 120 "src/lsp/analysis.vl"
                 match_doc = true;
             } else
-#line 78 "src/lsp/analysis.vl"
+#line 121 "src/lsp/analysis.vl"
             if (((((((cur->filename != NULL && doc_path != NULL) ? (strcmp(cur->filename, doc_path) == 0) : (cur->filename == doc_path)) || ((cur->filename != NULL && "semantic" != NULL) ? (strcmp(cur->filename, "semantic") == 0) : (cur->filename == "semantic"))) || ((cur->filename != NULL && "parser" != NULL) ? (strcmp(cur->filename, "parser") == 0) : (cur->filename == "parser"))) || ((cur->filename != NULL && "parse" != NULL) ? (strcmp(cur->filename, "parse") == 0) : (cur->filename == "parse"))) || ((cur->filename != NULL && "lexer" != NULL) ? (strcmp(cur->filename, "lexer") == 0) : (cur->filename == "lexer")))) {
-#line 79 "src/lsp/analysis.vl"
+#line 122 "src/lsp/analysis.vl"
                 match_doc = true;
             } else
-#line 80 "src/lsp/analysis.vl"
+#line 123 "src/lsp/analysis.vl"
             if ((velo_cmp_gt_u_s(((usize)strlen(doc_path)), 0) && str_contains(slice_from_str(doc_path), slice_from_str(cur->filename)))) {
-#line 81 "src/lsp/analysis.vl"
+#line 124 "src/lsp/analysis.vl"
                 match_doc = true;
             }
-#line 84 "src/lsp/analysis.vl"
+#line 127 "src/lsp/analysis.vl"
             if (match_doc) {
-#line 85 "src/lsp/analysis.vl"
+#line 128 "src/lsp/analysis.vl"
                 if ((count > 0)) {
-#line 86 "src/lsp/analysis.vl"
+#line 129 "src/lsp/analysis.vl"
                     sb_append_char((&(sb)), ',');
                 }
-#line 88 "src/lsp/analysis.vl"
+#line 131 "src/lsp/analysis.vl"
                 count += 1;
-#line 90 "src/lsp/analysis.vl"
+#line 133 "src/lsp/analysis.vl"
                 int32_t s_line = 0;
-#line 91 "src/lsp/analysis.vl"
+#line 134 "src/lsp/analysis.vl"
                 if ((cur->line > 0)) {
-#line 91 "src/lsp/analysis.vl"
+#line 134 "src/lsp/analysis.vl"
                     s_line = (cur->line - 1);
                 }
-#line 92 "src/lsp/analysis.vl"
+#line 135 "src/lsp/analysis.vl"
                 int32_t s_col = 0;
-#line 93 "src/lsp/analysis.vl"
+#line 136 "src/lsp/analysis.vl"
                 if ((cur->col > 0)) {
-#line 93 "src/lsp/analysis.vl"
+#line 136 "src/lsp/analysis.vl"
                     s_col = (cur->col - 1);
                 }
-#line 94 "src/lsp/analysis.vl"
+#line 137 "src/lsp/analysis.vl"
                 int32_t e_line = s_line;
-#line 95 "src/lsp/analysis.vl"
+#line 138 "src/lsp/analysis.vl"
                 size_t span_len = 1;
-#line 96 "src/lsp/analysis.vl"
+#line 139 "src/lsp/analysis.vl"
                 if ((((text != NULL) && (cur->line > 0)) && (cur->col > 0))) {
-#line 97 "src/lsp/analysis.vl"
+#line 140 "src/lsp/analysis.vl"
                     span_len = diag_span_len_at(text, cur->line, cur->col);
-#line 98 "src/lsp/analysis.vl"
+#line 141 "src/lsp/analysis.vl"
                     if (velo_cmp_lt_u_s(span_len, 1)) {
-#line 98 "src/lsp/analysis.vl"
+#line 141 "src/lsp/analysis.vl"
                         span_len = 1;
                     }
                 }
-#line 100 "src/lsp/analysis.vl"
+#line 143 "src/lsp/analysis.vl"
                 int32_t e_col = (s_col + ((int32_t)(span_len)));
-#line 102 "src/lsp/analysis.vl"
+#line 145 "src/lsp/analysis.vl"
                 sb_append_str((&(sb)), "{\"range\":{\"start\":{\"line\":");
-#line 103 "src/lsp/analysis.vl"
+#line 146 "src/lsp/analysis.vl"
                 sb_append_int((&(sb)), s_line);
-#line 104 "src/lsp/analysis.vl"
+#line 147 "src/lsp/analysis.vl"
                 sb_append_str((&(sb)), ",\"character\":");
-#line 105 "src/lsp/analysis.vl"
+#line 148 "src/lsp/analysis.vl"
                 sb_append_int((&(sb)), s_col);
-#line 106 "src/lsp/analysis.vl"
+#line 149 "src/lsp/analysis.vl"
                 sb_append_str((&(sb)), "},\"end\":{\"line\":");
-#line 107 "src/lsp/analysis.vl"
+#line 150 "src/lsp/analysis.vl"
                 sb_append_int((&(sb)), e_line);
-#line 108 "src/lsp/analysis.vl"
+#line 151 "src/lsp/analysis.vl"
                 sb_append_str((&(sb)), ",\"character\":");
-#line 109 "src/lsp/analysis.vl"
+#line 152 "src/lsp/analysis.vl"
                 sb_append_int((&(sb)), e_col);
-#line 110 "src/lsp/analysis.vl"
+#line 153 "src/lsp/analysis.vl"
                 sb_append_str((&(sb)), "}},\"severity\":");
-#line 111 "src/lsp/analysis.vl"
+#line 154 "src/lsp/analysis.vl"
                 sb_append_int((&(sb)), cur->severity);
-#line 112 "src/lsp/analysis.vl"
+#line 155 "src/lsp/analysis.vl"
                 const char* err_code = lsp_extract_error_code(cur->message);
-#line 113 "src/lsp/analysis.vl"
+#line 156 "src/lsp/analysis.vl"
                 if (velo_cmp_gt_u_s(((usize)strlen(err_code)), 0)) {
-#line 114 "src/lsp/analysis.vl"
+#line 157 "src/lsp/analysis.vl"
                     sb_append_str((&(sb)), ",\"code\":\"");
-#line 115 "src/lsp/analysis.vl"
+#line 158 "src/lsp/analysis.vl"
                     lsp_json_escape((&(sb)), err_code);
-#line 116 "src/lsp/analysis.vl"
+#line 159 "src/lsp/analysis.vl"
                     sb_append_char((&(sb)), '"');
                 }
-#line 118 "src/lsp/analysis.vl"
+#line 161 "src/lsp/analysis.vl"
                 sb_append_str((&(sb)), ",\"source\":\"velo\",\"message\":\"");
-#line 119 "src/lsp/analysis.vl"
+#line 162 "src/lsp/analysis.vl"
                 lsp_json_escape((&(sb)), cur->message);
-#line 120 "src/lsp/analysis.vl"
+#line 163 "src/lsp/analysis.vl"
                 sb_append_char((&(sb)), '"');
-#line 121 "src/lsp/analysis.vl"
+#line 164 "src/lsp/analysis.vl"
                 if ((((cur->note_message != NULL) && velo_cmp_gt_u_s(((usize)strlen(cur->note_message)), 0)) && (cur->note_line > 0))) {
-#line 122 "src/lsp/analysis.vl"
+#line 165 "src/lsp/analysis.vl"
                     const char* n_uri = uri;
-#line 123 "src/lsp/analysis.vl"
+#line 166 "src/lsp/analysis.vl"
                     if (((((cur->note_file != NULL) && velo_cmp_gt_u_s(((usize)strlen(cur->note_file)), 0)) && ((cur->note_file != NULL && doc_path != NULL) ? (strcmp(cur->note_file, doc_path) != 0) : (cur->note_file != doc_path))) && ((cur->note_file != NULL && "semantic" != NULL) ? (strcmp(cur->note_file, "semantic") != 0) : (cur->note_file != "semantic")))) {
-#line 124 "src/lsp/analysis.vl"
+#line 167 "src/lsp/analysis.vl"
                         n_uri = lsp_path_to_uri(cur->note_file);
                     }
-#line 126 "src/lsp/analysis.vl"
+#line 169 "src/lsp/analysis.vl"
                     int32_t nl = (cur->note_line - 1);
-#line 127 "src/lsp/analysis.vl"
+#line 170 "src/lsp/analysis.vl"
                     int32_t nc = 0;
-#line 128 "src/lsp/analysis.vl"
+#line 171 "src/lsp/analysis.vl"
                     if ((cur->note_col > 0)) {
-#line 128 "src/lsp/analysis.vl"
+#line 171 "src/lsp/analysis.vl"
                         nc = (cur->note_col - 1);
                     }
-#line 129 "src/lsp/analysis.vl"
+#line 172 "src/lsp/analysis.vl"
                     sb_append_str((&(sb)), ",\"relatedInformation\":[{\"location\":{\"uri\":\"");
-#line 130 "src/lsp/analysis.vl"
+#line 173 "src/lsp/analysis.vl"
                     lsp_json_escape((&(sb)), n_uri);
-#line 131 "src/lsp/analysis.vl"
+#line 174 "src/lsp/analysis.vl"
                     sb_append_str((&(sb)), "\",\"range\":{\"start\":{\"line\":");
-#line 132 "src/lsp/analysis.vl"
+#line 175 "src/lsp/analysis.vl"
                     sb_append_int((&(sb)), nl);
-#line 133 "src/lsp/analysis.vl"
+#line 176 "src/lsp/analysis.vl"
                     sb_append_str((&(sb)), ",\"character\":");
-#line 134 "src/lsp/analysis.vl"
+#line 177 "src/lsp/analysis.vl"
                     sb_append_int((&(sb)), nc);
-#line 135 "src/lsp/analysis.vl"
+#line 178 "src/lsp/analysis.vl"
                     sb_append_str((&(sb)), "},\"end\":{\"line\":");
-#line 136 "src/lsp/analysis.vl"
+#line 179 "src/lsp/analysis.vl"
                     sb_append_int((&(sb)), nl);
-#line 137 "src/lsp/analysis.vl"
+#line 180 "src/lsp/analysis.vl"
                     sb_append_str((&(sb)), ",\"character\":");
-#line 138 "src/lsp/analysis.vl"
+#line 181 "src/lsp/analysis.vl"
                     sb_append_int((&(sb)), (nc + 1));
-#line 139 "src/lsp/analysis.vl"
+#line 182 "src/lsp/analysis.vl"
                     sb_append_str((&(sb)), "}}},\"message\":\"");
-#line 140 "src/lsp/analysis.vl"
+#line 183 "src/lsp/analysis.vl"
                     lsp_json_escape((&(sb)), cur->note_message);
-#line 141 "src/lsp/analysis.vl"
+#line 184 "src/lsp/analysis.vl"
                     sb_append_str((&(sb)), "\"}]");
                 }
-#line 143 "src/lsp/analysis.vl"
+#line 186 "src/lsp/analysis.vl"
                 sb_append_char((&(sb)), '}');
             }
-#line 145 "src/lsp/analysis.vl"
+#line 188 "src/lsp/analysis.vl"
             cur = cur->next;
-            __loop_cont_862: __attribute__((unused));
+            __loop_cont_863: __attribute__((unused));
         }
-        __loop_break_862: __attribute__((unused));
-#line 148 "src/lsp/analysis.vl"
+        __loop_break_863: __attribute__((unused));
+#line 191 "src/lsp/analysis.vl"
         sb_append_str((&(sb)), "]}}");
-#line 149 "src/lsp/analysis.vl"
+#line 192 "src/lsp/analysis.vl"
         const char* payload = sb_to_string((&(sb)));
-#line 150 "src/lsp/analysis.vl"
+#line 193 "src/lsp/analysis.vl"
         lsp_send_payload(payload);
         velo_zone_pop(__zone_wm_1);
     }
-#line 153 "src/lsp/analysis.vl"
+#line 196 "src/lsp/analysis.vl"
     diag_collector_clear();
 }
 
-#line 158 "src/lsp/analysis.vl"
+#line 201 "src/lsp/analysis.vl"
 void lsp_analyze_document(const char* uri, const char* text, int32_t version) {
-#line 159 "src/lsp/analysis.vl"
+#line 202 "src/lsp/analysis.vl"
     diag_collector_start();
-#line 161 "src/lsp/analysis.vl"
+#line 204 "src/lsp/analysis.vl"
     {
         size_t __zone_wm_1 = velo_zone_push();
-#line 162 "src/lsp/analysis.vl"
+#line 205 "src/lsp/analysis.vl"
         const char* file_path = lsp_uri_to_path(uri);
-#line 163 "src/lsp/analysis.vl"
+#line 206 "src/lsp/analysis.vl"
         size_t slen = ((usize)strlen(text));
-#line 164 "src/lsp/analysis.vl"
+#line 207 "src/lsp/analysis.vl"
         if (velo_cmp_gt_u_s(slen, 0)) {
-#line 165 "src/lsp/analysis.vl"
+#line 208 "src/lsp/analysis.vl"
             CompilerDriver d;
-#line 166 "src/lsp/analysis.vl"
+#line 209 "src/lsp/analysis.vl"
             init_driver((&(d)));
-#line 167 "src/lsp/analysis.vl"
+#line 210 "src/lsp/analysis.vl"
             mark_file_visited((&(d)), file_path);
-#line 169 "src/lsp/analysis.vl"
+#line 212 "src/lsp/analysis.vl"
             Lexer lex = create_lexer(text, slen, (slen + 2));
-#line 170 "src/lsp/analysis.vl"
+#line 213 "src/lsp/analysis.vl"
             lex.file_path = file_path;
-#line 171 "src/lsp/analysis.vl"
+#line 214 "src/lsp/analysis.vl"
             tokenize((&(lex)));
-#line 173 "src/lsp/analysis.vl"
+#line 216 "src/lsp/analysis.vl"
             if (velo_cmp_gt_u_s(lex.dropped_count, 0)) {
-#line 174 "src/lsp/analysis.vl"
+#line 217 "src/lsp/analysis.vl"
                 report_error(file_path, 1, 1, "lexer token buffer too small; split this file into smaller modules");
             } else {
-#line 176 "src/lsp/analysis.vl"
+#line 219 "src/lsp/analysis.vl"
                 Parser p;
-#line 177 "src/lsp/analysis.vl"
+#line 220 "src/lsp/analysis.vl"
                 init_parser((&(p)), file_path, text, lex.tokens, lex.token_count);
-#line 178 "src/lsp/analysis.vl"
+#line 221 "src/lsp/analysis.vl"
                 ProgramNode* prog = parse_program((&(p)));
-#line 180 "src/lsp/analysis.vl"
+#line 223 "src/lsp/analysis.vl"
                 if ((prog != NULL)) {
-#line 181 "src/lsp/analysis.vl"
+#line 224 "src/lsp/analysis.vl"
                     const char* dir = path_dirname_to_str(file_path);
-#line 184 "src/lsp/analysis.vl"
+#line 227 "src/lsp/analysis.vl"
                     StmtNode* cur = prog->first_decl;
-#line 185 "src/lsp/analysis.vl"
+#line 228 "src/lsp/analysis.vl"
                     for (int32_t it = 0; ((cur != NULL)); it++) {
-#line 186 "src/lsp/analysis.vl"
+#line 229 "src/lsp/analysis.vl"
                         if ((cur->kind == DECL_USE)) {
-#line 187 "src/lsp/analysis.vl"
+#line 230 "src/lsp/analysis.vl"
                             const char* mod_path = cur->module_path;
-#line 188 "src/lsp/analysis.vl"
+#line 231 "src/lsp/analysis.vl"
                             if ((!is_intrinsic_namespace(mod_path))) {
-#line 189 "src/lsp/analysis.vl"
+#line 232 "src/lsp/analysis.vl"
                                 const char* resolved = resolve_local_or_pkg_import(dir, mod_path);
-#line 190 "src/lsp/analysis.vl"
+#line 233 "src/lsp/analysis.vl"
                                 if (is_std_module(mod_path)) {
-#line 191 "src/lsp/analysis.vl"
+#line 234 "src/lsp/analysis.vl"
                                     resolved = resolve_std_module_path(dir, mod_path);
                                 }
-#line 193 "src/lsp/analysis.vl"
+#line 236 "src/lsp/analysis.vl"
                                 const char* resolved_target = resolve_platform_source_path(resolved);
-#line 194 "src/lsp/analysis.vl"
+#line 237 "src/lsp/analysis.vl"
                                 if (fs_exists(resolved_target)) {
-#line 195 "src/lsp/analysis.vl"
+#line 238 "src/lsp/analysis.vl"
                                     load_file_and_deps((&(d)), resolved);
                                 } else {
-#line 197 "src/lsp/analysis.vl"
+#line 240 "src/lsp/analysis.vl"
                                     report_error(file_path, cur->line, cur->col, velo_str_format("[VELO-E0001] Imported module not found: %s", (const char*)(mod_path)));
                                 }
                             }
                         }
-#line 201 "src/lsp/analysis.vl"
+#line 244 "src/lsp/analysis.vl"
                         cur = cur->next;
-                        __loop_cont_863: __attribute__((unused));
-                    }
-                    __loop_break_863: __attribute__((unused));
-#line 205 "src/lsp/analysis.vl"
-                    StmtNode* decl = prog->first_decl;
-#line 206 "src/lsp/analysis.vl"
-                    for (int32_t it = 0; ((decl != NULL)); it++) {
-#line 207 "src/lsp/analysis.vl"
-                        StmtNode* nxt = decl->next;
-#line 208 "src/lsp/analysis.vl"
-                        decl->next = NULL;
-#line 209 "src/lsp/analysis.vl"
-                        bool skip = false;
-#line 210 "src/lsp/analysis.vl"
-                        if ((decl->kind == DECL_USE)) {
-#line 211 "src/lsp/analysis.vl"
-                            const char* mod_path = decl->module_path;
-#line 212 "src/lsp/analysis.vl"
-                            if ((!is_intrinsic_namespace(mod_path))) {
-#line 213 "src/lsp/analysis.vl"
-                                skip = true;
-                            }
-                        }
-#line 216 "src/lsp/analysis.vl"
-                        if ((!skip)) {
-#line 217 "src/lsp/analysis.vl"
-                            if ((d.first_decl == NULL)) {
-#line 218 "src/lsp/analysis.vl"
-                                d.first_decl = decl;
-#line 219 "src/lsp/analysis.vl"
-                                d.last_decl = decl;
-                            } else {
-#line 221 "src/lsp/analysis.vl"
-                                d.last_decl->next = decl;
-#line 222 "src/lsp/analysis.vl"
-                                d.last_decl = decl;
-                            }
-#line 224 "src/lsp/analysis.vl"
-                            d.total_decls += 1;
-                        }
-#line 226 "src/lsp/analysis.vl"
-                        decl = nxt;
                         __loop_cont_864: __attribute__((unused));
                     }
                     __loop_break_864: __attribute__((unused));
-#line 229 "src/lsp/analysis.vl"
+#line 248 "src/lsp/analysis.vl"
+                    StmtNode* decl = prog->first_decl;
+#line 249 "src/lsp/analysis.vl"
+                    for (int32_t it = 0; ((decl != NULL)); it++) {
+#line 250 "src/lsp/analysis.vl"
+                        StmtNode* nxt = decl->next;
+#line 251 "src/lsp/analysis.vl"
+                        decl->next = NULL;
+#line 252 "src/lsp/analysis.vl"
+                        bool skip = false;
+#line 253 "src/lsp/analysis.vl"
+                        if ((decl->kind == DECL_USE)) {
+#line 254 "src/lsp/analysis.vl"
+                            const char* mod_path = decl->module_path;
+#line 255 "src/lsp/analysis.vl"
+                            if ((!is_intrinsic_namespace(mod_path))) {
+#line 256 "src/lsp/analysis.vl"
+                                skip = true;
+                            }
+                        }
+#line 259 "src/lsp/analysis.vl"
+                        if ((!skip)) {
+#line 260 "src/lsp/analysis.vl"
+                            if ((d.first_decl == NULL)) {
+#line 261 "src/lsp/analysis.vl"
+                                d.first_decl = decl;
+#line 262 "src/lsp/analysis.vl"
+                                d.last_decl = decl;
+                            } else {
+#line 264 "src/lsp/analysis.vl"
+                                d.last_decl->next = decl;
+#line 265 "src/lsp/analysis.vl"
+                                d.last_decl = decl;
+                            }
+#line 267 "src/lsp/analysis.vl"
+                            d.total_decls += 1;
+                        }
+#line 269 "src/lsp/analysis.vl"
+                        decl = nxt;
+                        __loop_cont_865: __attribute__((unused));
+                    }
+                    __loop_break_865: __attribute__((unused));
+#line 272 "src/lsp/analysis.vl"
                     if (((!p.had_error) && (d.first_decl != NULL))) {
-#line 230 "src/lsp/analysis.vl"
+#line 273 "src/lsp/analysis.vl"
                         ProgramNode* final_prog = ((ProgramNode*)velo_mem_alloc(sizeof(ProgramNode), (size_t)(1)));
-#line 231 "src/lsp/analysis.vl"
+#line 274 "src/lsp/analysis.vl"
                         final_prog->first_decl = d.first_decl;
-#line 232 "src/lsp/analysis.vl"
+#line 275 "src/lsp/analysis.vl"
                         final_prog->decl_count = d.total_decls;
-#line 234 "src/lsp/analysis.vl"
+#line 277 "src/lsp/analysis.vl"
                         ProgramNode* mono_prog = monomorphize_program(final_prog);
-#line 235 "src/lsp/analysis.vl"
+#line 278 "src/lsp/analysis.vl"
                         if ((mono_prog != NULL)) {
-#line 236 "src/lsp/analysis.vl"
+#line 279 "src/lsp/analysis.vl"
                             SymbolTable st;
-#line 237 "src/lsp/analysis.vl"
+#line 280 "src/lsp/analysis.vl"
                             init_symbol_table((&(st)));
-#line 238 "src/lsp/analysis.vl"
+#line 281 "src/lsp/analysis.vl"
                             st.source_file = file_path;
-#line 239 "src/lsp/analysis.vl"
+#line 282 "src/lsp/analysis.vl"
                             check_program((&(st)), mono_prog);
                         }
                     }
@@ -77495,9 +77577,9 @@ void lsp_analyze_document(const char* uri, const char* text, int32_t version) {
         }
         velo_zone_pop(__zone_wm_1);
     }
-#line 247 "src/lsp/analysis.vl"
+#line 290 "src/lsp/analysis.vl"
     diag_collector_stop();
-#line 249 "src/lsp/analysis.vl"
+#line 292 "src/lsp/analysis.vl"
     lsp_publish_collected_diagnostics(uri, version, text);
 }
 
@@ -77522,9 +77604,9 @@ const char* lsp_slice_to_heap_str(StrSlice s) {
         buf[i] = s.ptr[i];
 #line 38 "src/lsp/doc_store.vl"
         i += 1;
-        __loop_cont_865: __attribute__((unused));
+        __loop_cont_866: __attribute__((unused));
     }
-    __loop_break_865: __attribute__((unused));
+    __loop_break_866: __attribute__((unused));
 #line 40 "src/lsp/doc_store.vl"
     buf[s.len] = ((uint8_t)(0));
 #line 41 "src/lsp/doc_store.vl"
@@ -77544,9 +77626,9 @@ LspDoc* lsp_find_doc(LspServerState* state, StrSlice uri_slice) {
         }
 #line 51 "src/lsp/doc_store.vl"
         cur = cur->next;
-        __loop_cont_866: __attribute__((unused));
+        __loop_cont_867: __attribute__((unused));
     }
-    __loop_break_866: __attribute__((unused));
+    __loop_break_867: __attribute__((unused));
 #line 53 "src/lsp/doc_store.vl"
     return NULL;
 }
@@ -77578,9 +77660,9 @@ void lsp_store_doc(LspServerState* state, const char* uri, const char* text, int
         }
 #line 71 "src/lsp/doc_store.vl"
         cur = cur->next;
-        __loop_cont_867: __attribute__((unused));
+        __loop_cont_868: __attribute__((unused));
     }
-    __loop_break_867: __attribute__((unused));
+    __loop_break_868: __attribute__((unused));
 #line 73 "src/lsp/doc_store.vl"
     LspDoc* node = ((LspDoc*)velo_heap_alloc(sizeof(LspDoc), (size_t)(1)));
 #line 74 "src/lsp/doc_store.vl"
@@ -77632,9 +77714,9 @@ void lsp_close_doc(LspServerState* state, StrSlice uri_slice) {
         prev = cur;
 #line 102 "src/lsp/doc_store.vl"
         cur = cur->next;
-        __loop_cont_868: __attribute__((unused));
+        __loop_cont_869: __attribute__((unused));
     }
-    __loop_break_868: __attribute__((unused));
+    __loop_break_869: __attribute__((unused));
 }
 
 #line 107 "src/lsp/doc_store.vl"
@@ -77699,9 +77781,9 @@ size_t lsp_pos_to_offset(const char* text, size_t tlen, int32_t want_line, int32
         }
 #line 136 "src/lsp/doc_store.vl"
         i += 1;
-        __loop_cont_869: __attribute__((unused));
+        __loop_cont_870: __attribute__((unused));
     }
-    __loop_break_869: __attribute__((unused));
+    __loop_break_870: __attribute__((unused));
 #line 138 "src/lsp/doc_store.vl"
     int32_t col = 0;
 #line 139 "src/lsp/doc_store.vl"
@@ -77710,9 +77792,9 @@ size_t lsp_pos_to_offset(const char* text, size_t tlen, int32_t want_line, int32
         i += 1;
 #line 141 "src/lsp/doc_store.vl"
         col += 1;
-        __loop_cont_870: __attribute__((unused));
+        __loop_cont_871: __attribute__((unused));
     }
-    __loop_break_870: __attribute__((unused));
+    __loop_break_871: __attribute__((unused));
 #line 143 "src/lsp/doc_store.vl"
     return i;
 }
@@ -77768,9 +77850,9 @@ const char* lsp_apply_content_change(const char* old_text, JsonValue* range_node
         wi += 1;
 #line 168 "src/lsp/doc_store.vl"
         i += 1;
-        __loop_cont_871: __attribute__((unused));
+        __loop_cont_872: __attribute__((unused));
     }
-    __loop_break_871: __attribute__((unused));
+    __loop_break_872: __attribute__((unused));
 #line 169 "src/lsp/doc_store.vl"
     size_t ni = 0;
 #line 170 "src/lsp/doc_store.vl"
@@ -77781,9 +77863,9 @@ const char* lsp_apply_content_change(const char* old_text, JsonValue* range_node
         wi += 1;
 #line 170 "src/lsp/doc_store.vl"
         ni += 1;
-        __loop_cont_872: __attribute__((unused));
+        __loop_cont_873: __attribute__((unused));
     }
-    __loop_break_872: __attribute__((unused));
+    __loop_break_873: __attribute__((unused));
 #line 171 "src/lsp/doc_store.vl"
     i = e_off;
 #line 172 "src/lsp/doc_store.vl"
@@ -77794,9 +77876,9 @@ const char* lsp_apply_content_change(const char* old_text, JsonValue* range_node
         wi += 1;
 #line 172 "src/lsp/doc_store.vl"
         i += 1;
-        __loop_cont_873: __attribute__((unused));
+        __loop_cont_874: __attribute__((unused));
     }
-    __loop_break_873: __attribute__((unused));
+    __loop_break_874: __attribute__((unused));
 #line 173 "src/lsp/doc_store.vl"
     out[wi] = ((uint8_t)(0));
 #line 174 "src/lsp/doc_store.vl"
@@ -77870,9 +77952,9 @@ void lsp_handle_did_change(LspServerState* state, JsonValue* params) {
         }
 #line 209 "src/lsp/doc_store.vl"
         ch = ch->next;
-        __loop_cont_874: __attribute__((unused));
+        __loop_cont_875: __attribute__((unused));
     }
-    __loop_break_874: __attribute__((unused));
+    __loop_break_875: __attribute__((unused));
 #line 211 "src/lsp/doc_store.vl"
     if (updated) {
 #line 212 "src/lsp/doc_store.vl"
@@ -78005,7 +78087,7 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
 #line 275 "src/lsp/doc_store.vl"
         if ((cur_line == line0)) {
 #line 275 "src/lsp/doc_store.vl"
-            goto __loop_break_875;
+            goto __loop_break_876;
         }
 #line 276 "src/lsp/doc_store.vl"
         if ((text[i] == ((uint8_t)('\n')))) {
@@ -78016,9 +78098,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
         }
 #line 280 "src/lsp/doc_store.vl"
         i += 1;
-        __loop_cont_875: __attribute__((unused));
+        __loop_cont_876: __attribute__((unused));
     }
-    __loop_break_875: __attribute__((unused));
+    __loop_break_876: __attribute__((unused));
 #line 282 "src/lsp/doc_store.vl"
     if (((cur_line != line0) || (line_start >= tlen))) {
 #line 282 "src/lsp/doc_store.vl"
@@ -78030,9 +78112,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
     for (int32_t it = 0; ((((line_end < tlen) && (text[line_end] != ((uint8_t)('\n')))) && (text[line_end] != ((uint8_t)('\r'))))); it++) {
 #line 286 "src/lsp/doc_store.vl"
         line_end += 1;
-        __loop_cont_876: __attribute__((unused));
+        __loop_cont_877: __attribute__((unused));
     }
-    __loop_break_876: __attribute__((unused));
+    __loop_break_877: __attribute__((unused));
 #line 288 "src/lsp/doc_store.vl"
     size_t line_len = (line_end - line_start);
 #line 289 "src/lsp/doc_store.vl"
@@ -78070,18 +78152,18 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
     for (int32_t it = 0; ((velo_cmp_gt_u_s(s_pos, 0) && is_ident_part(text[((line_start + s_pos) - 1)]))); it++) {
 #line 306 "src/lsp/doc_store.vl"
         s_pos -= 1;
-        __loop_cont_877: __attribute__((unused));
+        __loop_cont_878: __attribute__((unused));
     }
-    __loop_break_877: __attribute__((unused));
+    __loop_break_878: __attribute__((unused));
 #line 308 "src/lsp/doc_store.vl"
     size_t e_pos = pos;
 #line 309 "src/lsp/doc_store.vl"
     for (int32_t it = 0; (((e_pos < line_len) && is_ident_part(text[(line_start + e_pos)]))); it++) {
 #line 310 "src/lsp/doc_store.vl"
         e_pos += 1;
-        __loop_cont_878: __attribute__((unused));
+        __loop_cont_879: __attribute__((unused));
     }
-    __loop_break_878: __attribute__((unused));
+    __loop_break_879: __attribute__((unused));
 #line 313 "src/lsp/doc_store.vl"
     size_t word_len = (e_pos - s_pos);
 #line 314 "src/lsp/doc_store.vl"
@@ -78104,9 +78186,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
         for (int32_t it = 0; (((next_pos < line_len) && ((text[(line_start + next_pos)] == ((uint8_t)(' '))) || (text[(line_start + next_pos)] == ((uint8_t)('\t')))))); it++) {
 #line 324 "src/lsp/doc_store.vl"
             next_pos += 1;
-            __loop_cont_879: __attribute__((unused));
+            __loop_cont_880: __attribute__((unused));
         }
-        __loop_break_879: __attribute__((unused));
+        __loop_break_880: __attribute__((unused));
 #line 326 "src/lsp/doc_store.vl"
         if (((next_pos < line_len) && is_ident_part(text[(line_start + next_pos)]))) {
 #line 327 "src/lsp/doc_store.vl"
@@ -78117,9 +78199,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
             for (int32_t it = 0; (((e_pos < line_len) && is_ident_part(text[(line_start + e_pos)]))); it++) {
 #line 330 "src/lsp/doc_store.vl"
                 e_pos += 1;
-                __loop_cont_880: __attribute__((unused));
+                __loop_cont_881: __attribute__((unused));
             }
-            __loop_break_880: __attribute__((unused));
+            __loop_break_881: __attribute__((unused));
         }
     }
 #line 335 "src/lsp/doc_store.vl"
@@ -78137,9 +78219,9 @@ bool lsp_extract_word_at_pos(const char* text, int32_t line0, int32_t char0, uin
         out_name[k] = text[((line_start + s_pos) + k)];
 #line 340 "src/lsp/doc_store.vl"
         k += 1;
-        __loop_cont_881: __attribute__((unused));
+        __loop_cont_882: __attribute__((unused));
     }
-    __loop_break_881: __attribute__((unused));
+    __loop_break_882: __attribute__((unused));
 #line 342 "src/lsp/doc_store.vl"
     out_name[final_len] = ((uint8_t)(0));
 #line 343 "src/lsp/doc_store.vl"
@@ -78224,9 +78306,9 @@ void lsp_sym_append_func(StringBuilder* sb, StmtNode* decl, int32_t e_line) {
         pcount += 1;
 #line 61 "src/lsp/symbols.vl"
         pcur = pcur->next;
-        __loop_cont_882: __attribute__((unused));
+        __loop_cont_883: __attribute__((unused));
     }
-    __loop_break_882: __attribute__((unused));
+    __loop_break_883: __attribute__((unused));
 #line 63 "src/lsp/symbols.vl"
     sb_append_str(sb, ") -> ");
 #line 64 "src/lsp/symbols.vl"
@@ -78313,9 +78395,9 @@ void lsp_sym_append_data(StringBuilder* sb, StmtNode* decl, int32_t e_line) {
         fcount += 1;
 #line 110 "src/lsp/symbols.vl"
         fcur = fcur->next;
-        __loop_cont_883: __attribute__((unused));
+        __loop_cont_884: __attribute__((unused));
     }
-    __loop_break_883: __attribute__((unused));
+    __loop_break_884: __attribute__((unused));
 #line 112 "src/lsp/symbols.vl"
     sb_append_str(sb, "]}");
 }
@@ -78373,9 +78455,9 @@ void lsp_sym_append_kind(StringBuilder* sb, StmtNode* decl, int32_t e_line) {
         vcount += 1;
 #line 143 "src/lsp/symbols.vl"
         vcur = vcur->next;
-        __loop_cont_884: __attribute__((unused));
+        __loop_cont_885: __attribute__((unused));
     }
-    __loop_break_884: __attribute__((unused));
+    __loop_break_885: __attribute__((unused));
 #line 145 "src/lsp/symbols.vl"
     sb_append_str(sb, "]}");
 }
@@ -78568,9 +78650,9 @@ void lsp_send_document_symbols(JsonValue* id_node, const char* text) {
                     }
 #line 258 "src/lsp/symbols.vl"
                     cur = cur->next;
-                    __loop_cont_885: __attribute__((unused));
+                    __loop_cont_886: __attribute__((unused));
                 }
-                __loop_break_885: __attribute__((unused));
+                __loop_break_886: __attribute__((unused));
             }
         }
         velo_zone_pop(__zone_wm_1);
@@ -78635,14 +78717,14 @@ bool lsp_ws_is_open_path(LspServerState* state, const char* fs_p) {
 #line 44 "src/lsp/ws_index.vl"
             if (matched) {
 #line 44 "src/lsp/ws_index.vl"
-                goto __loop_break_886;
+                goto __loop_break_887;
             }
         }
 #line 46 "src/lsp/ws_index.vl"
         doc = doc->next;
-        __loop_cont_886: __attribute__((unused));
+        __loop_cont_887: __attribute__((unused));
     }
-    __loop_break_886: __attribute__((unused));
+    __loop_break_887: __attribute__((unused));
 #line 48 "src/lsp/ws_index.vl"
     if ((norm != NULL)) {
 #line 48 "src/lsp/ws_index.vl"
@@ -78705,9 +78787,9 @@ void lsp_ws_collect_dir(const char* dir_path, WsFileNode** head, int32_t* count,
                 }
             }
         }
-        __loop_cont_887: __attribute__((unused));
+        __loop_cont_888: __attribute__((unused));
     }
-    __loop_break_887: __attribute__((unused));
+    __loop_break_888: __attribute__((unused));
 #line 79 "src/lsp/ws_index.vl"
     fs_dir_close((&(dir_it)));
 }
@@ -78788,9 +78870,9 @@ StmtNode* lsp_ws_find_func_decl(LspServerState* state, const char* cur_text, con
                     }
 #line 121 "src/lsp/ws_index.vl"
                     cur = cur->next;
-                    __loop_cont_888: __attribute__((unused));
+                    __loop_cont_889: __attribute__((unused));
                 }
-                __loop_break_888: __attribute__((unused));
+                __loop_break_889: __attribute__((unused));
             }
         }
     }
@@ -78827,17 +78909,17 @@ StmtNode* lsp_ws_find_func_decl(LspServerState* state, const char* cur_text, con
                         }
 #line 142 "src/lsp/ws_index.vl"
                         cur = cur->next;
-                        __loop_cont_890: __attribute__((unused));
+                        __loop_cont_891: __attribute__((unused));
                     }
-                    __loop_break_890: __attribute__((unused));
+                    __loop_break_891: __attribute__((unused));
                 }
             }
         }
 #line 147 "src/lsp/ws_index.vl"
         doc = doc->next;
-        __loop_cont_889: __attribute__((unused));
+        __loop_cont_890: __attribute__((unused));
     }
-    __loop_break_889: __attribute__((unused));
+    __loop_break_890: __attribute__((unused));
 #line 149 "src/lsp/ws_index.vl"
     WsFileNode* wf = lsp_ws_list_files(state, 100);
 #line 150 "src/lsp/ws_index.vl"
@@ -78882,9 +78964,9 @@ StmtNode* lsp_ws_find_func_decl(LspServerState* state, const char* cur_text, con
                             }
 #line 171 "src/lsp/ws_index.vl"
                             cur = cur->next;
-                            __loop_cont_892: __attribute__((unused));
+                            __loop_cont_893: __attribute__((unused));
                         }
-                        __loop_break_892: __attribute__((unused));
+                        __loop_break_893: __attribute__((unused));
                     }
                 } else {
 #line 175 "src/lsp/ws_index.vl"
@@ -78894,9 +78976,9 @@ StmtNode* lsp_ws_find_func_decl(LspServerState* state, const char* cur_text, con
         }
 #line 179 "src/lsp/ws_index.vl"
         wf = wf->next;
-        __loop_cont_891: __attribute__((unused));
+        __loop_cont_892: __attribute__((unused));
     }
-    __loop_break_891: __attribute__((unused));
+    __loop_break_892: __attribute__((unused));
 #line 181 "src/lsp/ws_index.vl"
     return NULL;
 }
@@ -78916,9 +78998,9 @@ const char* lsp_strip_ptr_type(const char* t) {
     for (int32_t it = 0; (((i < n) && ((t[i] == ((uint8_t)('@'))) || (t[i] == ((uint8_t)(' ')))))); it++) {
 #line 24 "src/lsp/type_infer.vl"
         i += 1;
-        __loop_cont_893: __attribute__((unused));
+        __loop_cont_894: __attribute__((unused));
     }
-    __loop_break_893: __attribute__((unused));
+    __loop_break_894: __attribute__((unused));
 #line 25 "src/lsp/type_infer.vl"
     if (velo_cmp_eq_u_s(i, 0)) {
 #line 25 "src/lsp/type_infer.vl"
@@ -78948,9 +79030,9 @@ const char* lsp_unwrap_outcome_type(const char* t) {
         }
 #line 38 "src/lsp/type_infer.vl"
         i += 1;
-        __loop_cont_894: __attribute__((unused));
+        __loop_cont_895: __attribute__((unused));
     }
-    __loop_break_894: __attribute__((unused));
+    __loop_break_895: __attribute__((unused));
 #line 40 "src/lsp/type_infer.vl"
     return t;
 }
@@ -78978,9 +79060,9 @@ StmtNode* lsp_find_type_decl_in_prog(ProgramNode* prog, const char* name) {
         }
 #line 52 "src/lsp/type_infer.vl"
         cur = cur->next;
-        __loop_cont_895: __attribute__((unused));
+        __loop_cont_896: __attribute__((unused));
     }
-    __loop_break_895: __attribute__((unused));
+    __loop_break_896: __attribute__((unused));
 #line 54 "src/lsp/type_infer.vl"
     return NULL;
 }
@@ -79042,9 +79124,9 @@ StmtNode* lsp_ws_find_type_decl(LspServerState* state, ProgramNode* cur_prog, co
         }
 #line 81 "src/lsp/type_infer.vl"
         doc = doc->next;
-        __loop_cont_896: __attribute__((unused));
+        __loop_cont_897: __attribute__((unused));
     }
-    __loop_break_896: __attribute__((unused));
+    __loop_break_897: __attribute__((unused));
 #line 83 "src/lsp/type_infer.vl"
     WsFileNode* wf = lsp_ws_list_files(state, 100);
 #line 84 "src/lsp/type_infer.vl"
@@ -79093,9 +79175,9 @@ StmtNode* lsp_ws_find_type_decl(LspServerState* state, ProgramNode* cur_prog, co
         }
 #line 107 "src/lsp/type_infer.vl"
         wf = wf->next;
-        __loop_cont_897: __attribute__((unused));
+        __loop_cont_898: __attribute__((unused));
     }
-    __loop_break_897: __attribute__((unused));
+    __loop_break_898: __attribute__((unused));
 #line 109 "src/lsp/type_infer.vl"
     return NULL;
 }
@@ -79173,9 +79255,9 @@ const char* lsp_find_var_in_stmt(LspServerState* state, ProgramNode* prog, StmtN
             }
 #line 138 "src/lsp/type_infer.vl"
             cur = cur->next;
-            __loop_cont_898: __attribute__((unused));
+            __loop_cont_899: __attribute__((unused));
         }
-        __loop_break_898: __attribute__((unused));
+        __loop_break_899: __attribute__((unused));
     } else
 #line 140 "src/lsp/type_infer.vl"
     if ((s->kind == STMT_IF)) {
@@ -79330,9 +79412,9 @@ const char* lsp_infer_expr_type(LspServerState* state, ProgramNode* prog, StmtNo
                 }
 #line 204 "src/lsp/type_infer.vl"
                 p = p->next;
-                __loop_cont_899: __attribute__((unused));
+                __loop_cont_900: __attribute__((unused));
             }
-            __loop_break_899: __attribute__((unused));
+            __loop_break_900: __attribute__((unused));
 #line 206 "src/lsp/type_infer.vl"
             if ((act_decl->body != NULL)) {
 #line 207 "src/lsp/type_infer.vl"
@@ -79378,9 +79460,9 @@ const char* lsp_infer_expr_type(LspServerState* state, ProgramNode* prog, StmtNo
                 }
 #line 225 "src/lsp/type_infer.vl"
                 f = f->next;
-                __loop_cont_900: __attribute__((unused));
+                __loop_cont_901: __attribute__((unused));
             }
-            __loop_break_900: __attribute__((unused));
+            __loop_break_901: __attribute__((unused));
         }
     }
 #line 229 "src/lsp/type_infer.vl"
@@ -79403,9 +79485,9 @@ const char* lsp_infer_expr_type(LspServerState* state, ProgramNode* prog, StmtNo
                     }
 #line 237 "src/lsp/type_infer.vl"
                     cur = cur->next;
-                    __loop_cont_901: __attribute__((unused));
+                    __loop_cont_902: __attribute__((unused));
                 }
-                __loop_break_901: __attribute__((unused));
+                __loop_break_902: __attribute__((unused));
             }
 #line 240 "src/lsp/type_infer.vl"
             StmtNode* ws_decl = lsp_ws_find_func_decl(state, NULL, e->callee->str_val);
@@ -79559,9 +79641,9 @@ void lsp_hover_append_slice(StringBuilder* sb, StrSlice sl) {
         sb_append_char(sb, sl.ptr[i]);
 #line 34 "src/lsp/hover.vl"
         i += 1;
-        __loop_cont_902: __attribute__((unused));
+        __loop_cont_903: __attribute__((unused));
     }
-    __loop_break_902: __attribute__((unused));
+    __loop_break_903: __attribute__((unused));
 }
 
 #line 39 "src/lsp/hover.vl"
@@ -79629,9 +79711,9 @@ bool lsp_find_local_in_stmt(LspServerState* state, ProgramNode* prog, StmtNode* 
             }
 #line 70 "src/lsp/hover.vl"
             cur = cur->next;
-            __loop_cont_903: __attribute__((unused));
+            __loop_cont_904: __attribute__((unused));
         }
-        __loop_break_903: __attribute__((unused));
+        __loop_break_904: __attribute__((unused));
     } else
 #line 72 "src/lsp/hover.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -79692,9 +79774,9 @@ void lsp_format_decl_markdown(StringBuilder* sb, StmtNode* decl, StrSlice filena
             pi += 1;
 #line 95 "src/lsp/hover.vl"
             p = p->next;
-            __loop_cont_904: __attribute__((unused));
+            __loop_cont_905: __attribute__((unused));
         }
-        __loop_break_904: __attribute__((unused));
+        __loop_break_905: __attribute__((unused));
 #line 97 "src/lsp/hover.vl"
         sb_append_str(sb, ") -> ");
 #line 98 "src/lsp/hover.vl"
@@ -79743,9 +79825,9 @@ void lsp_format_decl_markdown(StringBuilder* sb, StmtNode* decl, StrSlice filena
             sb_append_char(sb, '`');
 #line 119 "src/lsp/hover.vl"
             f = f->next;
-            __loop_cont_905: __attribute__((unused));
+            __loop_cont_906: __attribute__((unused));
         }
-        __loop_break_905: __attribute__((unused));
+        __loop_break_906: __attribute__((unused));
 #line 121 "src/lsp/hover.vl"
         sb_append_str(sb, "\n\n*declared in ");
 #line 122 "src/lsp/hover.vl"
@@ -79782,9 +79864,9 @@ void lsp_format_decl_markdown(StringBuilder* sb, StmtNode* decl, StrSlice filena
             vi += 1;
 #line 136 "src/lsp/hover.vl"
             v = v->next;
-            __loop_cont_906: __attribute__((unused));
+            __loop_cont_907: __attribute__((unused));
         }
-        __loop_break_906: __attribute__((unused));
+        __loop_break_907: __attribute__((unused));
 #line 138 "src/lsp/hover.vl"
         sb_append_str(sb, "\n\n*declared in ");
 #line 139 "src/lsp/hover.vl"
@@ -79917,9 +79999,9 @@ void lsp_send_hover_result(JsonValue* id_node, LspServerState* state, const char
                     }
 #line 213 "src/lsp/hover.vl"
                     cur = cur->next;
-                    __loop_cont_907: __attribute__((unused));
+                    __loop_cont_908: __attribute__((unused));
                 }
-                __loop_break_907: __attribute__((unused));
+                __loop_break_908: __attribute__((unused));
 #line 216 "src/lsp/hover.vl"
                 if ((enclosing_act != NULL)) {
 #line 218 "src/lsp/hover.vl"
@@ -79944,13 +80026,13 @@ void lsp_send_hover_result(JsonValue* id_node, LspServerState* state, const char
 #line 226 "src/lsp/hover.vl"
                             found = true;
 #line 227 "src/lsp/hover.vl"
-                            goto __loop_break_908;
+                            goto __loop_break_909;
                         }
 #line 229 "src/lsp/hover.vl"
                         pcur = pcur->next;
-                        __loop_cont_908: __attribute__((unused));
+                        __loop_cont_909: __attribute__((unused));
                     }
-                    __loop_break_908: __attribute__((unused));
+                    __loop_break_909: __attribute__((unused));
 #line 233 "src/lsp/hover.vl"
                     if (((!found) && (enclosing_act->body != NULL))) {
 #line 234 "src/lsp/hover.vl"
@@ -79992,13 +80074,13 @@ void lsp_send_hover_result(JsonValue* id_node, LspServerState* state, const char
 #line 254 "src/lsp/hover.vl"
                             found = true;
 #line 255 "src/lsp/hover.vl"
-                            goto __loop_break_909;
+                            goto __loop_break_910;
                         }
 #line 257 "src/lsp/hover.vl"
                         dcur = dcur->next;
-                        __loop_cont_909: __attribute__((unused));
+                        __loop_cont_910: __attribute__((unused));
                     }
-                    __loop_break_909: __attribute__((unused));
+                    __loop_break_910: __attribute__((unused));
                 }
 #line 262 "src/lsp/hover.vl"
                 if (((!found) && (state != NULL))) {
@@ -80157,7 +80239,7 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
 #line 47 "src/lsp/definition.vl"
         if ((cur_line == line0)) {
 #line 47 "src/lsp/definition.vl"
-            goto __loop_break_910;
+            goto __loop_break_911;
         }
 #line 48 "src/lsp/definition.vl"
         if ((text[i] == ((uint8_t)('\n')))) {
@@ -80168,9 +80250,9 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
         }
 #line 52 "src/lsp/definition.vl"
         i += 1;
-        __loop_cont_910: __attribute__((unused));
+        __loop_cont_911: __attribute__((unused));
     }
-    __loop_break_910: __attribute__((unused));
+    __loop_break_911: __attribute__((unused));
 #line 54 "src/lsp/definition.vl"
     if (((cur_line != line0) || (line_start >= tlen))) {
 #line 54 "src/lsp/definition.vl"
@@ -80182,9 +80264,9 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
     for (int32_t it = 0; ((((line_end < tlen) && (text[line_end] != ((uint8_t)('\n')))) && (text[line_end] != ((uint8_t)('\r'))))); it++) {
 #line 58 "src/lsp/definition.vl"
         line_end += 1;
-        __loop_cont_911: __attribute__((unused));
+        __loop_cont_912: __attribute__((unused));
     }
-    __loop_break_911: __attribute__((unused));
+    __loop_break_912: __attribute__((unused));
 #line 60 "src/lsp/definition.vl"
     size_t line_len = (line_end - line_start);
 #line 61 "src/lsp/definition.vl"
@@ -80207,13 +80289,13 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
 #line 69 "src/lsp/definition.vl"
                 match_name = false;
 #line 70 "src/lsp/definition.vl"
-                goto __loop_break_913;
+                goto __loop_break_914;
             }
 #line 72 "src/lsp/definition.vl"
             k += 1;
-            __loop_cont_913: __attribute__((unused));
+            __loop_cont_914: __attribute__((unused));
         }
-        __loop_break_913: __attribute__((unused));
+        __loop_break_914: __attribute__((unused));
 #line 74 "src/lsp/definition.vl"
         if (match_name) {
 #line 75 "src/lsp/definition.vl"
@@ -80248,9 +80330,9 @@ int32_t lsp_find_token_col_in_line(const char* text, int32_t line0, const char* 
         }
 #line 89 "src/lsp/definition.vl"
         c += 1;
-        __loop_cont_912: __attribute__((unused));
+        __loop_cont_913: __attribute__((unused));
     }
-    __loop_break_912: __attribute__((unused));
+    __loop_break_913: __attribute__((unused));
 #line 91 "src/lsp/definition.vl"
     return 0;
 }
@@ -80285,9 +80367,9 @@ bool lsp_find_local_decl_in_stmt(StmtNode* stmt, const char* target, int32_t max
             }
 #line 109 "src/lsp/definition.vl"
             cur = cur->next;
-            __loop_cont_914: __attribute__((unused));
+            __loop_cont_915: __attribute__((unused));
         }
-        __loop_break_914: __attribute__((unused));
+        __loop_break_915: __attribute__((unused));
     } else
 #line 111 "src/lsp/definition.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -80364,9 +80446,9 @@ bool lsp_search_decls_for_name(ProgramNode* prog, const char* text, const char* 
                 }
 #line 143 "src/lsp/definition.vl"
                 f = f->next;
-                __loop_cont_916: __attribute__((unused));
+                __loop_cont_917: __attribute__((unused));
             }
-            __loop_break_916: __attribute__((unused));
+            __loop_break_917: __attribute__((unused));
         } else
 #line 145 "src/lsp/definition.vl"
         if ((cur->kind == DECL_KIND)) {
@@ -80394,15 +80476,15 @@ bool lsp_search_decls_for_name(ProgramNode* prog, const char* text, const char* 
                 }
 #line 156 "src/lsp/definition.vl"
                 v = v->next;
-                __loop_cont_917: __attribute__((unused));
+                __loop_cont_918: __attribute__((unused));
             }
-            __loop_break_917: __attribute__((unused));
+            __loop_break_918: __attribute__((unused));
         }
 #line 159 "src/lsp/definition.vl"
         cur = cur->next;
-        __loop_cont_915: __attribute__((unused));
+        __loop_cont_916: __attribute__((unused));
     }
-    __loop_break_915: __attribute__((unused));
+    __loop_break_916: __attribute__((unused));
 #line 161 "src/lsp/definition.vl"
     return false;
 }
@@ -80528,15 +80610,15 @@ bool lsp_search_symbol_in_file(LspServerState* state, const char* file_path, con
 #line 226 "src/lsp/definition.vl"
                                     found = true;
 #line 227 "src/lsp/definition.vl"
-                                    goto __loop_break_918;
+                                    goto __loop_break_919;
                                 }
                             }
                         }
 #line 231 "src/lsp/definition.vl"
                         u = u->next;
-                        __loop_cont_918: __attribute__((unused));
+                        __loop_cont_919: __attribute__((unused));
                     }
-                    __loop_break_918: __attribute__((unused));
+                    __loop_break_919: __attribute__((unused));
                 }
             }
         }
@@ -80623,9 +80705,9 @@ void lsp_send_definition_result(JsonValue* id_node, LspServerState* state, const
                     }
 #line 288 "src/lsp/definition.vl"
                     cur = cur->next;
-                    __loop_cont_919: __attribute__((unused));
+                    __loop_cont_920: __attribute__((unused));
                 }
-                __loop_break_919: __attribute__((unused));
+                __loop_break_920: __attribute__((unused));
 #line 291 "src/lsp/definition.vl"
                 if ((enclosing_act != NULL)) {
 #line 293 "src/lsp/definition.vl"
@@ -80652,13 +80734,13 @@ void lsp_send_definition_result(JsonValue* id_node, LspServerState* state, const
 #line 302 "src/lsp/definition.vl"
                             found = true;
 #line 303 "src/lsp/definition.vl"
-                            goto __loop_break_920;
+                            goto __loop_break_921;
                         }
 #line 305 "src/lsp/definition.vl"
                         pcur = pcur->next;
-                        __loop_cont_920: __attribute__((unused));
+                        __loop_cont_921: __attribute__((unused));
                     }
-                    __loop_break_920: __attribute__((unused));
+                    __loop_break_921: __attribute__((unused));
 #line 309 "src/lsp/definition.vl"
                     if (((!found) && (enclosing_act->body != NULL))) {
 #line 310 "src/lsp/definition.vl"
@@ -80739,15 +80821,15 @@ void lsp_send_definition_result(JsonValue* id_node, LspServerState* state, const
 #line 354 "src/lsp/definition.vl"
                                     found = true;
 #line 355 "src/lsp/definition.vl"
-                                    goto __loop_break_921;
+                                    goto __loop_break_922;
                                 }
                             }
                         }
 #line 359 "src/lsp/definition.vl"
                         ucur = ucur->next;
-                        __loop_cont_921: __attribute__((unused));
+                        __loop_cont_922: __attribute__((unused));
                     }
-                    __loop_break_921: __attribute__((unused));
+                    __loop_break_922: __attribute__((unused));
                 }
 #line 364 "src/lsp/definition.vl"
                 if ((!found)) {
@@ -80829,9 +80911,9 @@ bool lsp_str_starts_with(const char* s, const char* prefix) {
         }
 #line 20 "src/lsp/completion_builtins.vl"
         i += 1;
-        __loop_cont_922: __attribute__((unused));
+        __loop_cont_923: __attribute__((unused));
     }
-    __loop_break_922: __attribute__((unused));
+    __loop_break_923: __attribute__((unused));
 #line 22 "src/lsp/completion_builtins.vl"
     return true;
 }
@@ -81353,9 +81435,9 @@ void lsp_complete_globals(StringBuilder* sb, ProgramNode* prog, const char* toke
             }
 #line 208 "src/lsp/completion_builtins.vl"
             cur = cur->next;
-            __loop_cont_923: __attribute__((unused));
+            __loop_cont_924: __attribute__((unused));
         }
-        __loop_break_923: __attribute__((unused));
+        __loop_break_924: __attribute__((unused));
     }
 }
 
@@ -81380,9 +81462,9 @@ StmtNode* lsp_find_struct_decl(ProgramNode* prog, const char* name) {
         }
 #line 35 "src/lsp/completion.vl"
         cur = cur->next;
-        __loop_cont_924: __attribute__((unused));
+        __loop_cont_925: __attribute__((unused));
     }
-    __loop_break_924: __attribute__((unused));
+    __loop_break_925: __attribute__((unused));
 #line 37 "src/lsp/completion.vl"
     return NULL;
 }
@@ -81427,9 +81509,9 @@ const char* lsp_find_local_type(StmtNode* stmt, const char* var_name, int32_t ma
             }
 #line 59 "src/lsp/completion.vl"
             cur = cur->next;
-            __loop_cont_925: __attribute__((unused));
+            __loop_cont_926: __attribute__((unused));
         }
-        __loop_break_925: __attribute__((unused));
+        __loop_break_926: __attribute__((unused));
     } else
 #line 61 "src/lsp/completion.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -81483,9 +81565,9 @@ const char* lsp_resolve_var_type(ProgramNode* prog, const char* var_name, int32_
                 }
 #line 84 "src/lsp/completion.vl"
                 p = p->next;
-                __loop_cont_927: __attribute__((unused));
+                __loop_cont_928: __attribute__((unused));
             }
-            __loop_break_927: __attribute__((unused));
+            __loop_break_928: __attribute__((unused));
 #line 86 "src/lsp/completion.vl"
             const char* ltype = lsp_find_local_type(cur_decl->body, var_name, line1);
 #line 87 "src/lsp/completion.vl"
@@ -81496,9 +81578,9 @@ const char* lsp_resolve_var_type(ProgramNode* prog, const char* var_name, int32_
         }
 #line 89 "src/lsp/completion.vl"
         cur_decl = cur_decl->next;
-        __loop_cont_926: __attribute__((unused));
+        __loop_cont_927: __attribute__((unused));
     }
-    __loop_break_926: __attribute__((unused));
+    __loop_break_927: __attribute__((unused));
 #line 91 "src/lsp/completion.vl"
     return NULL;
 }
@@ -81518,18 +81600,18 @@ const char* lsp_clean_type_name(const char* t, uint8_t* out_buf) {
     for (int32_t it = 0; (((start < tlen) && ((t[start] == ((uint8_t)('@'))) || (t[start] == ((uint8_t)(' ')))))); it++) {
 #line 100 "src/lsp/completion.vl"
         start += 1;
-        __loop_cont_928: __attribute__((unused));
+        __loop_cont_929: __attribute__((unused));
     }
-    __loop_break_928: __attribute__((unused));
+    __loop_break_929: __attribute__((unused));
 #line 102 "src/lsp/completion.vl"
     size_t end = start;
 #line 103 "src/lsp/completion.vl"
     for (int32_t it = 0; (((end < tlen) && is_ident_part(t[end]))); it++) {
 #line 104 "src/lsp/completion.vl"
         end += 1;
-        __loop_cont_929: __attribute__((unused));
+        __loop_cont_930: __attribute__((unused));
     }
-    __loop_break_929: __attribute__((unused));
+    __loop_break_930: __attribute__((unused));
 #line 106 "src/lsp/completion.vl"
     size_t len = (end - start);
 #line 107 "src/lsp/completion.vl"
@@ -81545,9 +81627,9 @@ const char* lsp_clean_type_name(const char* t, uint8_t* out_buf) {
         out_buf[i] = t[(start + i)];
 #line 111 "src/lsp/completion.vl"
         i += 1;
-        __loop_cont_930: __attribute__((unused));
+        __loop_cont_931: __attribute__((unused));
     }
-    __loop_break_930: __attribute__((unused));
+    __loop_break_931: __attribute__((unused));
 #line 113 "src/lsp/completion.vl"
     out_buf[len] = ((uint8_t)(0));
 #line 114 "src/lsp/completion.vl"
@@ -81578,9 +81660,9 @@ bool lsp_complete_struct_fields(StringBuilder* sb, ProgramNode* prog, const char
         }
 #line 128 "src/lsp/completion.vl"
         f = f->next;
-        __loop_cont_931: __attribute__((unused));
+        __loop_cont_932: __attribute__((unused));
     }
-    __loop_break_931: __attribute__((unused));
+    __loop_break_932: __attribute__((unused));
 #line 130 "src/lsp/completion.vl"
     return (count > 0);
 }
@@ -81646,7 +81728,7 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 163 "src/lsp/completion.vl"
         if ((cur_line == line0)) {
 #line 163 "src/lsp/completion.vl"
-            goto __loop_break_932;
+            goto __loop_break_933;
         }
 #line 164 "src/lsp/completion.vl"
         if ((text[i] == ((uint8_t)('\n')))) {
@@ -81657,18 +81739,18 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
         }
 #line 168 "src/lsp/completion.vl"
         i += 1;
-        __loop_cont_932: __attribute__((unused));
+        __loop_cont_933: __attribute__((unused));
     }
-    __loop_break_932: __attribute__((unused));
+    __loop_break_933: __attribute__((unused));
 #line 170 "src/lsp/completion.vl"
     size_t line_end = line_start;
 #line 171 "src/lsp/completion.vl"
     for (int32_t it = 0; ((((line_end < tlen) && (text[line_end] != ((uint8_t)('\n')))) && (text[line_end] != ((uint8_t)('\r'))))); it++) {
 #line 172 "src/lsp/completion.vl"
         line_end += 1;
-        __loop_cont_933: __attribute__((unused));
+        __loop_cont_934: __attribute__((unused));
     }
-    __loop_break_933: __attribute__((unused));
+    __loop_break_934: __attribute__((unused));
 #line 174 "src/lsp/completion.vl"
     size_t line_len = (line_end - line_start);
 #line 175 "src/lsp/completion.vl"
@@ -81697,16 +81779,16 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 186 "src/lsp/completion.vl"
             dot_idx = k;
 #line 187 "src/lsp/completion.vl"
-            goto __loop_break_934;
+            goto __loop_break_935;
         }
 #line 189 "src/lsp/completion.vl"
         if ((!is_ident_part(c))) {
 #line 189 "src/lsp/completion.vl"
-            goto __loop_break_934;
+            goto __loop_break_935;
         }
-        __loop_cont_934: __attribute__((unused));
+        __loop_cont_935: __attribute__((unused));
     }
-    __loop_break_934: __attribute__((unused));
+    __loop_break_935: __attribute__((unused));
 #line 192 "src/lsp/completion.vl"
     diag_collector_start();
 #line 194 "src/lsp/completion.vl"
@@ -81755,9 +81837,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                 after_len += 1;
 #line 219 "src/lsp/completion.vl"
                 m += 1;
-                __loop_cont_935: __attribute__((unused));
+                __loop_cont_936: __attribute__((unused));
             }
-            __loop_break_935: __attribute__((unused));
+            __loop_break_936: __attribute__((unused));
 #line 221 "src/lsp/completion.vl"
             after_buf[after_len] = ((uint8_t)(0));
 #line 222 "src/lsp/completion.vl"
@@ -81768,18 +81850,18 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
             for (int32_t it = 0; ((velo_cmp_gt_u_s(head_end, 0) && ((text[((line_start + head_end) - 1)] == ((uint8_t)(' '))) || (text[((line_start + head_end) - 1)] == ((uint8_t)('\t')))))); it++) {
 #line 226 "src/lsp/completion.vl"
                 head_end -= 1;
-                __loop_cont_936: __attribute__((unused));
+                __loop_cont_937: __attribute__((unused));
             }
-            __loop_break_936: __attribute__((unused));
+            __loop_break_937: __attribute__((unused));
 #line 228 "src/lsp/completion.vl"
             size_t head_start = head_end;
 #line 229 "src/lsp/completion.vl"
             for (int32_t it = 0; ((velo_cmp_gt_u_s(head_start, 0) && is_ident_part(text[((line_start + head_start) - 1)]))); it++) {
 #line 230 "src/lsp/completion.vl"
                 head_start -= 1;
-                __loop_cont_937: __attribute__((unused));
+                __loop_cont_938: __attribute__((unused));
             }
-            __loop_break_937: __attribute__((unused));
+            __loop_break_938: __attribute__((unused));
 #line 232 "src/lsp/completion.vl"
             size_t head_len = (head_end - head_start);
 #line 233 "src/lsp/completion.vl"
@@ -81794,9 +81876,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                     head_buf[hi] = text[((line_start + head_start) + hi)];
 #line 238 "src/lsp/completion.vl"
                     hi += 1;
-                    __loop_cont_938: __attribute__((unused));
+                    __loop_cont_939: __attribute__((unused));
                 }
-                __loop_break_938: __attribute__((unused));
+                __loop_break_939: __attribute__((unused));
 #line 240 "src/lsp/completion.vl"
                 head_buf[head_len] = ((uint8_t)(0));
 #line 241 "src/lsp/completion.vl"
@@ -81813,9 +81895,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                     for (int32_t it = 0; ((velo_cmp_gt_u_s(prev_dot, 0) && ((text[((line_start + prev_dot) - 1)] == ((uint8_t)(' '))) || (text[((line_start + prev_dot) - 1)] == ((uint8_t)('\t')))))); it++) {
 #line 248 "src/lsp/completion.vl"
                         prev_dot -= 1;
-                        __loop_cont_939: __attribute__((unused));
+                        __loop_cont_940: __attribute__((unused));
                     }
-                    __loop_break_939: __attribute__((unused));
+                    __loop_break_940: __attribute__((unused));
 #line 250 "src/lsp/completion.vl"
                     if ((velo_cmp_gt_u_s(prev_dot, 0) && (text[((line_start + prev_dot) - 1)] == ((uint8_t)('.'))))) {
 #line 251 "src/lsp/completion.vl"
@@ -81824,18 +81906,18 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                         for (int32_t it = 0; ((velo_cmp_gt_u_s(parent_end, 0) && ((text[((line_start + parent_end) - 1)] == ((uint8_t)(' '))) || (text[((line_start + parent_end) - 1)] == ((uint8_t)('\t')))))); it++) {
 #line 253 "src/lsp/completion.vl"
                             parent_end -= 1;
-                            __loop_cont_940: __attribute__((unused));
+                            __loop_cont_941: __attribute__((unused));
                         }
-                        __loop_break_940: __attribute__((unused));
+                        __loop_break_941: __attribute__((unused));
 #line 255 "src/lsp/completion.vl"
                         size_t parent_start = parent_end;
 #line 256 "src/lsp/completion.vl"
                         for (int32_t it = 0; ((velo_cmp_gt_u_s(parent_start, 0) && is_ident_part(text[((line_start + parent_start) - 1)]))); it++) {
 #line 257 "src/lsp/completion.vl"
                             parent_start -= 1;
-                            __loop_cont_941: __attribute__((unused));
+                            __loop_cont_942: __attribute__((unused));
                         }
-                        __loop_break_941: __attribute__((unused));
+                        __loop_break_942: __attribute__((unused));
 #line 259 "src/lsp/completion.vl"
                         size_t parent_len = (parent_end - parent_start);
 #line 260 "src/lsp/completion.vl"
@@ -81850,9 +81932,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                                 parent_buf[pi] = text[((line_start + parent_start) + pi)];
 #line 265 "src/lsp/completion.vl"
                                 pi += 1;
-                                __loop_cont_942: __attribute__((unused));
+                                __loop_cont_943: __attribute__((unused));
                             }
-                            __loop_break_942: __attribute__((unused));
+                            __loop_break_943: __attribute__((unused));
 #line 267 "src/lsp/completion.vl"
                             parent_buf[parent_len] = ((uint8_t)(0));
 #line 268 "src/lsp/completion.vl"
@@ -81878,13 +81960,13 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 278 "src/lsp/completion.vl"
                                                 resolved_type = pf->type_name;
 #line 279 "src/lsp/completion.vl"
-                                                goto __loop_break_943;
+                                                goto __loop_break_944;
                                             }
 #line 281 "src/lsp/completion.vl"
                                             pf = pf->next;
-                                            __loop_cont_943: __attribute__((unused));
+                                            __loop_cont_944: __attribute__((unused));
                                         }
-                                        __loop_break_943: __attribute__((unused));
+                                        __loop_break_944: __attribute__((unused));
                                     }
                                 }
                             }
@@ -81914,9 +81996,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
             for (int32_t it = 0; ((velo_cmp_gt_u_s(tok_start, 0) && is_ident_part(text[((line_start + tok_start) - 1)]))); it++) {
 #line 303 "src/lsp/completion.vl"
                 tok_start -= 1;
-                __loop_cont_944: __attribute__((unused));
+                __loop_cont_945: __attribute__((unused));
             }
-            __loop_break_944: __attribute__((unused));
+            __loop_break_945: __attribute__((unused));
 #line 305 "src/lsp/completion.vl"
             size_t tok_len = (pos_idx - tok_start);
 #line 306 "src/lsp/completion.vl"
@@ -81929,9 +82011,9 @@ void lsp_handle_completion(LspServerState* state, JsonValue* id_node, JsonValue*
                 tok_buf[ti] = text[((line_start + tok_start) + ti)];
 #line 310 "src/lsp/completion.vl"
                 ti += 1;
-                __loop_cont_945: __attribute__((unused));
+                __loop_cont_946: __attribute__((unused));
             }
-            __loop_break_945: __attribute__((unused));
+            __loop_break_946: __attribute__((unused));
 #line 312 "src/lsp/completion.vl"
             tok_buf[ti] = ((uint8_t)(0));
 #line 313 "src/lsp/completion.vl"
@@ -82189,9 +82271,9 @@ bool lsp_decl_has_local(StmtNode* stmt, const char* name) {
             }
 #line 117 "src/lsp/rename.vl"
             cur = cur->next;
-            __loop_cont_946: __attribute__((unused));
+            __loop_cont_947: __attribute__((unused));
         }
-        __loop_break_946: __attribute__((unused));
+        __loop_break_947: __attribute__((unused));
     } else
 #line 119 "src/lsp/rename.vl"
     if ((stmt->kind == STMT_IF)) {
@@ -82264,13 +82346,13 @@ void lsp_append_file_rename_edits(StringBuilder* sb, const char* doc_uri, const 
 #line 149 "src/lsp/rename.vl"
                         match = false;
 #line 149 "src/lsp/rename.vl"
-                        goto __loop_break_948;
+                        goto __loop_break_949;
                     }
 #line 150 "src/lsp/rename.vl"
                     k += 1;
-                    __loop_cont_948: __attribute__((unused));
+                    __loop_cont_949: __attribute__((unused));
                 }
-                __loop_break_948: __attribute__((unused));
+                __loop_break_949: __attribute__((unused));
 #line 152 "src/lsp/rename.vl"
                 if (match) {
 #line 153 "src/lsp/rename.vl"
@@ -82306,9 +82388,9 @@ void lsp_append_file_rename_edits(StringBuilder* sb, const char* doc_uri, const 
                         sb_append_char((&(fsb)), new_slice.ptr[ni]);
 #line 167 "src/lsp/rename.vl"
                         ni += 1;
-                        __loop_cont_949: __attribute__((unused));
+                        __loop_cont_950: __attribute__((unused));
                     }
-                    __loop_break_949: __attribute__((unused));
+                    __loop_break_950: __attribute__((unused));
 #line 169 "src/lsp/rename.vl"
                     sb_append_str((&(fsb)), "\"}");
                 }
@@ -82316,9 +82398,9 @@ void lsp_append_file_rename_edits(StringBuilder* sb, const char* doc_uri, const 
         }
 #line 173 "src/lsp/rename.vl"
         ti += 1;
-        __loop_cont_947: __attribute__((unused));
+        __loop_cont_948: __attribute__((unused));
     }
-    __loop_break_947: __attribute__((unused));
+    __loop_break_948: __attribute__((unused));
 #line 175 "src/lsp/rename.vl"
     if ((count > 0)) {
 #line 176 "src/lsp/rename.vl"
@@ -82475,7 +82557,7 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
 #line 252 "src/lsp/rename.vl"
                             cur = cur->next;
 #line 253 "src/lsp/rename.vl"
-                            goto __loop_cont_950;
+                            goto __loop_cont_951;
                         }
 #line 255 "src/lsp/rename.vl"
                         bool is_param = false;
@@ -82488,13 +82570,13 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
 #line 259 "src/lsp/rename.vl"
                                 is_param = true;
 #line 260 "src/lsp/rename.vl"
-                                goto __loop_break_951;
+                                goto __loop_break_952;
                             }
 #line 262 "src/lsp/rename.vl"
                             pparam = pparam->next;
-                            __loop_cont_951: __attribute__((unused));
+                            __loop_cont_952: __attribute__((unused));
                         }
-                        __loop_break_951: __attribute__((unused));
+                        __loop_break_952: __attribute__((unused));
 #line 264 "src/lsp/rename.vl"
                         if ((is_param || lsp_decl_has_local(cur->body, old_name))) {
 #line 265 "src/lsp/rename.vl"
@@ -82507,14 +82589,14 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
                                 scope_end_line = (cur->next->line - 1);
                             }
 #line 270 "src/lsp/rename.vl"
-                            goto __loop_break_950;
+                            goto __loop_break_951;
                         }
                     }
 #line 273 "src/lsp/rename.vl"
                     cur = cur->next;
-                    __loop_cont_950: __attribute__((unused));
+                    __loop_cont_951: __attribute__((unused));
                 }
-                __loop_break_950: __attribute__((unused));
+                __loop_break_951: __attribute__((unused));
             }
         }
 #line 278 "src/lsp/rename.vl"
@@ -82545,9 +82627,9 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
                 }
 #line 293 "src/lsp/rename.vl"
                 doc = doc->next;
-                __loop_cont_952: __attribute__((unused));
+                __loop_cont_953: __attribute__((unused));
             }
-            __loop_break_952: __attribute__((unused));
+            __loop_break_953: __attribute__((unused));
 #line 295 "src/lsp/rename.vl"
             WsFileNode* wf = lsp_ws_list_files(state, 100);
 #line 296 "src/lsp/rename.vl"
@@ -82566,9 +82648,9 @@ void lsp_handle_rename(LspServerState* state, JsonValue* id_node, JsonValue* par
                 }
 #line 304 "src/lsp/rename.vl"
                 wf = wf->next;
-                __loop_cont_953: __attribute__((unused));
+                __loop_cont_954: __attribute__((unused));
             }
-            __loop_break_953: __attribute__((unused));
+            __loop_break_954: __attribute__((unused));
         }
 #line 308 "src/lsp/rename.vl"
         sb_append_str((&(sb)), "}}}");
@@ -82653,13 +82735,13 @@ bool lsp_doc_has_import(const char* text, const char* mod_name) {
 #line 35 "src/lsp/code_action.vl"
                         match = false;
 #line 36 "src/lsp/code_action.vl"
-                        goto __loop_break_955;
+                        goto __loop_break_956;
                     }
 #line 38 "src/lsp/code_action.vl"
                     k += 1;
-                    __loop_cont_955: __attribute__((unused));
+                    __loop_cont_956: __attribute__((unused));
                 }
-                __loop_break_955: __attribute__((unused));
+                __loop_break_956: __attribute__((unused));
 #line 40 "src/lsp/code_action.vl"
                 if (match) {
 #line 41 "src/lsp/code_action.vl"
@@ -82674,9 +82756,9 @@ bool lsp_doc_has_import(const char* text, const char* mod_name) {
         }
 #line 48 "src/lsp/code_action.vl"
         i += 1;
-        __loop_cont_954: __attribute__((unused));
+        __loop_cont_955: __attribute__((unused));
     }
-    __loop_break_954: __attribute__((unused));
+    __loop_break_955: __attribute__((unused));
 #line 50 "src/lsp/code_action.vl"
     return false;
 }
@@ -82707,13 +82789,13 @@ bool lsp_doc_uses_module(const char* text, const char* mod_name) {
 #line 65 "src/lsp/code_action.vl"
                 match = false;
 #line 66 "src/lsp/code_action.vl"
-                goto __loop_break_957;
+                goto __loop_break_958;
             }
 #line 68 "src/lsp/code_action.vl"
             k += 1;
-            __loop_cont_957: __attribute__((unused));
+            __loop_cont_958: __attribute__((unused));
         }
-        __loop_break_957: __attribute__((unused));
+        __loop_break_958: __attribute__((unused));
 #line 70 "src/lsp/code_action.vl"
         if ((match && (text[(i + mlen)] == ((uint8_t)('.'))))) {
 #line 71 "src/lsp/code_action.vl"
@@ -82731,9 +82813,9 @@ bool lsp_doc_uses_module(const char* text, const char* mod_name) {
         }
 #line 79 "src/lsp/code_action.vl"
         i += 1;
-        __loop_cont_956: __attribute__((unused));
+        __loop_cont_957: __attribute__((unused));
     }
-    __loop_break_956: __attribute__((unused));
+    __loop_break_957: __attribute__((unused));
 #line 81 "src/lsp/code_action.vl"
     return false;
 }
@@ -82797,13 +82879,13 @@ int64_t lsp_find_substr(const char* hay, const char* needle) {
 #line 112 "src/lsp/code_action.vl"
                 match = false;
 #line 113 "src/lsp/code_action.vl"
-                goto __loop_break_959;
+                goto __loop_break_960;
             }
 #line 115 "src/lsp/code_action.vl"
             k += 1;
-            __loop_cont_959: __attribute__((unused));
+            __loop_cont_960: __attribute__((unused));
         }
-        __loop_break_959: __attribute__((unused));
+        __loop_break_960: __attribute__((unused));
 #line 117 "src/lsp/code_action.vl"
         if (match) {
 #line 117 "src/lsp/code_action.vl"
@@ -82811,9 +82893,9 @@ int64_t lsp_find_substr(const char* hay, const char* needle) {
         }
 #line 118 "src/lsp/code_action.vl"
         i += 1;
-        __loop_cont_958: __attribute__((unused));
+        __loop_cont_959: __attribute__((unused));
     }
-    __loop_break_958: __attribute__((unused));
+    __loop_break_959: __attribute__((unused));
 #line 120 "src/lsp/code_action.vl"
     return (-1);
 }
@@ -82844,9 +82926,9 @@ bool lsp_line_bounds(const char* text, int32_t target_line, size_t* out_line_sta
         }
 #line 135 "src/lsp/code_action.vl"
         i += 1;
-        __loop_cont_960: __attribute__((unused));
+        __loop_cont_961: __attribute__((unused));
     }
-    __loop_break_960: __attribute__((unused));
+    __loop_break_961: __attribute__((unused));
 #line 137 "src/lsp/code_action.vl"
     if (((line_idx != target_line) || (line_start > tlen))) {
 #line 137 "src/lsp/code_action.vl"
@@ -82865,7 +82947,7 @@ bool lsp_line_bounds(const char* text, int32_t target_line, size_t* out_line_sta
 #line 144 "src/lsp/code_action.vl"
             line_end += 2;
 #line 145 "src/lsp/code_action.vl"
-            goto __loop_cont_961;
+            goto __loop_cont_962;
         }
 #line 147 "src/lsp/code_action.vl"
         if ((ch == ((uint8_t)('"')))) {
@@ -82875,31 +82957,31 @@ bool lsp_line_bounds(const char* text, int32_t target_line, size_t* out_line_sta
 #line 148 "src/lsp/code_action.vl"
         if (((((!in_str) && (ch == ((uint8_t)('/')))) && ((line_end + 1) < tlen)) && (text[(line_end + 1)] == ((uint8_t)('/'))))) {
 #line 149 "src/lsp/code_action.vl"
-            goto __loop_break_961;
+            goto __loop_break_962;
         }
 #line 151 "src/lsp/code_action.vl"
         line_end += 1;
-        __loop_cont_961: __attribute__((unused));
+        __loop_cont_962: __attribute__((unused));
     }
-    __loop_break_961: __attribute__((unused));
+    __loop_break_962: __attribute__((unused));
 #line 154 "src/lsp/code_action.vl"
     size_t first_nonws = line_start;
 #line 155 "src/lsp/code_action.vl"
     for (int32_t it = 0; (((first_nonws < line_end) && is_whitespace(text[first_nonws]))); it++) {
 #line 156 "src/lsp/code_action.vl"
         first_nonws += 1;
-        __loop_cont_962: __attribute__((unused));
+        __loop_cont_963: __attribute__((unused));
     }
-    __loop_break_962: __attribute__((unused));
+    __loop_break_963: __attribute__((unused));
 #line 158 "src/lsp/code_action.vl"
     size_t trim_end = line_end;
 #line 159 "src/lsp/code_action.vl"
     for (int32_t it = 0; (((trim_end > first_nonws) && is_whitespace(text[(trim_end - 1)]))); it++) {
 #line 160 "src/lsp/code_action.vl"
         trim_end -= 1;
-        __loop_cont_963: __attribute__((unused));
+        __loop_cont_964: __attribute__((unused));
     }
-    __loop_break_963: __attribute__((unused));
+    __loop_break_964: __attribute__((unused));
 #line 162 "src/lsp/code_action.vl"
     (*(out_line_start)) = line_start;
 #line 163 "src/lsp/code_action.vl"
@@ -83023,9 +83105,9 @@ void lsp_collect_diag_actions(StringBuilder* sb, const char* text, const char* u
                         for (int32_t it = 0; (((end_q < mlen) && (msg[end_q] != ((uint8_t)('\''))))); it++) {
 #line 222 "src/lsp/code_action.vl"
                             end_q += 1;
-                            __loop_cont_965: __attribute__((unused));
+                            __loop_cont_966: __attribute__((unused));
                         }
-                        __loop_break_965: __attribute__((unused));
+                        __loop_break_966: __attribute__((unused));
 #line 224 "src/lsp/code_action.vl"
                         if (((end_q > start_q) && (end_q < mlen))) {
 #line 225 "src/lsp/code_action.vl"
@@ -83104,9 +83186,9 @@ void lsp_collect_diag_actions(StringBuilder* sb, const char* text, const char* u
         }
 #line 269 "src/lsp/code_action.vl"
         idx += 1;
-        __loop_cont_964: __attribute__((unused));
+        __loop_cont_965: __attribute__((unused));
     }
-    __loop_break_964: __attribute__((unused));
+    __loop_break_965: __attribute__((unused));
 }
 
 #line 274 "src/lsp/code_action.vl"
@@ -83255,9 +83337,9 @@ void add_fmt_token(FmtTokenList* list, int32_t kind, const char* text, int32_t l
             new_buf[k] = list->tokens[k];
 #line 47 "src/tooling/formatter_token.vl"
             k += 1;
-            __loop_cont_966: __attribute__((unused));
+            __loop_cont_967: __attribute__((unused));
         }
-        __loop_break_966: __attribute__((unused));
+        __loop_break_967: __attribute__((unused));
 #line 49 "src/tooling/formatter_token.vl"
         list->tokens = new_buf;
 #line 50 "src/tooling/formatter_token.vl"
@@ -83537,9 +83619,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
             for (int32_t it = 0; ((((i < n) && velo_cmp_ne_u_s(source[i], '\n')) && velo_cmp_ne_u_s(source[i], '\r'))); it++) {
 #line 142 "src/tooling/formatter_token.vl"
                 i += 1;
-                __loop_cont_968: __attribute__((unused));
+                __loop_cont_969: __attribute__((unused));
             }
-            __loop_break_968: __attribute__((unused));
+            __loop_break_969: __attribute__((unused));
 #line 144 "src/tooling/formatter_token.vl"
             const char* text = copy_slice_to_string(source, start_pos, (i - start_pos));
 #line 145 "src/tooling/formatter_token.vl"
@@ -83589,9 +83671,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 166 "src/tooling/formatter_token.vl"
                     col += 1;
                 }
-                __loop_cont_969: __attribute__((unused));
+                __loop_cont_970: __attribute__((unused));
             }
-            __loop_break_969: __attribute__((unused));
+            __loop_break_970: __attribute__((unused));
 #line 169 "src/tooling/formatter_token.vl"
             if (velo_cmp_gt_u_s(depth, 0)) {
 #line 169 "src/tooling/formatter_token.vl"
@@ -83622,9 +83704,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                 }
 #line 182 "src/tooling/formatter_token.vl"
                 i += 1;
-                __loop_cont_970: __attribute__((unused));
+                __loop_cont_971: __attribute__((unused));
             }
-            __loop_break_970: __attribute__((unused));
+            __loop_break_971: __attribute__((unused));
 #line 184 "src/tooling/formatter_token.vl"
             if ((i < n)) {
 #line 184 "src/tooling/formatter_token.vl"
@@ -83655,16 +83737,16 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 194 "src/tooling/formatter_token.vl"
                 if ((velo_cmp_eq_u_s(source[i], '\n') || velo_cmp_eq_u_s(source[i], '\r'))) {
 #line 195 "src/tooling/formatter_token.vl"
-                    goto __loop_break_971;
+                    goto __loop_break_972;
                 } else {
 #line 197 "src/tooling/formatter_token.vl"
                     i += 1;
 #line 198 "src/tooling/formatter_token.vl"
                     col += 1;
                 }
-                __loop_cont_971: __attribute__((unused));
+                __loop_cont_972: __attribute__((unused));
             }
-            __loop_break_971: __attribute__((unused));
+            __loop_break_972: __attribute__((unused));
 #line 201 "src/tooling/formatter_token.vl"
             if (((i < n) && velo_cmp_eq_u_s(source[i], '"'))) {
 #line 201 "src/tooling/formatter_token.vl"
@@ -83695,16 +83777,16 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 211 "src/tooling/formatter_token.vl"
                 if ((velo_cmp_eq_u_s(source[i], '\n') || velo_cmp_eq_u_s(source[i], '\r'))) {
 #line 212 "src/tooling/formatter_token.vl"
-                    goto __loop_break_972;
+                    goto __loop_break_973;
                 } else {
 #line 214 "src/tooling/formatter_token.vl"
                     i += 1;
 #line 215 "src/tooling/formatter_token.vl"
                     col += 1;
                 }
-                __loop_cont_972: __attribute__((unused));
+                __loop_cont_973: __attribute__((unused));
             }
-            __loop_break_972: __attribute__((unused));
+            __loop_break_973: __attribute__((unused));
 #line 218 "src/tooling/formatter_token.vl"
             if (((i < n) && velo_cmp_eq_u_s(source[i], '\''))) {
 #line 218 "src/tooling/formatter_token.vl"
@@ -83725,9 +83807,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                 i += 1;
 #line 224 "src/tooling/formatter_token.vl"
                 col += 1;
-                __loop_cont_973: __attribute__((unused));
+                __loop_cont_974: __attribute__((unused));
             }
-            __loop_break_973: __attribute__((unused));
+            __loop_break_974: __attribute__((unused));
 #line 226 "src/tooling/formatter_token.vl"
             size_t tok_len = (i - start_pos);
 #line 227 "src/tooling/formatter_token.vl"
@@ -83757,9 +83839,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                     i += 1;
 #line 240 "src/tooling/formatter_token.vl"
                     col += 1;
-                    __loop_cont_974: __attribute__((unused));
+                    __loop_cont_975: __attribute__((unused));
                 }
-                __loop_break_974: __attribute__((unused));
+                __loop_break_975: __attribute__((unused));
             } else {
 #line 243 "src/tooling/formatter_token.vl"
                 for (int32_t it = 0; (((i < n) && (is_digit(source[i]) || velo_cmp_eq_u_s(source[i], '_')))); it++) {
@@ -83767,9 +83849,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                     i += 1;
 #line 245 "src/tooling/formatter_token.vl"
                     col += 1;
-                    __loop_cont_975: __attribute__((unused));
+                    __loop_cont_976: __attribute__((unused));
                 }
-                __loop_break_975: __attribute__((unused));
+                __loop_break_976: __attribute__((unused));
 #line 247 "src/tooling/formatter_token.vl"
                 if (((((i + 1) < n) && velo_cmp_eq_u_s(source[i], '.')) && is_digit(source[(i + 1)]))) {
 #line 248 "src/tooling/formatter_token.vl"
@@ -83782,9 +83864,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                         i += 1;
 #line 252 "src/tooling/formatter_token.vl"
                         col += 1;
-                        __loop_cont_976: __attribute__((unused));
+                        __loop_cont_977: __attribute__((unused));
                     }
-                    __loop_break_976: __attribute__((unused));
+                    __loop_break_977: __attribute__((unused));
                 }
 #line 255 "src/tooling/formatter_token.vl"
                 if (((i < n) && (velo_cmp_eq_u_s(source[i], 'e') || velo_cmp_eq_u_s(source[i], 'E')))) {
@@ -83805,9 +83887,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                         i += 1;
 #line 264 "src/tooling/formatter_token.vl"
                         col += 1;
-                        __loop_cont_977: __attribute__((unused));
+                        __loop_cont_978: __attribute__((unused));
                     }
-                    __loop_break_977: __attribute__((unused));
+                    __loop_break_978: __attribute__((unused));
                 }
             }
 #line 268 "src/tooling/formatter_token.vl"
@@ -83818,9 +83900,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
                     i += 1;
 #line 271 "src/tooling/formatter_token.vl"
                     col += 1;
-                    __loop_cont_978: __attribute__((unused));
+                    __loop_cont_979: __attribute__((unused));
                 }
-                __loop_break_978: __attribute__((unused));
+                __loop_break_979: __attribute__((unused));
             }
 #line 274 "src/tooling/formatter_token.vl"
             const char* text = copy_slice_to_string(source, start_pos, (i - start_pos));
@@ -83864,9 +83946,9 @@ FmtTokenList tokenize_for_fmt(const char* source) {
 #line 296 "src/tooling/formatter_token.vl"
             col += ((int32_t)(sym_len));
         }
-        __loop_cont_967: __attribute__((unused));
+        __loop_cont_968: __attribute__((unused));
     }
-    __loop_break_967: __attribute__((unused));
+    __loop_break_968: __attribute__((unused));
 #line 299 "src/tooling/formatter_token.vl"
     return list;
 }
@@ -84150,9 +84232,9 @@ const char* cleanup_formatted_text(const char* text) {
             for (int32_t it = 0; (((j < tlen) && (velo_cmp_eq_u_s(text[j], ' ') || velo_cmp_eq_u_s(text[j], '\t')))); it++) {
 #line 20 "src/tooling/formatter.vl"
                 j += 1;
-                __loop_cont_980: __attribute__((unused));
+                __loop_cont_981: __attribute__((unused));
             }
-            __loop_break_980: __attribute__((unused));
+            __loop_break_981: __attribute__((unused));
 #line 22 "src/tooling/formatter.vl"
             if (((j < tlen) && (velo_cmp_eq_u_s(text[j], '\n') || velo_cmp_eq_u_s(text[j], '\r')))) {
 #line 23 "src/tooling/formatter.vl"
@@ -84174,16 +84256,16 @@ const char* cleanup_formatted_text(const char* text) {
 #line 32 "src/tooling/formatter.vl"
             i += 1;
         }
-        __loop_cont_979: __attribute__((unused));
+        __loop_cont_980: __attribute__((unused));
     }
-    __loop_break_979: __attribute__((unused));
+    __loop_break_980: __attribute__((unused));
 #line 35 "src/tooling/formatter.vl"
     for (int32_t it = 0; ((velo_cmp_gt_u_s(sb.len, 0) && (velo_cmp_eq_u_s(sb.buffer[(sb.len - 1)], '\n') || velo_cmp_eq_u_s(sb.buffer[(sb.len - 1)], '\r')))); it++) {
 #line 36 "src/tooling/formatter.vl"
         sb.len -= 1;
-        __loop_cont_981: __attribute__((unused));
+        __loop_cont_982: __attribute__((unused));
     }
-    __loop_break_981: __attribute__((unused));
+    __loop_break_982: __attribute__((unused));
 #line 38 "src/tooling/formatter.vl"
     if (velo_cmp_gt_u_s(sb.len, 0)) {
 #line 39 "src/tooling/formatter.vl"
@@ -84271,9 +84353,9 @@ const char* format_source(const char* source) {
                     sb_append_char((&(sb)), ' ');
 #line 85 "src/tooling/formatter.vl"
                     s += 1;
-                    __loop_cont_983: __attribute__((unused));
+                    __loop_cont_984: __attribute__((unused));
                 }
-                __loop_break_983: __attribute__((unused));
+                __loop_break_984: __attribute__((unused));
 #line 87 "src/tooling/formatter.vl"
                 at_line_start = false;
             }
@@ -84315,9 +84397,9 @@ const char* format_source(const char* source) {
 #line 111 "src/tooling/formatter.vl"
             i += 1;
         }
-        __loop_cont_982: __attribute__((unused));
+        __loop_cont_983: __attribute__((unused));
     }
-    __loop_break_982: __attribute__((unused));
+    __loop_break_983: __attribute__((unused));
 #line 115 "src/tooling/formatter.vl"
     const char* unformatted = sb_to_string((&(sb)));
 #line 116 "src/tooling/formatter.vl"
@@ -84352,36 +84434,36 @@ void print_fmt_diff(const char* path, const char* original, const char* formatte
             for (int32_t it = 0; ((velo_cmp_gt_u_s(o_start, 0) && velo_cmp_ne_u_s(original[(o_start - 1)], '\n'))); it++) {
 #line 131 "src/tooling/formatter.vl"
                 o_start -= 1;
-                __loop_cont_985: __attribute__((unused));
+                __loop_cont_986: __attribute__((unused));
             }
-            __loop_break_985: __attribute__((unused));
+            __loop_break_986: __attribute__((unused));
 #line 132 "src/tooling/formatter.vl"
             size_t o_end = o_idx;
 #line 133 "src/tooling/formatter.vl"
             for (int32_t it = 0; ((((o_end < olen) && velo_cmp_ne_u_s(original[o_end], '\n')) && velo_cmp_ne_u_s(original[o_end], '\r'))); it++) {
 #line 133 "src/tooling/formatter.vl"
                 o_end += 1;
-                __loop_cont_986: __attribute__((unused));
+                __loop_cont_987: __attribute__((unused));
             }
-            __loop_break_986: __attribute__((unused));
+            __loop_break_987: __attribute__((unused));
 #line 134 "src/tooling/formatter.vl"
             size_t f_start = f_idx;
 #line 135 "src/tooling/formatter.vl"
             for (int32_t it = 0; ((velo_cmp_gt_u_s(f_start, 0) && velo_cmp_ne_u_s(formatted[(f_start - 1)], '\n'))); it++) {
 #line 135 "src/tooling/formatter.vl"
                 f_start -= 1;
-                __loop_cont_987: __attribute__((unused));
+                __loop_cont_988: __attribute__((unused));
             }
-            __loop_break_987: __attribute__((unused));
+            __loop_break_988: __attribute__((unused));
 #line 136 "src/tooling/formatter.vl"
             size_t f_end = f_idx;
 #line 137 "src/tooling/formatter.vl"
             for (int32_t it = 0; ((((f_end < flen) && velo_cmp_ne_u_s(formatted[f_end], '\n')) && velo_cmp_ne_u_s(formatted[f_end], '\r'))); it++) {
 #line 137 "src/tooling/formatter.vl"
                 f_end += 1;
-                __loop_cont_988: __attribute__((unused));
+                __loop_cont_989: __attribute__((unused));
             }
-            __loop_break_988: __attribute__((unused));
+            __loop_break_989: __attribute__((unused));
 #line 139 "src/tooling/formatter.vl"
             const char* o_line = copy_slice_to_string(original, o_start, (o_end - o_start));
 #line 140 "src/tooling/formatter.vl"
@@ -84410,9 +84492,9 @@ void print_fmt_diff(const char* path, const char* original, const char* formatte
         o_idx += 1;
 #line 152 "src/tooling/formatter.vl"
         f_idx += 1;
-        __loop_cont_984: __attribute__((unused));
+        __loop_cont_985: __attribute__((unused));
     }
-    __loop_break_984: __attribute__((unused));
+    __loop_break_985: __attribute__((unused));
 #line 154 "src/tooling/formatter.vl"
     if (((o_idx < olen) || (f_idx < flen))) {
 #line 155 "src/tooling/formatter.vl"
@@ -84511,9 +84593,9 @@ int32_t format_directory(const char* dir_path, bool check_mode) {
                 }
             }
         }
-        __loop_cont_989: __attribute__((unused));
+        __loop_cont_990: __attribute__((unused));
     }
-    __loop_break_989: __attribute__((unused));
+    __loop_break_990: __attribute__((unused));
 #line 209 "src/tooling/formatter.vl"
     fs_dir_close((&(dir_it)));
 #line 210 "src/tooling/formatter.vl"
@@ -84560,9 +84642,9 @@ int32_t handle_fmt_cmd(int32_t argc, const char** argv) {
         }
 #line 233 "src/tooling/formatter.vl"
         i += 1;
-        __loop_cont_990: __attribute__((unused));
+        __loop_cont_991: __attribute__((unused));
     }
-    __loop_break_990: __attribute__((unused));
+    __loop_break_991: __attribute__((unused));
 #line 235 "src/tooling/formatter.vl"
     if (velo_cmp_eq_u_s(((usize)strlen(target_path)), 0)) {
 #line 236 "src/tooling/formatter.vl"
@@ -84677,9 +84759,9 @@ void lsp_handle_formatting(LspServerState* state, JsonValue* id_node, JsonValue*
                 }
 #line 55 "src/lsp/formatting.vl"
                 i += 1;
-                __loop_cont_991: __attribute__((unused));
+                __loop_cont_992: __attribute__((unused));
             }
-            __loop_break_991: __attribute__((unused));
+            __loop_break_992: __attribute__((unused));
 #line 57 "src/lsp/formatting.vl"
             StringBuilder sb = create_sb((((usize)strlen(formatted)) + 256));
 #line 58 "src/lsp/formatting.vl"
@@ -84773,13 +84855,13 @@ void lsp_scan_refs_in_text(StringBuilder* sb, const char* doc_uri, const char* t
 #line 48 "src/lsp/references.vl"
                         hit = false;
 #line 48 "src/lsp/references.vl"
-                        goto __loop_break_993;
+                        goto __loop_break_994;
                     }
 #line 49 "src/lsp/references.vl"
                     k += 1;
-                    __loop_cont_993: __attribute__((unused));
+                    __loop_cont_994: __attribute__((unused));
                 }
-                __loop_break_993: __attribute__((unused));
+                __loop_break_994: __attribute__((unused));
 #line 51 "src/lsp/references.vl"
                 if (hit) {
 #line 52 "src/lsp/references.vl"
@@ -84826,9 +84908,9 @@ void lsp_scan_refs_in_text(StringBuilder* sb, const char* doc_uri, const char* t
         }
 #line 74 "src/lsp/references.vl"
         ti += 1;
-        __loop_cont_992: __attribute__((unused));
+        __loop_cont_993: __attribute__((unused));
     }
-    __loop_break_992: __attribute__((unused));
+    __loop_break_993: __attribute__((unused));
 }
 
 #line 79 "src/lsp/references.vl"
@@ -84989,13 +85071,13 @@ void lsp_handle_references(LspServerState* state, JsonValue* id_node, JsonValue*
 #line 155 "src/lsp/references.vl"
                                 decl_col0 = (pp->col - 1);
 #line 156 "src/lsp/references.vl"
-                                goto __loop_break_995;
+                                goto __loop_break_996;
                             }
 #line 158 "src/lsp/references.vl"
                             pp = pp->next;
-                            __loop_cont_995: __attribute__((unused));
+                            __loop_cont_996: __attribute__((unused));
                         }
-                        __loop_break_995: __attribute__((unused));
+                        __loop_break_996: __attribute__((unused));
 #line 160 "src/lsp/references.vl"
                         if ((in_fn_scope || lsp_decl_has_local(cur->body, name))) {
 #line 161 "src/lsp/references.vl"
@@ -85008,14 +85090,14 @@ void lsp_handle_references(LspServerState* state, JsonValue* id_node, JsonValue*
                                 scope_end = (cur->next->line - 1);
                             }
 #line 164 "src/lsp/references.vl"
-                            goto __loop_break_994;
+                            goto __loop_break_995;
                         }
                     }
 #line 167 "src/lsp/references.vl"
                     cur = cur->next;
-                    __loop_cont_994: __attribute__((unused));
+                    __loop_cont_995: __attribute__((unused));
                 }
-                __loop_break_994: __attribute__((unused));
+                __loop_break_995: __attribute__((unused));
             }
         }
 #line 171 "src/lsp/references.vl"
@@ -85050,9 +85132,9 @@ void lsp_handle_references(LspServerState* state, JsonValue* id_node, JsonValue*
                 }
 #line 189 "src/lsp/references.vl"
                 doc = doc->next;
-                __loop_cont_996: __attribute__((unused));
+                __loop_cont_997: __attribute__((unused));
             }
-            __loop_break_996: __attribute__((unused));
+            __loop_break_997: __attribute__((unused));
 #line 191 "src/lsp/references.vl"
             WsFileNode* wf = lsp_ws_list_files(state, 100);
 #line 192 "src/lsp/references.vl"
@@ -85071,9 +85153,9 @@ void lsp_handle_references(LspServerState* state, JsonValue* id_node, JsonValue*
                 }
 #line 200 "src/lsp/references.vl"
                 wf = wf->next;
-                __loop_cont_997: __attribute__((unused));
+                __loop_cont_998: __attribute__((unused));
             }
-            __loop_break_997: __attribute__((unused));
+            __loop_break_998: __attribute__((unused));
         }
 #line 204 "src/lsp/references.vl"
         sb_append_str((&(sb)), "]}");
@@ -85139,13 +85221,13 @@ bool lsp_ws_sym_matches(const char* name, const char* query) {
 #line 39 "src/lsp/workspace_sym.vl"
                 hit = false;
 #line 40 "src/lsp/workspace_sym.vl"
-                goto __loop_break_999;
+                goto __loop_break_1000;
             }
 #line 42 "src/lsp/workspace_sym.vl"
             k += 1;
-            __loop_cont_999: __attribute__((unused));
+            __loop_cont_1000: __attribute__((unused));
         }
-        __loop_break_999: __attribute__((unused));
+        __loop_break_1000: __attribute__((unused));
 #line 44 "src/lsp/workspace_sym.vl"
         if (hit) {
 #line 44 "src/lsp/workspace_sym.vl"
@@ -85153,9 +85235,9 @@ bool lsp_ws_sym_matches(const char* name, const char* query) {
         }
 #line 45 "src/lsp/workspace_sym.vl"
         i += 1;
-        __loop_cont_998: __attribute__((unused));
+        __loop_cont_999: __attribute__((unused));
     }
-    __loop_break_998: __attribute__((unused));
+    __loop_break_999: __attribute__((unused));
 #line 47 "src/lsp/workspace_sym.vl"
     return false;
 }
@@ -85285,17 +85367,17 @@ void lsp_handle_workspace_symbol(LspServerState* state, JsonValue* id_node, Json
                             }
 #line 107 "src/lsp/workspace_sym.vl"
                             cur = cur->next;
-                            __loop_cont_1001: __attribute__((unused));
+                            __loop_cont_1002: __attribute__((unused));
                         }
-                        __loop_break_1001: __attribute__((unused));
+                        __loop_break_1002: __attribute__((unused));
                     }
                 }
             }
 #line 112 "src/lsp/workspace_sym.vl"
             doc = doc->next;
-            __loop_cont_1000: __attribute__((unused));
+            __loop_cont_1001: __attribute__((unused));
         }
-        __loop_break_1000: __attribute__((unused));
+        __loop_break_1001: __attribute__((unused));
 #line 114 "src/lsp/workspace_sym.vl"
         WsFileNode* wf = lsp_ws_list_files(state, 100);
 #line 115 "src/lsp/workspace_sym.vl"
@@ -85368,17 +85450,17 @@ void lsp_handle_workspace_symbol(LspServerState* state, JsonValue* id_node, Json
                             }
 #line 149 "src/lsp/workspace_sym.vl"
                             cur = cur->next;
-                            __loop_cont_1003: __attribute__((unused));
+                            __loop_cont_1004: __attribute__((unused));
                         }
-                        __loop_break_1003: __attribute__((unused));
+                        __loop_break_1004: __attribute__((unused));
                     }
                 }
             }
 #line 154 "src/lsp/workspace_sym.vl"
             wf = wf->next;
-            __loop_cont_1002: __attribute__((unused));
+            __loop_cont_1003: __attribute__((unused));
         }
-        __loop_break_1002: __attribute__((unused));
+        __loop_break_1003: __attribute__((unused));
 #line 156 "src/lsp/workspace_sym.vl"
         diag_collector_stop();
 #line 157 "src/lsp/workspace_sym.vl"
@@ -85523,13 +85605,13 @@ void lsp_ch_scan_file_incoming(StringBuilder* sb, const char* doc_uri, const cha
 #line 77 "src/lsp/call_hierarchy.vl"
                                 hit = false;
 #line 77 "src/lsp/call_hierarchy.vl"
-                                goto __loop_break_1006;
+                                goto __loop_break_1007;
                             }
 #line 77 "src/lsp/call_hierarchy.vl"
                             k += 1;
-                            __loop_cont_1006: __attribute__((unused));
+                            __loop_cont_1007: __attribute__((unused));
                         }
-                        __loop_break_1006: __attribute__((unused));
+                        __loop_break_1007: __attribute__((unused));
 #line 78 "src/lsp/call_hierarchy.vl"
                         if (hit) {
 #line 79 "src/lsp/call_hierarchy.vl"
@@ -85562,9 +85644,9 @@ void lsp_ch_scan_file_incoming(StringBuilder* sb, const char* doc_uri, const cha
                 }
 #line 89 "src/lsp/call_hierarchy.vl"
                 ti += 1;
-                __loop_cont_1005: __attribute__((unused));
+                __loop_cont_1006: __attribute__((unused));
             }
-            __loop_break_1005: __attribute__((unused));
+            __loop_break_1006: __attribute__((unused));
 #line 91 "src/lsp/call_hierarchy.vl"
             if ((rcount > 0)) {
 #line 92 "src/lsp/call_hierarchy.vl"
@@ -85595,9 +85677,9 @@ void lsp_ch_scan_file_incoming(StringBuilder* sb, const char* doc_uri, const cha
         }
 #line 103 "src/lsp/call_hierarchy.vl"
         cur = cur->next;
-        __loop_cont_1004: __attribute__((unused));
+        __loop_cont_1005: __attribute__((unused));
     }
-    __loop_break_1004: __attribute__((unused));
+    __loop_break_1005: __attribute__((unused));
 }
 
 #line 107 "src/lsp/call_hierarchy.vl"
@@ -85760,9 +85842,9 @@ void lsp_handle_incoming_calls(LspServerState* state, JsonValue* id_node, JsonVa
             }
 #line 170 "src/lsp/call_hierarchy.vl"
             doc = doc->next;
-            __loop_cont_1007: __attribute__((unused));
+            __loop_cont_1008: __attribute__((unused));
         }
-        __loop_break_1007: __attribute__((unused));
+        __loop_break_1008: __attribute__((unused));
 #line 172 "src/lsp/call_hierarchy.vl"
         WsFileNode* wf = lsp_ws_list_files(state, 100);
 #line 173 "src/lsp/call_hierarchy.vl"
@@ -85781,9 +85863,9 @@ void lsp_handle_incoming_calls(LspServerState* state, JsonValue* id_node, JsonVa
             }
 #line 181 "src/lsp/call_hierarchy.vl"
             wf = wf->next;
-            __loop_cont_1008: __attribute__((unused));
+            __loop_cont_1009: __attribute__((unused));
         }
-        __loop_break_1008: __attribute__((unused));
+        __loop_break_1009: __attribute__((unused));
 #line 183 "src/lsp/call_hierarchy.vl"
         diag_collector_stop();
 #line 184 "src/lsp/call_hierarchy.vl"
@@ -85882,13 +85964,13 @@ void lsp_handle_outgoing_calls(LspServerState* state, JsonValue* id_node, JsonVa
 #line 223 "src/lsp/call_hierarchy.vl"
                         target_decl = cur;
 #line 223 "src/lsp/call_hierarchy.vl"
-                        goto __loop_break_1009;
+                        goto __loop_break_1010;
                     }
 #line 225 "src/lsp/call_hierarchy.vl"
                     cur = cur->next;
-                    __loop_cont_1009: __attribute__((unused));
+                    __loop_cont_1010: __attribute__((unused));
                 }
-                __loop_break_1009: __attribute__((unused));
+                __loop_break_1010: __attribute__((unused));
 #line 227 "src/lsp/call_hierarchy.vl"
                 if ((target_decl != NULL)) {
 #line 228 "src/lsp/call_hierarchy.vl"
@@ -85956,9 +86038,9 @@ void lsp_handle_outgoing_calls(LspServerState* state, JsonValue* id_node, JsonVa
                         }
 #line 254 "src/lsp/call_hierarchy.vl"
                         ti += 1;
-                        __loop_cont_1010: __attribute__((unused));
+                        __loop_cont_1011: __attribute__((unused));
                     }
-                    __loop_break_1010: __attribute__((unused));
+                    __loop_break_1011: __attribute__((unused));
                 }
             }
         }
@@ -86058,9 +86140,9 @@ void lsp_handle_selection_range(LspServerState* state, JsonValue* id_node, JsonV
             }
 #line 288 "src/lsp/call_hierarchy.vl"
             i += 1;
-            __loop_cont_1011: __attribute__((unused));
+            __loop_cont_1012: __attribute__((unused));
         }
-        __loop_break_1011: __attribute__((unused));
+        __loop_break_1012: __attribute__((unused));
 #line 289 "src/lsp/call_hierarchy.vl"
         StringBuilder sb = create_sb(512);
 #line 290 "src/lsp/call_hierarchy.vl"
@@ -86134,9 +86216,9 @@ void lsp_handle_selection_range(LspServerState* state, JsonValue* id_node, JsonV
             }
 #line 315 "src/lsp/call_hierarchy.vl"
             pnode = pnode->next;
-            __loop_cont_1012: __attribute__((unused));
+            __loop_cont_1013: __attribute__((unused));
         }
-        __loop_break_1012: __attribute__((unused));
+        __loop_break_1013: __attribute__((unused));
 #line 317 "src/lsp/call_hierarchy.vl"
         sb_append_str((&(sb)), "]}");
 #line 318 "src/lsp/call_hierarchy.vl"
@@ -86265,9 +86347,9 @@ void lsp_handle_type_definition(LspServerState* state, JsonValue* id_node, JsonV
                     }
 #line 69 "src/lsp/ide_ext.vl"
                     cur = cur->next;
-                    __loop_cont_1013: __attribute__((unused));
+                    __loop_cont_1014: __attribute__((unused));
                 }
-                __loop_break_1013: __attribute__((unused));
+                __loop_break_1014: __attribute__((unused));
 #line 71 "src/lsp/ide_ext.vl"
                 if ((enc_act != NULL)) {
 #line 72 "src/lsp/ide_ext.vl"
@@ -86279,13 +86361,13 @@ void lsp_handle_type_definition(LspServerState* state, JsonValue* id_node, JsonV
 #line 75 "src/lsp/ide_ext.vl"
                             type_name = param->type_name;
 #line 75 "src/lsp/ide_ext.vl"
-                            goto __loop_break_1014;
+                            goto __loop_break_1015;
                         }
 #line 77 "src/lsp/ide_ext.vl"
                         param = param->next;
-                        __loop_cont_1014: __attribute__((unused));
+                        __loop_cont_1015: __attribute__((unused));
                     }
-                    __loop_break_1014: __attribute__((unused));
+                    __loop_break_1015: __attribute__((unused));
 #line 79 "src/lsp/ide_ext.vl"
                     if ((velo_cmp_eq_u_s(((usize)strlen(type_name)), 0) && (enc_act->body != NULL))) {
 #line 80 "src/lsp/ide_ext.vl"
@@ -86398,13 +86480,13 @@ void lsp_impl_append_matches_in_text(StringBuilder* sb, const char* doc_uri, con
 #line 124 "src/lsp/ide_ext.vl"
                     matches = true;
 #line 124 "src/lsp/ide_ext.vl"
-                    goto __loop_break_1016;
+                    goto __loop_break_1017;
                 }
 #line 126 "src/lsp/ide_ext.vl"
                 prm = prm->next;
-                __loop_cont_1016: __attribute__((unused));
+                __loop_cont_1017: __attribute__((unused));
             }
-            __loop_break_1016: __attribute__((unused));
+            __loop_break_1017: __attribute__((unused));
 #line 128 "src/lsp/ide_ext.vl"
             if ((((!matches) && (cur->return_type != NULL)) && slice_eq_str(target_sl, lsp_strip_ptr_type(cur->return_type)))) {
 #line 129 "src/lsp/ide_ext.vl"
@@ -86441,9 +86523,9 @@ void lsp_impl_append_matches_in_text(StringBuilder* sb, const char* doc_uri, con
         }
 #line 145 "src/lsp/ide_ext.vl"
         cur = cur->next;
-        __loop_cont_1015: __attribute__((unused));
+        __loop_cont_1016: __attribute__((unused));
     }
-    __loop_break_1015: __attribute__((unused));
+    __loop_break_1016: __attribute__((unused));
 }
 
 #line 150 "src/lsp/ide_ext.vl"
@@ -86535,9 +86617,9 @@ void lsp_handle_implementation(LspServerState* state, JsonValue* id_node, JsonVa
             }
 #line 185 "src/lsp/ide_ext.vl"
             doc = doc->next;
-            __loop_cont_1017: __attribute__((unused));
+            __loop_cont_1018: __attribute__((unused));
         }
-        __loop_break_1017: __attribute__((unused));
+        __loop_break_1018: __attribute__((unused));
 #line 187 "src/lsp/ide_ext.vl"
         WsFileNode* wf = lsp_ws_list_files(state, 100);
 #line 188 "src/lsp/ide_ext.vl"
@@ -86556,9 +86638,9 @@ void lsp_handle_implementation(LspServerState* state, JsonValue* id_node, JsonVa
             }
 #line 196 "src/lsp/ide_ext.vl"
             wf = wf->next;
-            __loop_cont_1018: __attribute__((unused));
+            __loop_cont_1019: __attribute__((unused));
         }
-        __loop_break_1018: __attribute__((unused));
+        __loop_break_1019: __attribute__((unused));
 #line 198 "src/lsp/ide_ext.vl"
         diag_collector_stop();
 #line 199 "src/lsp/ide_ext.vl"
@@ -86681,13 +86763,13 @@ void lsp_handle_document_highlight(LspServerState* state, JsonValue* id_node, Js
 #line 245 "src/lsp/ide_ext.vl"
                         hit = false;
 #line 245 "src/lsp/ide_ext.vl"
-                        goto __loop_break_1020;
+                        goto __loop_break_1021;
                     }
 #line 245 "src/lsp/ide_ext.vl"
                     k += 1;
-                    __loop_cont_1020: __attribute__((unused));
+                    __loop_cont_1021: __attribute__((unused));
                 }
-                __loop_break_1020: __attribute__((unused));
+                __loop_break_1021: __attribute__((unused));
 #line 246 "src/lsp/ide_ext.vl"
                 if (hit) {
 #line 247 "src/lsp/ide_ext.vl"
@@ -86735,9 +86817,9 @@ void lsp_handle_document_highlight(LspServerState* state, JsonValue* id_node, Js
             }
 #line 260 "src/lsp/ide_ext.vl"
             ti += 1;
-            __loop_cont_1019: __attribute__((unused));
+            __loop_cont_1020: __attribute__((unused));
         }
-        __loop_break_1019: __attribute__((unused));
+        __loop_break_1020: __attribute__((unused));
 #line 262 "src/lsp/ide_ext.vl"
         sb_append_str((&(sb)), "]}");
 #line 263 "src/lsp/ide_ext.vl"
@@ -86853,9 +86935,9 @@ void lsp_handle_folding_range(LspServerState* state, JsonValue* id_node, JsonVal
             }
 #line 306 "src/lsp/ide_ext.vl"
             ti += 1;
-            __loop_cont_1021: __attribute__((unused));
+            __loop_cont_1022: __attribute__((unused));
         }
-        __loop_break_1021: __attribute__((unused));
+        __loop_break_1022: __attribute__((unused));
 #line 308 "src/lsp/ide_ext.vl"
         sb_append_str((&(sb)), "]}");
 #line 309 "src/lsp/ide_ext.vl"
@@ -86983,9 +87065,9 @@ bool lsp_find_enclosing_call(const char* text, int32_t line0, int32_t char0, uin
         }
 #line 29 "src/lsp/hints.vl"
         i += 1;
-        __loop_cont_1022: __attribute__((unused));
+        __loop_cont_1023: __attribute__((unused));
     }
-    __loop_break_1022: __attribute__((unused));
+    __loop_break_1023: __attribute__((unused));
 #line 31 "src/lsp/hints.vl"
     if ((cur_l != line0)) {
 #line 31 "src/lsp/hints.vl"
@@ -87024,7 +87106,7 @@ bool lsp_find_enclosing_call(const char* text, int32_t line0, int32_t char0, uin
 #line 46 "src/lsp/hints.vl"
                 open_pos = ((int64_t)(p));
 #line 47 "src/lsp/hints.vl"
-                goto __loop_break_1023;
+                goto __loop_break_1024;
             }
 #line 49 "src/lsp/hints.vl"
             if ((depth > 0)) {
@@ -87037,9 +87119,9 @@ bool lsp_find_enclosing_call(const char* text, int32_t line0, int32_t char0, uin
 #line 51 "src/lsp/hints.vl"
             commas += 1;
         }
-        __loop_cont_1023: __attribute__((unused));
+        __loop_cont_1024: __attribute__((unused));
     }
-    __loop_break_1023: __attribute__((unused));
+    __loop_break_1024: __attribute__((unused));
 #line 54 "src/lsp/hints.vl"
     if ((open_pos <= ((int64_t)(line_start)))) {
 #line 54 "src/lsp/hints.vl"
@@ -87051,18 +87133,18 @@ bool lsp_find_enclosing_call(const char* text, int32_t line0, int32_t char0, uin
     for (int32_t it = 0; (((end_id > line_start) && is_whitespace(text[(end_id - 1)]))); it++) {
 #line 56 "src/lsp/hints.vl"
         end_id -= 1;
-        __loop_cont_1024: __attribute__((unused));
+        __loop_cont_1025: __attribute__((unused));
     }
-    __loop_break_1024: __attribute__((unused));
+    __loop_break_1025: __attribute__((unused));
 #line 57 "src/lsp/hints.vl"
     size_t start_id = end_id;
 #line 58 "src/lsp/hints.vl"
     for (int32_t it = 0; (((start_id > line_start) && (is_ident_part(text[(start_id - 1)]) || (text[(start_id - 1)] == ((uint8_t)('.')))))); it++) {
 #line 58 "src/lsp/hints.vl"
         start_id -= 1;
-        __loop_cont_1025: __attribute__((unused));
+        __loop_cont_1026: __attribute__((unused));
     }
-    __loop_break_1025: __attribute__((unused));
+    __loop_break_1026: __attribute__((unused));
 #line 59 "src/lsp/hints.vl"
     size_t clen = (end_id - start_id);
 #line 60 "src/lsp/hints.vl"
@@ -87078,9 +87160,9 @@ bool lsp_find_enclosing_call(const char* text, int32_t line0, int32_t char0, uin
         out_callee[k] = text[(start_id + k)];
 #line 62 "src/lsp/hints.vl"
         k += 1;
-        __loop_cont_1026: __attribute__((unused));
+        __loop_cont_1027: __attribute__((unused));
     }
-    __loop_break_1026: __attribute__((unused));
+    __loop_break_1027: __attribute__((unused));
 #line 63 "src/lsp/hints.vl"
     out_callee[clen] = ((uint8_t)(0));
 #line 64 "src/lsp/hints.vl"
@@ -87224,9 +87306,9 @@ void lsp_handle_signature_help(LspServerState* state, JsonValue* id_node, JsonVa
                 pi += 1;
 #line 127 "src/lsp/hints.vl"
                 pcur = pcur->next;
-                __loop_cont_1027: __attribute__((unused));
+                __loop_cont_1028: __attribute__((unused));
             }
-            __loop_break_1027: __attribute__((unused));
+            __loop_break_1028: __attribute__((unused));
 #line 129 "src/lsp/hints.vl"
             sb_append_str((&(sb)), ") -> ");
 #line 130 "src/lsp/hints.vl"
@@ -87267,9 +87349,9 @@ void lsp_handle_signature_help(LspServerState* state, JsonValue* id_node, JsonVa
                 pi += 1;
 #line 142 "src/lsp/hints.vl"
                 pcur = pcur->next;
-                __loop_cont_1028: __attribute__((unused));
+                __loop_cont_1029: __attribute__((unused));
             }
-            __loop_break_1028: __attribute__((unused));
+            __loop_break_1029: __attribute__((unused));
 #line 144 "src/lsp/hints.vl"
             sb_append_str((&(sb)), "]}],\"activeSignature\":0,\"activeParameter\":");
 #line 145 "src/lsp/hints.vl"
@@ -87332,13 +87414,13 @@ void lsp_emit_param_hints_in_expr(StringBuilder* sb, LspServerState* state, Prog
 #line 174 "src/lsp/hints.vl"
                         fcur = d;
 #line 174 "src/lsp/hints.vl"
-                        goto __loop_break_1029;
+                        goto __loop_break_1030;
                     }
 #line 176 "src/lsp/hints.vl"
                     d = d->next;
-                    __loop_cont_1029: __attribute__((unused));
+                    __loop_cont_1030: __attribute__((unused));
                 }
-                __loop_break_1029: __attribute__((unused));
+                __loop_break_1030: __attribute__((unused));
             }
 #line 179 "src/lsp/hints.vl"
             if (((fcur != NULL) && velo_cmp_ge_u_s(e->arg_count, 1))) {
@@ -87383,9 +87465,9 @@ void lsp_emit_param_hints_in_expr(StringBuilder* sb, LspServerState* state, Prog
                     arg = arg->next;
 #line 199 "src/lsp/hints.vl"
                     p = p->next;
-                    __loop_cont_1030: __attribute__((unused));
+                    __loop_cont_1031: __attribute__((unused));
                 }
-                __loop_break_1030: __attribute__((unused));
+                __loop_break_1031: __attribute__((unused));
             }
         }
 #line 203 "src/lsp/hints.vl"
@@ -87396,9 +87478,9 @@ void lsp_emit_param_hints_in_expr(StringBuilder* sb, LspServerState* state, Prog
             lsp_emit_param_hints_in_expr(sb, state, prog, sub_a, min_l, max_l, is_first, (depth + 1));
 #line 206 "src/lsp/hints.vl"
             sub_a = sub_a->next;
-            __loop_cont_1031: __attribute__((unused));
+            __loop_cont_1032: __attribute__((unused));
         }
-        __loop_break_1031: __attribute__((unused));
+        __loop_break_1032: __attribute__((unused));
 #line 208 "src/lsp/hints.vl"
         return;
     }
@@ -87443,9 +87525,9 @@ int32_t lsp_find_ident_end_col(const char* text, int32_t want_line, const char* 
         }
 #line 224 "src/lsp/hints.vl"
         i += 1;
-        __loop_cont_1032: __attribute__((unused));
+        __loop_cont_1033: __attribute__((unused));
     }
-    __loop_break_1032: __attribute__((unused));
+    __loop_break_1033: __attribute__((unused));
 #line 226 "src/lsp/hints.vl"
     if ((l != want_line)) {
 #line 226 "src/lsp/hints.vl"
@@ -87459,9 +87541,9 @@ int32_t lsp_find_ident_end_col(const char* text, int32_t want_line, const char* 
     for (int32_t it = 0; ((((le < tlen) && (text[le] != ((uint8_t)('\n')))) && (text[le] != ((uint8_t)('\r'))))); it++) {
 #line 229 "src/lsp/hints.vl"
         le += 1;
-        __loop_cont_1033: __attribute__((unused));
+        __loop_cont_1034: __attribute__((unused));
     }
-    __loop_break_1033: __attribute__((unused));
+    __loop_break_1034: __attribute__((unused));
 #line 230 "src/lsp/hints.vl"
     size_t c = ls;
 #line 231 "src/lsp/hints.vl"
@@ -87477,13 +87559,13 @@ int32_t lsp_find_ident_end_col(const char* text, int32_t want_line, const char* 
 #line 235 "src/lsp/hints.vl"
                 hit = false;
 #line 235 "src/lsp/hints.vl"
-                goto __loop_break_1035;
+                goto __loop_break_1036;
             }
 #line 236 "src/lsp/hints.vl"
             k += 1;
-            __loop_cont_1035: __attribute__((unused));
+            __loop_cont_1036: __attribute__((unused));
         }
-        __loop_break_1035: __attribute__((unused));
+        __loop_break_1036: __attribute__((unused));
 #line 238 "src/lsp/hints.vl"
         if (hit) {
 #line 239 "src/lsp/hints.vl"
@@ -87498,9 +87580,9 @@ int32_t lsp_find_ident_end_col(const char* text, int32_t want_line, const char* 
         }
 #line 243 "src/lsp/hints.vl"
         c += 1;
-        __loop_cont_1034: __attribute__((unused));
+        __loop_cont_1035: __attribute__((unused));
     }
-    __loop_break_1034: __attribute__((unused));
+    __loop_break_1035: __attribute__((unused));
 #line 245 "src/lsp/hints.vl"
     return (-1);
 }
@@ -87586,9 +87668,9 @@ void lsp_emit_inlay_stmt(StringBuilder* sb, LspServerState* state, ProgramNode* 
             lsp_emit_inlay_stmt(sb, state, prog, act_decl, text, cur, min_l, max_l, is_first);
 #line 284 "src/lsp/hints.vl"
             cur = cur->next;
-            __loop_cont_1036: __attribute__((unused));
+            __loop_cont_1037: __attribute__((unused));
         }
-        __loop_break_1036: __attribute__((unused));
+        __loop_break_1037: __attribute__((unused));
     } else
 #line 285 "src/lsp/hints.vl"
     if ((s->kind == STMT_IF)) {
@@ -87700,9 +87782,9 @@ void lsp_handle_inlay_hint(LspServerState* state, JsonValue* id_node, JsonValue*
                     }
 #line 332 "src/lsp/hints.vl"
                     cur = cur->next;
-                    __loop_cont_1037: __attribute__((unused));
+                    __loop_cont_1038: __attribute__((unused));
                 }
-                __loop_break_1037: __attribute__((unused));
+                __loop_break_1038: __attribute__((unused));
             }
         }
 #line 336 "src/lsp/hints.vl"
@@ -87831,13 +87913,13 @@ void lsp_handle_semantic_tokens(LspServerState* state, JsonValue* id_node, JsonV
 #line 55 "src/lsp/semantic_tokens.vl"
                         has_nl = true;
 #line 55 "src/lsp/semantic_tokens.vl"
-                        goto __loop_break_1039;
+                        goto __loop_break_1040;
                     }
 #line 56 "src/lsp/semantic_tokens.vl"
                     k += 1;
-                    __loop_cont_1039: __attribute__((unused));
+                    __loop_cont_1040: __attribute__((unused));
                 }
-                __loop_break_1039: __attribute__((unused));
+                __loop_break_1040: __attribute__((unused));
 #line 58 "src/lsp/semantic_tokens.vl"
                 if ((!has_nl)) {
 #line 58 "src/lsp/semantic_tokens.vl"
@@ -87984,9 +88066,9 @@ void lsp_handle_semantic_tokens(LspServerState* state, JsonValue* id_node, JsonV
             }
 #line 104 "src/lsp/semantic_tokens.vl"
             ti += 1;
-            __loop_cont_1038: __attribute__((unused));
+            __loop_cont_1039: __attribute__((unused));
         }
-        __loop_break_1038: __attribute__((unused));
+        __loop_break_1039: __attribute__((unused));
 #line 106 "src/lsp/semantic_tokens.vl"
         diag_collector_stop();
 #line 107 "src/lsp/semantic_tokens.vl"
@@ -88573,7 +88655,7 @@ int32_t handle_lsp_command(void) {
 #line 325 "src/lsp/server.vl"
         if ((msg == NULL)) {
 #line 326 "src/lsp/server.vl"
-            goto __loop_break_1040;
+            goto __loop_break_1041;
         }
 #line 328 "src/lsp/server.vl"
         bool should_exit = lsp_dispatch_message((&(state)), msg);
@@ -88585,11 +88667,11 @@ int32_t handle_lsp_command(void) {
 #line 332 "src/lsp/server.vl"
         if (should_exit) {
 #line 333 "src/lsp/server.vl"
-            goto __loop_break_1040;
+            goto __loop_break_1041;
         }
-        __loop_cont_1040: __attribute__((unused));
+        __loop_cont_1041: __attribute__((unused));
     }
-    __loop_break_1040: __attribute__((unused));
+    __loop_break_1041: __attribute__((unused));
 #line 337 "src/lsp/server.vl"
     if ((line_buf != NULL)) {
 #line 338 "src/lsp/server.vl"
@@ -88615,9 +88697,9 @@ int32_t handle_lsp_command(void) {
         velo_heap_free((void*)(((uint8_t*)(cur))));
 #line 352 "src/lsp/server.vl"
         cur = nxt;
-        __loop_cont_1041: __attribute__((unused));
+        __loop_cont_1042: __attribute__((unused));
     }
-    __loop_break_1041: __attribute__((unused));
+    __loop_break_1042: __attribute__((unused));
 #line 354 "src/lsp/server.vl"
     state.first_doc = NULL;
 #line 355 "src/lsp/server.vl"
@@ -88668,7 +88750,7 @@ ptrdiff_t read_repl_line(uint8_t* buf, size_t max_len) {
 #line 23 "src/tooling/repl.vl"
             if (velo_cmp_gt_u_s(idx, 0)) {
 #line 23 "src/tooling/repl.vl"
-                goto __loop_break_1042;
+                goto __loop_break_1043;
             }
 #line 24 "src/tooling/repl.vl"
             return (-1);
@@ -88676,7 +88758,7 @@ ptrdiff_t read_repl_line(uint8_t* buf, size_t max_len) {
 #line 26 "src/tooling/repl.vl"
         if ((ch == ((uint8_t)(10)))) {
 #line 27 "src/tooling/repl.vl"
-            goto __loop_break_1042;
+            goto __loop_break_1043;
         }
 #line 29 "src/tooling/repl.vl"
         if ((ch != ((uint8_t)(13)))) {
@@ -88685,9 +88767,9 @@ ptrdiff_t read_repl_line(uint8_t* buf, size_t max_len) {
 #line 31 "src/tooling/repl.vl"
             idx += 1;
         }
-        __loop_cont_1042: __attribute__((unused));
+        __loop_cont_1043: __attribute__((unused));
     }
-    __loop_break_1042: __attribute__((unused));
+    __loop_break_1043: __attribute__((unused));
 #line 34 "src/tooling/repl.vl"
     buf[idx] = ((uint8_t)(0));
 #line 35 "src/tooling/repl.vl"
@@ -88714,9 +88796,9 @@ const char* trim_repl_line(const char* s) {
     for (int32_t it = 0; (((start < len) && (((velo_cmp_eq_u_s(s[start], ' ') || velo_cmp_eq_u_s(s[start], '\t')) || velo_cmp_eq_u_s(s[start], '\r')) || velo_cmp_eq_u_s(s[start], '\n')))); it++) {
 #line 45 "src/tooling/repl.vl"
         start += 1;
-        __loop_cont_1043: __attribute__((unused));
+        __loop_cont_1044: __attribute__((unused));
     }
-    __loop_break_1043: __attribute__((unused));
+    __loop_break_1044: __attribute__((unused));
 #line 47 "src/tooling/repl.vl"
     if ((start >= len)) {
 #line 47 "src/tooling/repl.vl"
@@ -88728,9 +88810,9 @@ const char* trim_repl_line(const char* s) {
     for (int32_t it = 0; (((end > start) && (((velo_cmp_eq_u_s(s[(end - 1)], ' ') || velo_cmp_eq_u_s(s[(end - 1)], '\t')) || velo_cmp_eq_u_s(s[(end - 1)], '\r')) || velo_cmp_eq_u_s(s[(end - 1)], '\n')))); it++) {
 #line 50 "src/tooling/repl.vl"
         end -= 1;
-        __loop_cont_1044: __attribute__((unused));
+        __loop_cont_1045: __attribute__((unused));
     }
-    __loop_break_1044: __attribute__((unused));
+    __loop_break_1045: __attribute__((unused));
 #line 52 "src/tooling/repl.vl"
     return copy_slice_to_string(s, start, (end - start));
 }
@@ -88762,9 +88844,9 @@ bool starts_with_keyword(const char* s, const char* kw) {
         }
 #line 64 "src/tooling/repl.vl"
         i += 1;
-        __loop_cont_1045: __attribute__((unused));
+        __loop_cont_1046: __attribute__((unused));
     }
-    __loop_break_1045: __attribute__((unused));
+    __loop_break_1046: __attribute__((unused));
 #line 66 "src/tooling/repl.vl"
     return true;
 }
@@ -88819,9 +88901,9 @@ bool contains_assignment_op(const char* s) {
         }
 #line 95 "src/tooling/repl.vl"
         i += 1;
-        __loop_cont_1046: __attribute__((unused));
+        __loop_cont_1047: __attribute__((unused));
     }
-    __loop_break_1046: __attribute__((unused));
+    __loop_break_1047: __attribute__((unused));
 #line 97 "src/tooling/repl.vl"
     return false;
 }
@@ -88924,9 +89006,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
         }
 #line 145 "src/tooling/repl.vl"
         i += 1;
-        __loop_cont_1047: __attribute__((unused));
+        __loop_cont_1048: __attribute__((unused));
     }
-    __loop_break_1047: __attribute__((unused));
+    __loop_break_1048: __attribute__((unused));
 #line 148 "src/tooling/repl.vl"
     const char* opt_flags = resolve_opt_flags(debug_mode, release_mode, opt_level);
 #line 149 "src/tooling/repl.vl"
@@ -88962,7 +89044,7 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 170 "src/tooling/repl.vl"
             println_str("Goodbye!");
 #line 171 "src/tooling/repl.vl"
-            goto __loop_break_1048;
+            goto __loop_break_1049;
         }
 #line 174 "src/tooling/repl.vl"
         const char* raw_line = ((const char*)(line_buf));
@@ -88971,14 +89053,14 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 176 "src/tooling/repl.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(trimmed)), 0)) {
 #line 177 "src/tooling/repl.vl"
-            goto __loop_cont_1048;
+            goto __loop_cont_1049;
         }
 #line 180 "src/tooling/repl.vl"
         if (((((((((trimmed != NULL && ":quit" != NULL) ? (strcmp(trimmed, ":quit") == 0) : (trimmed == ":quit")) || ((trimmed != NULL && ":exit" != NULL) ? (strcmp(trimmed, ":exit") == 0) : (trimmed == ":exit"))) || ((trimmed != NULL && ":q" != NULL) ? (strcmp(trimmed, ":q") == 0) : (trimmed == ":q"))) || ((trimmed != NULL && "quit" != NULL) ? (strcmp(trimmed, "quit") == 0) : (trimmed == "quit"))) || ((trimmed != NULL && "exit" != NULL) ? (strcmp(trimmed, "exit") == 0) : (trimmed == "exit"))) || ((trimmed != NULL && "quit()" != NULL) ? (strcmp(trimmed, "quit()") == 0) : (trimmed == "quit()"))) || ((trimmed != NULL && "exit()" != NULL) ? (strcmp(trimmed, "exit()") == 0) : (trimmed == "exit()")))) {
 #line 181 "src/tooling/repl.vl"
             println_str("Goodbye!");
 #line 182 "src/tooling/repl.vl"
-            goto __loop_break_1048;
+            goto __loop_break_1049;
         }
 #line 185 "src/tooling/repl.vl"
         if (((trimmed != NULL && ":help" != NULL) ? (strcmp(trimmed, ":help") == 0) : (trimmed == ":help"))) {
@@ -88993,7 +89075,7 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 190 "src/tooling/repl.vl"
             println_str("  :quit, :q      Exit the REPL");
 #line 191 "src/tooling/repl.vl"
-            goto __loop_cont_1048;
+            goto __loop_cont_1049;
         }
 #line 194 "src/tooling/repl.vl"
         if (((trimmed != NULL && ":reset" != NULL) ? (strcmp(trimmed, ":reset") == 0) : (trimmed == ":reset"))) {
@@ -89004,7 +89086,7 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
 #line 197 "src/tooling/repl.vl"
             println_str("[Velo REPL] Session reset.");
 #line 198 "src/tooling/repl.vl"
-            goto __loop_cont_1048;
+            goto __loop_cont_1049;
         }
 #line 201 "src/tooling/repl.vl"
         if (((trimmed != NULL && ":vars" != NULL) ? (strcmp(trimmed, ":vars") == 0) : (trimmed == ":vars"))) {
@@ -89025,9 +89107,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                         println_str(velo_str_format("  %s", (const char*)(session_imports[ii])));
 #line 210 "src/tooling/repl.vl"
                         ii += 1;
-                        __loop_cont_1049: __attribute__((unused));
+                        __loop_cont_1050: __attribute__((unused));
                     }
-                    __loop_break_1049: __attribute__((unused));
+                    __loop_break_1050: __attribute__((unused));
                 }
 #line 213 "src/tooling/repl.vl"
                 if (velo_cmp_gt_u_s(session_stmts_count, 0)) {
@@ -89043,20 +89125,20 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                         println_str(velo_str_format("  %llu: %s", (unsigned long long)(num), (const char*)(session_stmts[si])));
 #line 219 "src/tooling/repl.vl"
                         si += 1;
-                        __loop_cont_1050: __attribute__((unused));
+                        __loop_cont_1051: __attribute__((unused));
                     }
-                    __loop_break_1050: __attribute__((unused));
+                    __loop_break_1051: __attribute__((unused));
                 }
             }
 #line 223 "src/tooling/repl.vl"
-            goto __loop_cont_1048;
+            goto __loop_cont_1049;
         }
 #line 226 "src/tooling/repl.vl"
         if (velo_cmp_eq_u_s(trimmed[0], ':')) {
 #line 227 "src/tooling/repl.vl"
             println_str(velo_str_format("Unknown REPL command '%s'. Type ':help' for available commands.", (const char*)(trimmed)));
 #line 228 "src/tooling/repl.vl"
-            goto __loop_cont_1048;
+            goto __loop_cont_1049;
         }
 #line 232 "src/tooling/repl.vl"
         StringBuilder sb = create_sb(2048);
@@ -89078,9 +89160,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
             sb_append_char((&(sb)), '\n');
 #line 242 "src/tooling/repl.vl"
             ii += 1;
-            __loop_cont_1051: __attribute__((unused));
+            __loop_cont_1052: __attribute__((unused));
         }
-        __loop_break_1051: __attribute__((unused));
+        __loop_break_1052: __attribute__((unused));
 #line 244 "src/tooling/repl.vl"
         sb_append_char((&(sb)), '\n');
 #line 246 "src/tooling/repl.vl"
@@ -89104,9 +89186,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                 sb_append_char((&(sb)), '\n');
 #line 256 "src/tooling/repl.vl"
                 si += 1;
-                __loop_cont_1052: __attribute__((unused));
+                __loop_cont_1053: __attribute__((unused));
             }
-            __loop_break_1052: __attribute__((unused));
+            __loop_break_1053: __attribute__((unused));
 #line 258 "src/tooling/repl.vl"
             if (is_statement(trimmed)) {
 #line 259 "src/tooling/repl.vl"
@@ -89168,9 +89250,9 @@ int32_t start_repl(int32_t argc, const char** argv, bool unsafe_index, bool no_l
                 }
             }
         }
-        __loop_cont_1048: __attribute__((unused));
+        __loop_cont_1049: __attribute__((unused));
     }
-    __loop_break_1048: __attribute__((unused));
+    __loop_break_1049: __attribute__((unused));
 #line 295 "src/tooling/repl.vl"
     return 0;
 }
@@ -89273,9 +89355,9 @@ g_velo_os_argv = argv;
         }
 #line 50 "src/main.vl"
         si += 1;
-        __loop_cont_1053: __attribute__((unused));
+        __loop_cont_1054: __attribute__((unused));
     }
-    __loop_break_1053: __attribute__((unused));
+    __loop_break_1054: __attribute__((unused));
 #line 52 "src/main.vl"
     if (json_requested) {
 #line 52 "src/main.vl"
@@ -89374,9 +89456,9 @@ g_velo_os_argv = argv;
             }
 #line 107 "src/main.vl"
             i += 1;
-            __loop_cont_1054: __attribute__((unused));
+            __loop_cont_1055: __attribute__((unused));
         }
-        __loop_break_1054: __attribute__((unused));
+        __loop_break_1055: __attribute__((unused));
 #line 109 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 110 "src/main.vl"
@@ -89483,9 +89565,9 @@ g_velo_os_argv = argv;
             }
 #line 163 "src/main.vl"
             i += 1;
-            __loop_cont_1055: __attribute__((unused));
+            __loop_cont_1056: __attribute__((unused));
         }
-        __loop_break_1055: __attribute__((unused));
+        __loop_break_1056: __attribute__((unused));
 #line 165 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 166 "src/main.vl"
@@ -89574,9 +89656,9 @@ g_velo_os_argv = argv;
             }
 #line 211 "src/main.vl"
             i += 1;
-            __loop_cont_1056: __attribute__((unused));
+            __loop_cont_1057: __attribute__((unused));
         }
-        __loop_break_1056: __attribute__((unused));
+        __loop_break_1057: __attribute__((unused));
 #line 213 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(source_file)), 0)) {
 #line 214 "src/main.vl"
@@ -89759,9 +89841,9 @@ g_velo_os_argv = argv;
             }
 #line 261 "src/main.vl"
             i += 1;
-            __loop_cont_1057: __attribute__((unused));
+            __loop_cont_1058: __attribute__((unused));
         }
-        __loop_break_1057: __attribute__((unused));
+        __loop_break_1058: __attribute__((unused));
 #line 263 "src/main.vl"
         if (velo_cmp_eq_u_s(((usize)strlen(target_path)), 0)) {
 #line 263 "src/main.vl"
