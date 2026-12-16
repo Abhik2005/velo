@@ -218,8 +218,8 @@ act lsp_search_symbol_in_file(state: @LspServerState, file_path: string, target_
                             mut sub_path: string = null
                             if is_std_module(sub_rel) {
                                 sub_path = resolve_std_module_path(file_dir, sub_rel)
-                            } else {
-                                sub_path = path_join_str(file_dir, sub_rel)
+                            } else if !lsp_is_sys_module(sub_rel) {
+                                sub_path = resolve_local_or_pkg_import(file_dir, sub_rel)
                             }
                             if sub_path != null and fs_exists(sub_path) {
                                 if lsp_search_symbol_in_file(state, sub_path, target_name, depth + 1, out_line, out_col, out_len, out_found_path) {
@@ -339,7 +339,7 @@ act lsp_send_definition_result(id_node: @JsonValue, state: @LspServerState, uri:
                             if is_std_module(mod_path) {
                                 resolved_file = resolve_std_module_path(dir, mod_path)
                             } else if !lsp_is_sys_module(mod_path) {
-                                resolved_file = path_join_str(dir, mod_path)
+                                resolved_file = resolve_local_or_pkg_import(dir, mod_path)
                             }
                             if str.len(resolved_file) > 0 and fs_exists(resolved_file) {
                                 mut imp_line: i32 = 0

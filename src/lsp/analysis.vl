@@ -186,11 +186,16 @@ act lsp_analyze_document(uri: string, text: string, version: i32) {
                         if cur.kind == DECL_USE {
                             let mod_path = cur.module_path
                             if !is_intrinsic_namespace(mod_path) {
-                                mut resolved = path_join_str(dir, mod_path)
+                                mut resolved = resolve_local_or_pkg_import(dir, mod_path)
                                 if is_std_module(mod_path) {
                                     resolved = resolve_std_module_path(dir, mod_path)
                                 }
-                                load_file_and_deps(@d, resolved)
+                                let resolved_target = resolve_platform_source_path(resolved)
+                                if fs_exists(resolved_target) {
+                                    load_file_and_deps(@d, resolved)
+                                } else {
+                                    report_error(file_path, cur.line, cur.col, "[VELO-E0001] Imported module not found: {mod_path}")
+                                }
                             }
                         }
                         cur = cur.next

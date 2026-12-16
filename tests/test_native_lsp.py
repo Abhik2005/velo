@@ -710,3 +710,82 @@ def test_native_lsp_eof_disconnect():
     proc.stdin.close()
     proc.wait(timeout=5)
     assert proc.returncode == 0
+
+
+def test_native_lsp_pkg_dep_resolution_and_definition(tmp_path):
+    """Verify native LSP resolves velo.pkg dependencies for diagnostics, go-to-def, and missing-module errors."""
+    dep_dir = tmp_path / "dep_pkg"
+    (dep_dir / "src").mkdir(parents=True)
+    (dep_dir / "velo.pkg").write_text(
+        'pkg {\n    name: "dep_pkg"\n    version: "0.1.0"\n    entry: "src/lib.vl"\n}\n',
+        encoding="utf-8",
+    )
+    dep_lib = dep_dir / "src" / "lib.vl"
+    dep_lib.write_text("use std.mem\nuse std.str\n\nact dep_helper() -> i32 {\n    return 7\n}\n", encoding="utf-8")
+
+    app_dir = tmp_path / "app"
+    (app_dir / "src").mkdir(parents=True)
+    (app_dir / "velo.pkg").write_text(
+        'pkg {\n    name: "app"\n    version: "0.1.0"\n    entry: "src/main.vl"\n}\ndeps {\n    dep_pkg: local "../dep_pkg"\n}\n',
+        encoding="utf-8",
+    )
+    app_main = app_dir / "src" / "main.vl"
+    main_code = "use std.io\nuse dep_pkg\n\nact main() -> i32 {\n    return dep_helper()\n}\n"
+    app_main.write_text(main_code, encoding="utf-8")
+
+    proc = spawn_native_lsp()
+    try:
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        init_res = recv_lsp_msg(proc)
+        assert init_res["id"] == 1
+
+        uri = app_main.resolve().as_uri()
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0",
+            "method": "textDocument/didOpen",
+            "params": {
+                "textDocument": {"uri": uri, "languageId": "velo", "version": 1, "text": main_code}
+            },
+        })
+        diag_open = recv_lsp_msg(proc)
+        assert diag_open is not None, "Expected publishDiagnostics without stdout corruption"
+        assert diag_open["method"] == "textDocument/publishDiagnostics"
+        assert diag_open["params"]["diagnostics"] == []
+
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/definition",
+            "params": {"textDocument": {"uri": uri}, "position": {"line": 4, "character": 12}},
+        })
+        def_res = recv_lsp_msg(proc)
+        assert def_res is not None
+        assert def_res["id"] == 2
+        assert def_res["result"] is not None
+        assert def_res["result"]["uri"].lower() == dep_lib.resolve().as_uri().lower()
+        assert def_res["result"]["range"]["start"]["line"] == 3
+
+        broken_code = "use missing_pkg_xyz\n\nact main() -> i32 {\n    return 0\n}\n"
+        send_lsp_msg(proc, {
+            "jsonrpc": "2.0",
+            "method": "textDocument/didChange",
+            "params": {
+                "textDocument": {"uri": uri, "version": 2},
+                "contentChanges": [{"text": broken_code}],
+            },
+        })
+        diag_err = recv_lsp_msg(proc)
+        assert diag_err is not None, "Missing import must report LSP diagnostic without corrupting stdout"
+        assert diag_err["method"] == "textDocument/publishDiagnostics"
+        diags = diag_err["params"]["diagnostics"]
+        assert any(d.get("code") == "VELO-E0001" and d["range"]["start"]["line"] == 0 for d in diags)
+
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "id": 3, "method": "shutdown"})
+        recv_lsp_msg(proc)
+        send_lsp_msg(proc, {"jsonrpc": "2.0", "method": "exit"})
+        proc.stdin.close()
+        proc.wait(timeout=5)
+        assert proc.returncode == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()

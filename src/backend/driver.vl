@@ -38,6 +38,7 @@ use "pkg_dep_import.vl"
 // Linked list tracking visited files to prevent circular or duplicate module parsing.
 data VisitedFile {
     path: string
+    canon_path: string
     next: @VisitedFile
 }
 
@@ -64,11 +65,10 @@ act init_driver(d: @CompilerDriver) {
 
 // Checks if a module path has already been parsed.
 act is_file_visited(d: @CompilerDriver, path: string) -> bool {
+    let key = driver_canonical_visit_key(path)
     mut cur = d.first_visited
     loop cur != null {
-        if cur.path == path {
-            return true
-        }
+        if cur.canon_path == key { return true }
         cur = cur.next
     }
     return false
@@ -77,9 +77,8 @@ act is_file_visited(d: @CompilerDriver, path: string) -> bool {
 // Marks a module path as visited.
 act mark_file_visited(d: @CompilerDriver, path: string) {
     mut vf: @VisitedFile = mem.alloc(@VisitedFile, 1)
-    vf.path = path
-    vf.next = d.first_visited
-    d.first_visited = vf
+    vf.path = path; vf.canon_path = driver_canonical_visit_key(path)
+    vf.next = d.first_visited; d.first_visited = vf
 }
 
 // Returns true if the compile target is Windows.
@@ -243,14 +242,14 @@ act load_file_and_deps_ex(d: @CompilerDriver, raw_path: string, is_std: bool) {
     mark_file_visited(d, file_path)
 
     if not fs_exists(file_path) {
-        println_str("[Velo Error] Source file does not exist: {file_path}")
+        if g_diag_collector_active { report_error(file_path, 1, 1, "[VELO-E0001] Source file does not exist: {file_path}") } else { println_str("[Velo Error] Source file does not exist: {file_path}") }
         d.error_count += 1
         return
     }
 
     let source = fs_read_to_str(file_path)
     if source == null {
-        println_str("[Velo Error] Failed to read source file: {file_path}")
+        if g_diag_collector_active { report_error(file_path, 1, 1, "[VELO-E0001] Failed to read source file: {file_path}") } else { println_str("[Velo Error] Failed to read source file: {file_path}") }
         d.error_count += 1
         return
     }

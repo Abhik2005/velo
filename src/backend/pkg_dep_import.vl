@@ -151,3 +151,36 @@ act resolve_local_or_pkg_import(dir: string, mod_path: string) -> string {
     }
     return rel
 }
+
+extern act velo_host_getcwd() -> string
+
+// Returns an ASCII-lowercased copy of `s` for case-insensitive Windows host paths.
+act pkg_ascii_lower_str(s: string) -> string {
+    if s == null { return "" }
+    let n = str.len(s)
+    mut buf: @u8 = mem.alloc(@u8, n + 1)
+    mut i: usize = 0
+    loop i < n {
+        let b = s[i]
+        buf[i] = if b >= 65 and b <= 90 { (b + 32) as u8 } else { b }
+        i += 1
+    }
+    buf[n] = 0 as u8
+    return buf as string
+}
+
+// Canonicalizes a path for visited-module deduplication across relative and absolute imports.
+act driver_canonical_visit_key(raw_path: string) -> string {
+    if raw_path == null or str.len(raw_path) == 0 { return "" }
+    mut norm = path_normalize_str(raw_path)
+    if not path_is_abs_str(norm) {
+        let cwd = velo_host_getcwd()
+        if cwd != null and str.len(cwd) > 0 {
+            norm = path_normalize_str(path_join_str(cwd, norm))
+        }
+    }
+    if velo_host_platform() == PLATFORM_WINDOWS {
+        return pkg_ascii_lower_str(norm)
+    }
+    return norm
+}

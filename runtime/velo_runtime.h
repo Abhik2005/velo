@@ -1511,6 +1511,16 @@ static inline const char* velo_host_exe_path(void) {
 #endif
 }
 
+// Returns the process current working directory in a static buffer (or "" on failure).
+static inline const char* velo_host_getcwd(void) {
+    static char buf[4096];
+#if defined(_WIN32)
+    return (_getcwd(buf, (int)sizeof(buf)) != NULL) ? buf : "";
+#else
+    return (getcwd(buf, sizeof(buf)) != NULL) ? buf : "";
+#endif
+}
+
 
 
 

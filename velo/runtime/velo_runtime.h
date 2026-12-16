@@ -1511,6 +1511,16 @@ static inline const char* velo_host_exe_path(void) {
 #endif
 }
 
+// Returns the process current working directory in a static buffer (or "" on failure).
+static inline const char* velo_host_getcwd(void) {
+    static char buf[4096];
+#if defined(_WIN32)
+    return (_getcwd(buf, (int)sizeof(buf)) != NULL) ? buf : "";
+#else
+    return (getcwd(buf, sizeof(buf)) != NULL) ? buf : "";
+#endif
+}
+
 
 
 
@@ -3945,6 +3955,56 @@ static inline size_t velo_arr_idx(int64_t idx, size_t len) {
         velo_arr_oob(idx, len);
     }
     return (size_t)idx;
+}
+
+static inline void velo_panic_outcome_str(const char* file, int line, int col, const char* msg, const char* err_str) {
+    if (err_str && err_str[0] != '\0') {
+        fprintf(stderr, "[Velo Panic] %s: %s (at %s:%d:%d)\n",
+                msg ? msg : "Outcome unwrap failed", err_str, file ? file : "<unknown>", line, col);
+    } else {
+        fprintf(stderr, "[Velo Panic] %s (at %s:%d:%d)\n",
+                msg ? msg : "Outcome unwrap failed", file ? file : "<unknown>", line, col);
+    }
+    exit(1);
+}
+
+static inline void velo_panic_outcome_i64(const char* file, int line, int col, const char* msg, int64_t code) {
+    fprintf(stderr, "[Velo Panic] %s: error code %lld (at %s:%d:%d)\n",
+            msg ? msg : "Outcome unwrap failed", (long long)code, file ? file : "<unknown>", line, col);
+    exit(1);
+}
+
+static inline void velo_enable_vt_color(void) {
+#if defined(_WIN32) && !defined(ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+    __declspec(dllimport) int __stdcall GetConsoleMode(void* hConsoleHandle, unsigned long* lpMode);
+    __declspec(dllimport) int __stdcall SetConsoleMode(void* hConsoleHandle, unsigned long dwMode);
+    intptr_t h = _get_osfhandle(VELO_FILENO_(stdout));
+    if (h != -1 && h != -2) {
+        unsigned long mode = 0;
+        if (GetConsoleMode((void*)h, &mode)) {
+            SetConsoleMode((void*)h, mode | 0x0004UL);
+        }
+    }
+#endif
+}
+
+static inline int velo_diag_should_color(void) {
+    const char* nc = getenv("NO_COLOR");
+    if (nc && nc[0] != '\0') return 0;
+    const char* fc = getenv("FORCE_COLOR");
+    if (fc && fc[0] != '\0' && fc[0] != '0') {
+        velo_enable_vt_color();
+        return 1;
+    }
+#ifdef _WIN32
+    if (_isatty(VELO_FILENO_(stdout))) {
+        velo_enable_vt_color();
+        return 1;
+    }
+    return 0;
+#else
+    return isatty(VELO_FILENO_(stdout)) ? 1 : 0;
+#endif
 }
 
 #endif // VELO_RUNTIME_H
