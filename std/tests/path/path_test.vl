@@ -5,6 +5,7 @@ use "../../mem/heap.vl"
 use "../../str/slice.vl"
 use "../../str/builder.vl"
 use "../../path/path.vl"
+use "../../os/env.vl"
 
 use sys.io
 
@@ -202,10 +203,16 @@ act test_path_normalize() -> bool {
     }
     heap_free(n7 as @u8)
 
-    // Native conversion
+    // Native conversion: backslashes on Windows, unchanged on POSIX
     let nat = path_to_native_str("a/b/c")
-    if !slice_eq_str(slice_from_str(nat), "a\\b\\c") {
-        heap_free(nat as @u8); return false
+    if os_is_windows() {
+        if !slice_eq_str(slice_from_str(nat), "a\\b\\c") {
+            heap_free(nat as @u8); return false
+        }
+    } else {
+        if !slice_eq_str(slice_from_str(nat), "a/b/c") {
+            heap_free(nat as @u8); return false
+        }
     }
     heap_free(nat as @u8)
 

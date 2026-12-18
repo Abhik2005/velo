@@ -1051,6 +1051,7 @@ extern uint8_t* VirtualAlloc(uint8_t* lpAddress, size_t dwSize, uint32_t flAlloc
 extern int32_t VirtualFree(uint8_t* lpAddress, size_t dwSize, uint32_t dwFreeType);
 #endif
 extern int32_t atexit(velo_act_to_void func);
+extern const char* velo_host_platform(void);
 extern bool velo_fs_stat_into(const char* path, int64_t* out);
 extern bool velo_fs_create_dir(const char* path);
 extern bool velo_fs_remove_dir(const char* path);
@@ -1142,9 +1143,9 @@ HeapHeader* g_heap_first = NULL;
 size_t g_heap_total_capacity = 0;
 #line 21 "std/mem/heap.vl"
 size_t g_heap_allocated_bytes = 0;
-#line 11 "std/path/path.vl"
+#line 16 "std/path/path.vl"
 uint8_t PATH_SEP_POSIX = ((uint8_t)(47));
-#line 12 "std/path/path.vl"
+#line 17 "std/path/path.vl"
 uint8_t PATH_SEP_WIN = ((uint8_t)(92));
 #line 24 "std/fs/dir.vl"
 size_t DIR_INVALID_HANDLE = ((size_t)((0 - 1)));
@@ -8266,75 +8267,75 @@ size_t heap_total_capacity(void) {
     return g_heap_total_capacity;
 }
 
-#line 15 "std/path/path.vl"
+#line 20 "std/path/path.vl"
 bool path_is_sep(uint8_t c) {
-#line 16 "std/path/path.vl"
+#line 21 "std/path/path.vl"
     return ((c == PATH_SEP_POSIX) || (c == PATH_SEP_WIN));
 }
 
-#line 20 "std/path/path.vl"
+#line 25 "std/path/path.vl"
 bool path_is_alpha(uint8_t c) {
-#line 21 "std/path/path.vl"
+#line 26 "std/path/path.vl"
     return (((c >= ((uint8_t)(65))) && (c <= ((uint8_t)(90)))) || ((c >= ((uint8_t)(97))) && (c <= ((uint8_t)(122)))));
 }
 
-#line 25 "std/path/path.vl"
+#line 30 "std/path/path.vl"
 bool path_has_drive(StrSlice p) {
-#line 26 "std/path/path.vl"
+#line 31 "std/path/path.vl"
     if ((velo_cmp_lt_u_s(p.len, 2) || (p.ptr == NULL))) {
-#line 26 "std/path/path.vl"
+#line 31 "std/path/path.vl"
         return false;
     }
-#line 27 "std/path/path.vl"
+#line 32 "std/path/path.vl"
     return (path_is_alpha(p.ptr[0]) && (p.ptr[1] == ((uint8_t)(58))));
 }
 
-#line 31 "std/path/path.vl"
+#line 36 "std/path/path.vl"
 size_t path_drive_len(StrSlice p) {
-#line 32 "std/path/path.vl"
+#line 37 "std/path/path.vl"
     if (path_has_drive(p)) {
-#line 32 "std/path/path.vl"
+#line 37 "std/path/path.vl"
         return 2;
     }
-#line 33 "std/path/path.vl"
+#line 38 "std/path/path.vl"
     return 0;
 }
 
-#line 37 "std/path/path.vl"
+#line 42 "std/path/path.vl"
 bool path_is_abs(StrSlice p) {
-#line 38 "std/path/path.vl"
+#line 43 "std/path/path.vl"
     if ((velo_cmp_eq_u_s(p.len, 0) || (p.ptr == NULL))) {
-#line 38 "std/path/path.vl"
+#line 43 "std/path/path.vl"
         return false;
     }
-#line 39 "std/path/path.vl"
+#line 44 "std/path/path.vl"
     if (path_is_sep(p.ptr[0])) {
-#line 39 "std/path/path.vl"
+#line 44 "std/path/path.vl"
         return true;
     }
-#line 40 "std/path/path.vl"
+#line 45 "std/path/path.vl"
     size_t dlen = path_drive_len(p);
-#line 41 "std/path/path.vl"
+#line 46 "std/path/path.vl"
     if (((velo_cmp_gt_u_s(dlen, 0) && (p.len > dlen)) && path_is_sep(p.ptr[dlen]))) {
-#line 41 "std/path/path.vl"
+#line 46 "std/path/path.vl"
         return true;
     }
-#line 42 "std/path/path.vl"
+#line 47 "std/path/path.vl"
     return false;
 }
 
-#line 47 "std/path/path.vl"
+#line 52 "std/path/path.vl"
 StrSlice path_basename(StrSlice p) {
-#line 48 "std/path/path.vl"
+#line 53 "std/path/path.vl"
     if (slice_is_empty(p)) {
-#line 48 "std/path/path.vl"
+#line 53 "std/path/path.vl"
         return p;
     }
-#line 50 "std/path/path.vl"
+#line 55 "std/path/path.vl"
     size_t end = p.len;
-#line 51 "std/path/path.vl"
+#line 56 "std/path/path.vl"
     for (int32_t it = 0; ((velo_cmp_gt_u_s(end, 0) && path_is_sep(p.ptr[(end - 1)]))); it++) {
-#line 52 "std/path/path.vl"
+#line 57 "std/path/path.vl"
         end -= 1;
 #if defined(__GNUC__) || defined(__clang__)
         __loop_cont_58: __attribute__((unused));
@@ -8347,18 +8348,18 @@ StrSlice path_basename(StrSlice p) {
 #else
     __loop_break_58: ;
 #endif
-#line 54 "std/path/path.vl"
+#line 59 "std/path/path.vl"
     if (velo_cmp_eq_u_s(end, 0)) {
-#line 56 "std/path/path.vl"
+#line 61 "std/path/path.vl"
         return slice_sub(p, 0, 1);
     }
-#line 58 "std/path/path.vl"
+#line 63 "std/path/path.vl"
     size_t dlen = path_drive_len(p);
-#line 59 "std/path/path.vl"
+#line 64 "std/path/path.vl"
     size_t start = end;
-#line 60 "std/path/path.vl"
+#line 65 "std/path/path.vl"
     for (int32_t it = 0; (((start > dlen) && (!path_is_sep(p.ptr[(start - 1)])))); it++) {
-#line 61 "std/path/path.vl"
+#line 66 "std/path/path.vl"
         start -= 1;
 #if defined(__GNUC__) || defined(__clang__)
         __loop_cont_59: __attribute__((unused));
@@ -8371,22 +8372,22 @@ StrSlice path_basename(StrSlice p) {
 #else
     __loop_break_59: ;
 #endif
-#line 63 "std/path/path.vl"
+#line 68 "std/path/path.vl"
     return slice_sub(p, start, end);
 }
 
-#line 68 "std/path/path.vl"
+#line 73 "std/path/path.vl"
 StrSlice path_dirname(StrSlice p) {
-#line 69 "std/path/path.vl"
+#line 74 "std/path/path.vl"
     if (slice_is_empty(p)) {
-#line 70 "std/path/path.vl"
+#line 75 "std/path/path.vl"
         return p;
     }
-#line 73 "std/path/path.vl"
+#line 78 "std/path/path.vl"
     size_t end = p.len;
-#line 74 "std/path/path.vl"
+#line 79 "std/path/path.vl"
     for (int32_t it = 0; ((velo_cmp_gt_u_s(end, 0) && path_is_sep(p.ptr[(end - 1)]))); it++) {
-#line 75 "std/path/path.vl"
+#line 80 "std/path/path.vl"
         end -= 1;
 #if defined(__GNUC__) || defined(__clang__)
         __loop_cont_60: __attribute__((unused));
@@ -8399,18 +8400,18 @@ StrSlice path_dirname(StrSlice p) {
 #else
     __loop_break_60: ;
 #endif
-#line 77 "std/path/path.vl"
+#line 82 "std/path/path.vl"
     if (velo_cmp_eq_u_s(end, 0)) {
-#line 78 "std/path/path.vl"
+#line 83 "std/path/path.vl"
         return slice_sub(p, 0, 1);
     }
-#line 80 "std/path/path.vl"
+#line 85 "std/path/path.vl"
     size_t dlen = path_drive_len(p);
-#line 81 "std/path/path.vl"
+#line 86 "std/path/path.vl"
     size_t i = end;
-#line 82 "std/path/path.vl"
+#line 87 "std/path/path.vl"
     for (int32_t it = 0; (((i > dlen) && (!path_is_sep(p.ptr[(i - 1)])))); it++) {
-#line 83 "std/path/path.vl"
+#line 88 "std/path/path.vl"
         i -= 1;
 #if defined(__GNUC__) || defined(__clang__)
         __loop_cont_61: __attribute__((unused));
@@ -8423,21 +8424,21 @@ StrSlice path_dirname(StrSlice p) {
 #else
     __loop_break_61: ;
 #endif
-#line 85 "std/path/path.vl"
+#line 90 "std/path/path.vl"
     if ((i == dlen)) {
-#line 86 "std/path/path.vl"
+#line 91 "std/path/path.vl"
         if (velo_cmp_gt_u_s(dlen, 0)) {
-#line 87 "std/path/path.vl"
+#line 92 "std/path/path.vl"
             return slice_sub(p, 0, dlen);
         }
-#line 89 "std/path/path.vl"
+#line 94 "std/path/path.vl"
         return slice_from_raw(NULL, 0);
     }
-#line 91 "std/path/path.vl"
+#line 96 "std/path/path.vl"
     size_t dir_end = (i - 1);
-#line 92 "std/path/path.vl"
+#line 97 "std/path/path.vl"
     for (int32_t it = 0; (((dir_end > dlen) && path_is_sep(p.ptr[(dir_end - 1)]))); it++) {
-#line 93 "std/path/path.vl"
+#line 98 "std/path/path.vl"
         dir_end -= 1;
 #if defined(__GNUC__) || defined(__clang__)
         __loop_cont_62: __attribute__((unused));
@@ -8450,34 +8451,34 @@ StrSlice path_dirname(StrSlice p) {
 #else
     __loop_break_62: ;
 #endif
-#line 95 "std/path/path.vl"
+#line 100 "std/path/path.vl"
     if (velo_cmp_eq_u_s(dir_end, 0)) {
-#line 96 "std/path/path.vl"
+#line 101 "std/path/path.vl"
         return slice_sub(p, 0, 1);
     }
-#line 98 "std/path/path.vl"
+#line 103 "std/path/path.vl"
     if (((dir_end == dlen) && path_is_sep(p.ptr[dlen]))) {
-#line 99 "std/path/path.vl"
+#line 104 "std/path/path.vl"
         return slice_sub(p, 0, (dlen + 1));
     }
-#line 101 "std/path/path.vl"
+#line 106 "std/path/path.vl"
     return slice_sub(p, 0, dir_end);
 }
 
-#line 106 "std/path/path.vl"
+#line 111 "std/path/path.vl"
 StrSlice path_extname(StrSlice p) {
-#line 107 "std/path/path.vl"
+#line 112 "std/path/path.vl"
     StrSlice base = path_basename(p);
-#line 108 "std/path/path.vl"
+#line 113 "std/path/path.vl"
     if (slice_is_empty(base)) {
-#line 109 "std/path/path.vl"
+#line 114 "std/path/path.vl"
         return base;
     }
-#line 111 "std/path/path.vl"
+#line 116 "std/path/path.vl"
     size_t i = base.len;
-#line 112 "std/path/path.vl"
+#line 117 "std/path/path.vl"
     for (int32_t it = 0; ((velo_cmp_gt_u_s(i, 0) && (base.ptr[(i - 1)] != ((uint8_t)(46))))); it++) {
-#line 113 "std/path/path.vl"
+#line 118 "std/path/path.vl"
         i -= 1;
 #if defined(__GNUC__) || defined(__clang__)
         __loop_cont_63: __attribute__((unused));
@@ -8490,216 +8491,216 @@ StrSlice path_extname(StrSlice p) {
 #else
     __loop_break_63: ;
 #endif
-#line 115 "std/path/path.vl"
+#line 120 "std/path/path.vl"
     if (velo_cmp_le_u_s(i, 1)) {
-#line 117 "std/path/path.vl"
+#line 122 "std/path/path.vl"
         return slice_from_raw(NULL, 0);
     }
-#line 119 "std/path/path.vl"
+#line 124 "std/path/path.vl"
     return slice_sub(base, (i - 1), base.len);
 }
 
-#line 123 "std/path/path.vl"
+#line 128 "std/path/path.vl"
 StrSlice path_stem(StrSlice p) {
-#line 124 "std/path/path.vl"
+#line 129 "std/path/path.vl"
     StrSlice base = path_basename(p);
-#line 125 "std/path/path.vl"
+#line 130 "std/path/path.vl"
     StrSlice ext = path_extname(p);
-#line 126 "std/path/path.vl"
+#line 131 "std/path/path.vl"
     if (velo_cmp_eq_u_s(ext.len, 0)) {
-#line 127 "std/path/path.vl"
+#line 132 "std/path/path.vl"
         return base;
     }
-#line 129 "std/path/path.vl"
+#line 134 "std/path/path.vl"
     return slice_sub(base, 0, (base.len - ext.len));
 }
 
-#line 133 "std/path/path.vl"
+#line 138 "std/path/path.vl"
 void path_join_into(StrSlice a, StrSlice b, StrBuilder* sb) {
-#line 134 "std/path/path.vl"
+#line 139 "std/path/path.vl"
     if ((sb == NULL)) {
-#line 134 "std/path/path.vl"
+#line 139 "std/path/path.vl"
         return;
     }
-#line 135 "std/path/path.vl"
+#line 140 "std/path/path.vl"
     if (slice_is_empty(a)) {
-#line 136 "std/path/path.vl"
+#line 141 "std/path/path.vl"
         if ((!slice_is_empty(b))) {
-#line 136 "std/path/path.vl"
+#line 141 "std/path/path.vl"
             sb_append_slice(sb, b);
         }
-#line 137 "std/path/path.vl"
+#line 142 "std/path/path.vl"
         return;
     }
-#line 139 "std/path/path.vl"
-    if (slice_is_empty(b)) {
-#line 140 "std/path/path.vl"
-        sb_append_slice(sb, a);
-#line 141 "std/path/path.vl"
-        return;
-    }
-#line 143 "std/path/path.vl"
-    if (path_is_abs(b)) {
 #line 144 "std/path/path.vl"
-        sb_reset(sb);
+    if (slice_is_empty(b)) {
 #line 145 "std/path/path.vl"
-        sb_append_slice(sb, b);
+        sb_append_slice(sb, a);
 #line 146 "std/path/path.vl"
         return;
     }
 #line 148 "std/path/path.vl"
-    sb_append_slice(sb, a);
+    if (path_is_abs(b)) {
 #line 149 "std/path/path.vl"
-    uint8_t last_c = slice_get(a, (a.len - 1));
+        sb_reset(sb);
 #line 150 "std/path/path.vl"
-    if ((!path_is_sep(last_c))) {
+        sb_append_slice(sb, b);
 #line 151 "std/path/path.vl"
-        sb_append_byte(sb, PATH_SEP_POSIX);
+        return;
     }
 #line 153 "std/path/path.vl"
+    sb_append_slice(sb, a);
+#line 154 "std/path/path.vl"
+    uint8_t last_c = slice_get(a, (a.len - 1));
+#line 155 "std/path/path.vl"
+    if ((!path_is_sep(last_c))) {
+#line 156 "std/path/path.vl"
+        sb_append_byte(sb, PATH_SEP_POSIX);
+    }
+#line 158 "std/path/path.vl"
     sb_append_slice(sb, b);
 }
 
-#line 157 "std/path/path.vl"
-void path_join3_into(StrSlice a, StrSlice b, StrSlice c, StrBuilder* sb) {
-#line 158 "std/path/path.vl"
-    path_join_into(a, b, sb);
-#line 159 "std/path/path.vl"
-    StrSlice cur = sb_to_slice(sb);
-#line 160 "std/path/path.vl"
-    Arena a_tmp = arena_init(4096);
-#line 161 "std/path/path.vl"
-    StrBuilder sb_tmp = sb_init((&(a_tmp)), ((cur.len + c.len) + 2));
 #line 162 "std/path/path.vl"
-    path_join_into(cur, c, (&(sb_tmp)));
+void path_join3_into(StrSlice a, StrSlice b, StrSlice c, StrBuilder* sb) {
 #line 163 "std/path/path.vl"
-    StrSlice res = sb_to_slice((&(sb_tmp)));
+    path_join_into(a, b, sb);
 #line 164 "std/path/path.vl"
-    sb_reset(sb);
+    StrSlice cur = sb_to_slice(sb);
 #line 165 "std/path/path.vl"
-    sb_append_slice(sb, res);
+    Arena a_tmp = arena_init(4096);
 #line 166 "std/path/path.vl"
+    StrBuilder sb_tmp = sb_init((&(a_tmp)), ((cur.len + c.len) + 2));
+#line 167 "std/path/path.vl"
+    path_join_into(cur, c, (&(sb_tmp)));
+#line 168 "std/path/path.vl"
+    StrSlice res = sb_to_slice((&(sb_tmp)));
+#line 169 "std/path/path.vl"
+    sb_reset(sb);
+#line 170 "std/path/path.vl"
+    sb_append_slice(sb, res);
+#line 171 "std/path/path.vl"
     arena_free((&(a_tmp)));
 }
 
-#line 170 "std/path/path.vl"
+#line 175 "std/path/path.vl"
 void path_normalize_into(StrSlice p, StrBuilder* sb) {
-#line 171 "std/path/path.vl"
+#line 176 "std/path/path.vl"
     if ((sb == NULL)) {
-#line 171 "std/path/path.vl"
-        return;
-    }
-#line 172 "std/path/path.vl"
-    if (slice_is_empty(p)) {
-#line 173 "std/path/path.vl"
-        sb_append_byte(sb, ((uint8_t)(46)));
-#line 174 "std/path/path.vl"
+#line 176 "std/path/path.vl"
         return;
     }
 #line 177 "std/path/path.vl"
-    size_t dlen = path_drive_len(p);
+    if (slice_is_empty(p)) {
 #line 178 "std/path/path.vl"
-    size_t scan_start = dlen;
+        sb_append_byte(sb, ((uint8_t)(46)));
 #line 179 "std/path/path.vl"
-    bool is_abs = false;
-#line 180 "std/path/path.vl"
-    if (((p.len > dlen) && path_is_sep(p.ptr[dlen]))) {
-#line 181 "std/path/path.vl"
-        is_abs = true;
+        return;
+    }
 #line 182 "std/path/path.vl"
+    size_t dlen = path_drive_len(p);
+#line 183 "std/path/path.vl"
+    size_t scan_start = dlen;
+#line 184 "std/path/path.vl"
+    bool is_abs = false;
+#line 185 "std/path/path.vl"
+    if (((p.len > dlen) && path_is_sep(p.ptr[dlen]))) {
+#line 186 "std/path/path.vl"
+        is_abs = true;
+#line 187 "std/path/path.vl"
         scan_start = (dlen + 1);
     }
-#line 185 "std/path/path.vl"
-    size_t max_segs = 64;
-#line 186 "std/path/path.vl"
-    size_t* stack_starts = ((size_t*)(heap_alloc((max_segs * 8))));
-#line 187 "std/path/path.vl"
-    size_t* stack_lens = ((size_t*)(heap_alloc((max_segs * 8))));
-#line 188 "std/path/path.vl"
-    size_t stack_count = 0;
 #line 190 "std/path/path.vl"
-    size_t i = scan_start;
+    size_t max_segs = 64;
 #line 191 "std/path/path.vl"
-    size_t seg_start = scan_start;
+    size_t* stack_starts = ((size_t*)(heap_alloc((max_segs * 8))));
 #line 192 "std/path/path.vl"
-    for (int32_t it = 0; ((i <= p.len)); it++) {
+    size_t* stack_lens = ((size_t*)(heap_alloc((max_segs * 8))));
 #line 193 "std/path/path.vl"
-        bool is_end = (i == p.len);
-#line 194 "std/path/path.vl"
-        if ((!is_end)) {
+    size_t stack_count = 0;
 #line 195 "std/path/path.vl"
-            if (path_is_sep(p.ptr[i])) {
+    size_t i = scan_start;
 #line 196 "std/path/path.vl"
+    size_t seg_start = scan_start;
+#line 197 "std/path/path.vl"
+    for (int32_t it = 0; ((i <= p.len)); it++) {
+#line 198 "std/path/path.vl"
+        bool is_end = (i == p.len);
+#line 199 "std/path/path.vl"
+        if ((!is_end)) {
+#line 200 "std/path/path.vl"
+            if (path_is_sep(p.ptr[i])) {
+#line 201 "std/path/path.vl"
                 is_end = true;
             }
         }
-#line 199 "std/path/path.vl"
+#line 204 "std/path/path.vl"
         if (is_end) {
-#line 200 "std/path/path.vl"
-            size_t seg_len = (i - seg_start);
-#line 201 "std/path/path.vl"
-            if (velo_cmp_gt_u_s(seg_len, 0)) {
-#line 202 "std/path/path.vl"
-                bool is_dot = (velo_cmp_eq_u_s(seg_len, 1) && (p.ptr[seg_start] == ((uint8_t)(46))));
-#line 203 "std/path/path.vl"
-                bool is_dotdot = ((velo_cmp_eq_u_s(seg_len, 2) && (p.ptr[seg_start] == ((uint8_t)(46)))) && (p.ptr[(seg_start + 1)] == ((uint8_t)(46))));
 #line 205 "std/path/path.vl"
+            size_t seg_len = (i - seg_start);
+#line 206 "std/path/path.vl"
+            if (velo_cmp_gt_u_s(seg_len, 0)) {
+#line 207 "std/path/path.vl"
+                bool is_dot = (velo_cmp_eq_u_s(seg_len, 1) && (p.ptr[seg_start] == ((uint8_t)(46))));
+#line 208 "std/path/path.vl"
+                bool is_dotdot = ((velo_cmp_eq_u_s(seg_len, 2) && (p.ptr[seg_start] == ((uint8_t)(46)))) && (p.ptr[(seg_start + 1)] == ((uint8_t)(46))));
+#line 210 "std/path/path.vl"
                 if (is_dot) {
                 } else
-#line 207 "std/path/path.vl"
-                if (is_dotdot) {
-#line 208 "std/path/path.vl"
-                    if (velo_cmp_gt_u_s(stack_count, 0)) {
-#line 209 "std/path/path.vl"
-                        size_t top_len = stack_lens[(stack_count - 1)];
-#line 210 "std/path/path.vl"
-                        size_t top_start = stack_starts[(stack_count - 1)];
-#line 211 "std/path/path.vl"
-                        bool top_is_dotdot = ((velo_cmp_eq_u_s(top_len, 2) && (p.ptr[top_start] == ((uint8_t)(46)))) && (p.ptr[(top_start + 1)] == ((uint8_t)(46))));
 #line 212 "std/path/path.vl"
-                        if (top_is_dotdot) {
+                if (is_dotdot) {
 #line 213 "std/path/path.vl"
-                            if ((stack_count < max_segs)) {
+                    if (velo_cmp_gt_u_s(stack_count, 0)) {
 #line 214 "std/path/path.vl"
-                                stack_starts[stack_count] = seg_start;
+                        size_t top_len = stack_lens[(stack_count - 1)];
 #line 215 "std/path/path.vl"
-                                stack_lens[stack_count] = seg_len;
+                        size_t top_start = stack_starts[(stack_count - 1)];
 #line 216 "std/path/path.vl"
+                        bool top_is_dotdot = ((velo_cmp_eq_u_s(top_len, 2) && (p.ptr[top_start] == ((uint8_t)(46)))) && (p.ptr[(top_start + 1)] == ((uint8_t)(46))));
+#line 217 "std/path/path.vl"
+                        if (top_is_dotdot) {
+#line 218 "std/path/path.vl"
+                            if ((stack_count < max_segs)) {
+#line 219 "std/path/path.vl"
+                                stack_starts[stack_count] = seg_start;
+#line 220 "std/path/path.vl"
+                                stack_lens[stack_count] = seg_len;
+#line 221 "std/path/path.vl"
                                 stack_count += 1;
                             }
                         } else {
-#line 219 "std/path/path.vl"
+#line 224 "std/path/path.vl"
                             stack_count -= 1;
                         }
                     } else
-#line 221 "std/path/path.vl"
+#line 226 "std/path/path.vl"
                     if ((!is_abs)) {
-#line 222 "std/path/path.vl"
+#line 227 "std/path/path.vl"
                         if ((stack_count < max_segs)) {
-#line 223 "std/path/path.vl"
+#line 228 "std/path/path.vl"
                             stack_starts[stack_count] = seg_start;
-#line 224 "std/path/path.vl"
+#line 229 "std/path/path.vl"
                             stack_lens[stack_count] = seg_len;
-#line 225 "std/path/path.vl"
+#line 230 "std/path/path.vl"
                             stack_count += 1;
                         }
                     }
                 } else {
-#line 229 "std/path/path.vl"
+#line 234 "std/path/path.vl"
                     if ((stack_count < max_segs)) {
-#line 230 "std/path/path.vl"
+#line 235 "std/path/path.vl"
                         stack_starts[stack_count] = seg_start;
-#line 231 "std/path/path.vl"
+#line 236 "std/path/path.vl"
                         stack_lens[stack_count] = seg_len;
-#line 232 "std/path/path.vl"
+#line 237 "std/path/path.vl"
                         stack_count += 1;
                     }
                 }
             }
-#line 236 "std/path/path.vl"
+#line 241 "std/path/path.vl"
             seg_start = (i + 1);
         }
-#line 238 "std/path/path.vl"
+#line 243 "std/path/path.vl"
         i += 1;
 #if defined(__GNUC__) || defined(__clang__)
         __loop_cont_64: __attribute__((unused));
@@ -8712,30 +8713,30 @@ void path_normalize_into(StrSlice p, StrBuilder* sb) {
 #else
     __loop_break_64: ;
 #endif
-#line 242 "std/path/path.vl"
+#line 247 "std/path/path.vl"
     if (velo_cmp_gt_u_s(dlen, 0)) {
-#line 243 "std/path/path.vl"
+#line 248 "std/path/path.vl"
         sb_append_slice(sb, slice_sub(p, 0, dlen));
     }
-#line 245 "std/path/path.vl"
+#line 250 "std/path/path.vl"
     if (is_abs) {
-#line 246 "std/path/path.vl"
+#line 251 "std/path/path.vl"
         sb_append_byte(sb, PATH_SEP_POSIX);
     }
-#line 249 "std/path/path.vl"
+#line 254 "std/path/path.vl"
     size_t s = 0;
-#line 250 "std/path/path.vl"
+#line 255 "std/path/path.vl"
     for (int32_t it = 0; ((s < stack_count)); it++) {
-#line 251 "std/path/path.vl"
+#line 256 "std/path/path.vl"
         if (velo_cmp_gt_u_s(s, 0)) {
-#line 252 "std/path/path.vl"
+#line 257 "std/path/path.vl"
             sb_append_byte(sb, PATH_SEP_POSIX);
         }
-#line 254 "std/path/path.vl"
+#line 259 "std/path/path.vl"
         StrSlice seg_sl = slice_from_raw((p.ptr + stack_starts[s]), stack_lens[s]);
-#line 255 "std/path/path.vl"
+#line 260 "std/path/path.vl"
         sb_append_slice(sb, seg_sl);
-#line 256 "std/path/path.vl"
+#line 261 "std/path/path.vl"
         s += 1;
 #if defined(__GNUC__) || defined(__clang__)
         __loop_cont_65: __attribute__((unused));
@@ -8748,150 +8749,152 @@ void path_normalize_into(StrSlice p, StrBuilder* sb) {
 #else
     __loop_break_65: ;
 #endif
-#line 259 "std/path/path.vl"
+#line 264 "std/path/path.vl"
     if (velo_cmp_eq_u_s(stack_count, 0)) {
-#line 260 "std/path/path.vl"
+#line 265 "std/path/path.vl"
         if (((!is_abs) && velo_cmp_eq_u_s(dlen, 0))) {
-#line 261 "std/path/path.vl"
+#line 266 "std/path/path.vl"
             sb_append_byte(sb, ((uint8_t)(46)));
         }
     }
-#line 265 "std/path/path.vl"
+#line 270 "std/path/path.vl"
     heap_free(((uint8_t*)(stack_starts)));
-#line 266 "std/path/path.vl"
+#line 271 "std/path/path.vl"
     heap_free(((uint8_t*)(stack_lens)));
 }
 
-#line 270 "std/path/path.vl"
-const char* path_normalize(StrSlice p) {
-#line 271 "std/path/path.vl"
-    Arena a = arena_init(4096);
-#line 272 "std/path/path.vl"
-    StrBuilder sb = sb_init((&(a)), 128);
-#line 273 "std/path/path.vl"
-    path_normalize_into(p, (&(sb)));
-#line 274 "std/path/path.vl"
-    StrSlice sl = sb_to_slice((&(sb)));
 #line 275 "std/path/path.vl"
-    uint8_t* out = ((uint8_t*)(heap_alloc((sl.len + 1))));
+const char* path_normalize(StrSlice p) {
 #line 276 "std/path/path.vl"
+    Arena a = arena_init(4096);
+#line 277 "std/path/path.vl"
+    StrBuilder sb = sb_init((&(a)), 128);
+#line 278 "std/path/path.vl"
+    path_normalize_into(p, (&(sb)));
+#line 279 "std/path/path.vl"
+    StrSlice sl = sb_to_slice((&(sb)));
+#line 280 "std/path/path.vl"
+    uint8_t* out = ((uint8_t*)(heap_alloc((sl.len + 1))));
+#line 281 "std/path/path.vl"
     if ((out != NULL)) {
-#line 277 "std/path/path.vl"
+#line 282 "std/path/path.vl"
         if (velo_cmp_gt_u_s(sl.len, 0)) {
-#line 277 "std/path/path.vl"
+#line 282 "std/path/path.vl"
             copy(out, sl.ptr, sl.len);
         }
-#line 278 "std/path/path.vl"
+#line 283 "std/path/path.vl"
         out[sl.len] = ((uint8_t)(0));
     }
-#line 280 "std/path/path.vl"
+#line 285 "std/path/path.vl"
     arena_free((&(a)));
-#line 281 "std/path/path.vl"
+#line 286 "std/path/path.vl"
     return ((const char*)(out));
 }
 
-#line 285 "std/path/path.vl"
-const char* path_join(StrSlice a, StrSlice b) {
-#line 286 "std/path/path.vl"
-    if (slice_is_empty(a)) {
-#line 286 "std/path/path.vl"
-        return path_normalize(b);
-    }
-#line 287 "std/path/path.vl"
-    if (slice_is_empty(b)) {
-#line 287 "std/path/path.vl"
-        return path_normalize(a);
-    }
-#line 288 "std/path/path.vl"
-    if (path_is_abs(b)) {
-#line 288 "std/path/path.vl"
-        return path_normalize(b);
-    }
-#line 289 "std/path/path.vl"
-    size_t needed = ((a.len + 1) + b.len);
 #line 290 "std/path/path.vl"
-    uint8_t* raw = ((uint8_t*)(heap_alloc((needed + 1))));
+const char* path_join(StrSlice a, StrSlice b) {
 #line 291 "std/path/path.vl"
-    if ((raw == NULL)) {
+    if (slice_is_empty(a)) {
 #line 291 "std/path/path.vl"
-        return NULL;
+        return path_normalize(b);
     }
 #line 292 "std/path/path.vl"
-    copy(raw, a.ptr, a.len);
+    if (slice_is_empty(b)) {
+#line 292 "std/path/path.vl"
+        return path_normalize(a);
+    }
 #line 293 "std/path/path.vl"
-    size_t pos = a.len;
+    if (path_is_abs(b)) {
+#line 293 "std/path/path.vl"
+        return path_normalize(b);
+    }
 #line 294 "std/path/path.vl"
-    uint8_t last_c = slice_get(a, (a.len - 1));
+    size_t needed = ((a.len + 1) + b.len);
 #line 295 "std/path/path.vl"
-    if ((!path_is_sep(last_c))) {
+    uint8_t* raw = ((uint8_t*)(heap_alloc((needed + 1))));
 #line 296 "std/path/path.vl"
-        raw[pos] = PATH_SEP_POSIX;
-#line 297 "std/path/path.vl"
-        pos += 1;
-    }
-#line 299 "std/path/path.vl"
-    copy((raw + pos), b.ptr, b.len);
-#line 300 "std/path/path.vl"
-    pos += b.len;
-#line 301 "std/path/path.vl"
-    raw[pos] = ((uint8_t)(0));
-#line 302 "std/path/path.vl"
-    StrSlice joined_slice = slice_from_raw(raw, pos);
-#line 303 "std/path/path.vl"
-    const char* res = path_normalize(joined_slice);
-#line 304 "std/path/path.vl"
-    heap_free(raw);
-#line 305 "std/path/path.vl"
-    return res;
-}
-
-#line 309 "std/path/path.vl"
-const char* path_join3(StrSlice a, StrSlice b, StrSlice c) {
-#line 310 "std/path/path.vl"
-    const char* ab = path_join(a, b);
-#line 311 "std/path/path.vl"
-    StrSlice sl_ab = slice_from_str(ab);
-#line 312 "std/path/path.vl"
-    const char* res = path_join(sl_ab, c);
-#line 313 "std/path/path.vl"
-    heap_free(((uint8_t*)(ab)));
-#line 314 "std/path/path.vl"
-    return res;
-}
-
-#line 318 "std/path/path.vl"
-const char* path_to_native(StrSlice p) {
-#line 319 "std/path/path.vl"
-    if (slice_is_empty(p)) {
-#line 320 "std/path/path.vl"
-        uint8_t* empty_buf = ((uint8_t*)(heap_alloc(1)));
-#line 321 "std/path/path.vl"
-        empty_buf[0] = ((uint8_t)(0));
-#line 322 "std/path/path.vl"
-        return ((const char*)(empty_buf));
-    }
-#line 324 "std/path/path.vl"
-    uint8_t* out = ((uint8_t*)(heap_alloc((p.len + 1))));
-#line 325 "std/path/path.vl"
-    if ((out == NULL)) {
-#line 325 "std/path/path.vl"
+    if ((raw == NULL)) {
+#line 296 "std/path/path.vl"
         return NULL;
     }
+#line 297 "std/path/path.vl"
+    copy(raw, a.ptr, a.len);
+#line 298 "std/path/path.vl"
+    size_t pos = a.len;
+#line 299 "std/path/path.vl"
+    uint8_t last_c = slice_get(a, (a.len - 1));
+#line 300 "std/path/path.vl"
+    if ((!path_is_sep(last_c))) {
+#line 301 "std/path/path.vl"
+        raw[pos] = PATH_SEP_POSIX;
+#line 302 "std/path/path.vl"
+        pos += 1;
+    }
+#line 304 "std/path/path.vl"
+    copy((raw + pos), b.ptr, b.len);
+#line 305 "std/path/path.vl"
+    pos += b.len;
+#line 306 "std/path/path.vl"
+    raw[pos] = ((uint8_t)(0));
+#line 307 "std/path/path.vl"
+    StrSlice joined_slice = slice_from_raw(raw, pos);
+#line 308 "std/path/path.vl"
+    const char* res = path_normalize(joined_slice);
+#line 309 "std/path/path.vl"
+    heap_free(raw);
+#line 310 "std/path/path.vl"
+    return res;
+}
+
+#line 314 "std/path/path.vl"
+const char* path_join3(StrSlice a, StrSlice b, StrSlice c) {
+#line 315 "std/path/path.vl"
+    const char* ab = path_join(a, b);
+#line 316 "std/path/path.vl"
+    StrSlice sl_ab = slice_from_str(ab);
+#line 317 "std/path/path.vl"
+    const char* res = path_join(sl_ab, c);
+#line 318 "std/path/path.vl"
+    heap_free(((uint8_t*)(ab)));
+#line 319 "std/path/path.vl"
+    return res;
+}
+
 #line 326 "std/path/path.vl"
-    size_t i = 0;
+const char* path_to_native(StrSlice p) {
 #line 327 "std/path/path.vl"
-    for (int32_t it = 0; ((i < p.len)); it++) {
+    if (slice_is_empty(p)) {
 #line 328 "std/path/path.vl"
-        uint8_t c = p.ptr[i];
+        uint8_t* empty_buf = ((uint8_t*)(heap_alloc(1)));
 #line 329 "std/path/path.vl"
-        if ((c == PATH_SEP_POSIX)) {
+        empty_buf[0] = ((uint8_t)(0));
 #line 330 "std/path/path.vl"
+        return ((const char*)(empty_buf));
+    }
+#line 332 "std/path/path.vl"
+    uint8_t* out = ((uint8_t*)(heap_alloc((p.len + 1))));
+#line 333 "std/path/path.vl"
+    if ((out == NULL)) {
+#line 333 "std/path/path.vl"
+        return NULL;
+    }
+#line 334 "std/path/path.vl"
+    bool win = slice_eq_str(slice_from_str(velo_host_platform()), "windows");
+#line 335 "std/path/path.vl"
+    size_t i = 0;
+#line 336 "std/path/path.vl"
+    for (int32_t it = 0; ((i < p.len)); it++) {
+#line 337 "std/path/path.vl"
+        uint8_t c = p.ptr[i];
+#line 338 "std/path/path.vl"
+        if ((win && (c == PATH_SEP_POSIX))) {
+#line 339 "std/path/path.vl"
             out[i] = PATH_SEP_WIN;
         } else {
-#line 332 "std/path/path.vl"
+#line 341 "std/path/path.vl"
             out[i] = c;
         }
-#line 334 "std/path/path.vl"
+#line 343 "std/path/path.vl"
         i += 1;
 #if defined(__GNUC__) || defined(__clang__)
         __loop_cont_66: __attribute__((unused));
@@ -8904,100 +8907,100 @@ const char* path_to_native(StrSlice p) {
 #else
     __loop_break_66: ;
 #endif
-#line 336 "std/path/path.vl"
+#line 345 "std/path/path.vl"
     out[p.len] = ((uint8_t)(0));
-#line 337 "std/path/path.vl"
+#line 346 "std/path/path.vl"
     return ((const char*)(out));
 }
 
-#line 341 "std/path/path.vl"
+#line 350 "std/path/path.vl"
 bool path_is_abs_str(const char* s) {
-#line 342 "std/path/path.vl"
+#line 351 "std/path/path.vl"
     return path_is_abs(slice_from_str(s));
 }
 
-#line 345 "std/path/path.vl"
+#line 354 "std/path/path.vl"
 StrSlice path_basename_str(const char* s) {
-#line 346 "std/path/path.vl"
+#line 355 "std/path/path.vl"
     return path_basename(slice_from_str(s));
 }
 
-#line 349 "std/path/path.vl"
+#line 358 "std/path/path.vl"
 StrSlice path_dirname_str(const char* s) {
-#line 350 "std/path/path.vl"
+#line 359 "std/path/path.vl"
     return path_dirname(slice_from_str(s));
 }
 
-#line 353 "std/path/path.vl"
+#line 362 "std/path/path.vl"
 StrSlice path_extname_str(const char* s) {
-#line 354 "std/path/path.vl"
+#line 363 "std/path/path.vl"
     return path_extname(slice_from_str(s));
 }
 
-#line 357 "std/path/path.vl"
+#line 366 "std/path/path.vl"
 StrSlice path_stem_str(const char* s) {
-#line 358 "std/path/path.vl"
+#line 367 "std/path/path.vl"
     return path_stem(slice_from_str(s));
 }
 
-#line 361 "std/path/path.vl"
+#line 370 "std/path/path.vl"
 const char* path_join_str(const char* a, const char* b) {
-#line 362 "std/path/path.vl"
+#line 371 "std/path/path.vl"
     return path_join(slice_from_str(a), slice_from_str(b));
 }
 
-#line 365 "std/path/path.vl"
+#line 374 "std/path/path.vl"
 const char* path_normalize_str(const char* s) {
-#line 366 "std/path/path.vl"
+#line 375 "std/path/path.vl"
     return path_normalize(slice_from_str(s));
 }
 
-#line 369 "std/path/path.vl"
+#line 378 "std/path/path.vl"
 const char* path_to_native_str(const char* s) {
-#line 370 "std/path/path.vl"
+#line 379 "std/path/path.vl"
     return path_to_native(slice_from_str(s));
 }
 
-#line 373 "std/path/path.vl"
+#line 382 "std/path/path.vl"
 const char* path_stem_to_str(const char* s) {
-#line 374 "std/path/path.vl"
+#line 383 "std/path/path.vl"
     StrSlice sl = path_stem(slice_from_str(s));
-#line 375 "std/path/path.vl"
+#line 384 "std/path/path.vl"
     uint8_t* buf = heap_alloc((sl.len + 1));
-#line 376 "std/path/path.vl"
+#line 385 "std/path/path.vl"
     if ((buf == NULL)) {
-#line 376 "std/path/path.vl"
+#line 385 "std/path/path.vl"
         return NULL;
     }
-#line 377 "std/path/path.vl"
+#line 386 "std/path/path.vl"
     copy(buf, sl.ptr, sl.len);
-#line 378 "std/path/path.vl"
+#line 387 "std/path/path.vl"
     buf[sl.len] = ((uint8_t)(0));
-#line 379 "std/path/path.vl"
+#line 388 "std/path/path.vl"
     return ((const char*)(buf));
 }
 
-#line 382 "std/path/path.vl"
+#line 391 "std/path/path.vl"
 const char* path_dirname_to_str(const char* s) {
-#line 383 "std/path/path.vl"
+#line 392 "std/path/path.vl"
     StrSlice sl = path_dirname(slice_from_str(s));
-#line 384 "std/path/path.vl"
+#line 393 "std/path/path.vl"
     if (velo_cmp_eq_u_s(sl.len, 0)) {
-#line 384 "std/path/path.vl"
+#line 393 "std/path/path.vl"
         return ".";
     }
-#line 385 "std/path/path.vl"
+#line 394 "std/path/path.vl"
     uint8_t* buf = heap_alloc((sl.len + 1));
-#line 386 "std/path/path.vl"
+#line 395 "std/path/path.vl"
     if ((buf == NULL)) {
-#line 386 "std/path/path.vl"
+#line 395 "std/path/path.vl"
         return NULL;
     }
-#line 387 "std/path/path.vl"
+#line 396 "std/path/path.vl"
     copy(buf, sl.ptr, sl.len);
-#line 388 "std/path/path.vl"
+#line 397 "std/path/path.vl"
     buf[sl.len] = ((uint8_t)(0));
-#line 389 "std/path/path.vl"
+#line 398 "std/path/path.vl"
     return ((const char*)(buf));
 }
 

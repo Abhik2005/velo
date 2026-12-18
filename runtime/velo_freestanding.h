@@ -58,6 +58,14 @@ void velo_kernel_panic(const char* msg) {
 }
 #endif
 
+/* Host platform name for stdlib helpers (e.g. path_to_native):
+ * freestanding targets have no host OS, so report "unknown"
+ * (callers treat anything but "windows" as POSIX separators). */
+#ifndef VELO_HOST_PLATFORM_DEFINED
+#define VELO_HOST_PLATFORM_DEFINED
+static inline const char* velo_host_platform(void) { return "unknown"; }
+#endif
+
 /* ============================================================================
  * Safe Mixed Signed vs Unsigned Integer Comparisons
  * ============================================================================ */

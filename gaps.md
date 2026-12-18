@@ -4357,6 +4357,17 @@ While Phase 88 established core outcome syntax and multi-file compiler diagnosti
 
 ---
 
+# Phase 90: POSIX Path Native-Separator Correctness — COMPLETED ✅
+
+**90.1 [COMPLETED] ✅** `path_to_native` is platform-aware: on POSIX hosts separators are preserved; only Windows hosts convert `/` → `\`.
+- *Former Defect → Fix Applied → Residual Limitation (if any) → Verification:*
+  - Former Defect: `std/path/path.vl` `path_to_native` converted every `/` to `\` unconditionally, so a compiler built on Linux passed backslash paths to gcc (`.velo_cache\main_<hash>.c: No such file or directory`) and the Gen1→Gen2 bootstrap step failed on Linux at every commit tested (b839983..7316015). Downstream CI needed a gcc argv-rewriting shim.
+  - Fix Applied: `path_to_native` now gates conversion on `velo_host_platform() == "windows"` (runtime-header helper, declared `view extern` in `std/path/path.vl` and exported from `src/backend/platform_resolve.vl`; `velo_host_platform` also added to `runtime/velo_freestanding.h` returning `"unknown"`). Bootstrap chain regenerated (Gen2 == Gen3 SHA-256 MATCH, `bootstrap.c` refreshed and mirrored to `website/public/bootstrap.c`).
+  - Residual Limitation: building the compiler *for* Linux (`VELO_TARGET_PLATFORM=linux`) still fails in Gen2 codegen on `std/mem/page_linux.vl` (`view let` declarations emitted verbatim into C); Linux-hosted compiler builds therefore still select Windows stdlib variants via `VELO_TARGET_PLATFORM=windows`. Tracked as a follow-up codegen defect, not addressed here.
+  - Verification: `tests/test_std_path.py` passes (platform-aware `path_to_native_str` expectation in `std/tests/path/path_test.vl`); bootstrap-object cleanliness tests pass (`test_bootstrap_snapshot`, `test_platform_resolve`, `test_posix_bootstrap_platform`, `test_website_assets`); targeted path/platform/bootstrap/driver subset 193 passed (1 pre-existing unrelated encoding-pin failure in `test_platform_portability.py`).
+
+---
+
 ## 6. Definition of Public Release
 
 Velo may be published for real-world use when, and only when, all of the

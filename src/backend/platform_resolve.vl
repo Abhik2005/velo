@@ -59,7 +59,7 @@ let SUFFIX_MACOS_A: string = "_macos.vl"
 // C99 6.2.2p4 makes the linkage well defined: an `extern` declaration in a
 // scope where a prior `static` declaration is visible keeps internal linkage,
 // so this resolves to the inline definition in the same translation unit.
-extern act velo_host_platform() -> string
+view extern act velo_host_platform() -> string
 
 // Returns true when `key` is a platform this compiler understands.
 act is_supported_platform(key: string) -> bool {

@@ -7,6 +7,11 @@ use "../mem/arena.vl"
 use "../str/slice.vl"
 use "../str/builder.vl"
 
+// Host platform name from the runtime header ("windows"/"linux"/
+// "macos"); declared here (not via std.os.env variants, whose
+// Win32 externs must not leak into the compiler's bootstrap).
+view extern act velo_host_platform() -> string
+
 // Path separator constants
 view let PATH_SEP_POSIX: u8 = 47 as u8   // '/'
 view let PATH_SEP_WIN: u8 = 92 as u8     // '\\'
@@ -314,7 +319,10 @@ view act path_join3(a: StrSlice, b: StrSlice, c: StrSlice) -> string {
     return res
 }
 
-// Converts all '/' separators in a path slice into '\\' and returns a heap-allocated string.
+// Converts all '/' separators in a path slice into the native OS
+// separator ('\\' on Windows; unchanged on POSIX hosts, where
+// backslash is a valid filename character and must be preserved)
+// and returns a heap-allocated string.
 view act path_to_native(p: StrSlice) -> string {
     if slice_is_empty(p) {
         let empty_buf = heap_alloc(1) as @u8
@@ -323,10 +331,11 @@ view act path_to_native(p: StrSlice) -> string {
     }
     let out = heap_alloc(p.len + 1) as @u8
     if out == null { return null }
+    let win: bool = slice_eq_str(slice_from_str(velo_host_platform()), "windows")
     mut i: usize = 0
     loop i < p.len {
         let c = p.ptr[i]
-        if c == PATH_SEP_POSIX {
+        if win and c == PATH_SEP_POSIX {
             out[i] = PATH_SEP_WIN
         } else {
             out[i] = c
