@@ -1926,6 +1926,17 @@ static inline bool velo_fs_copy(const char* src, const char* dst) {
     if (ferror(in) != 0) ok = false;
     if (fclose(out) != 0) ok = false;
     fclose(in);
+#if !defined(_WIN32)
+    /* Preserve the source mode (notably the executable bit):
+     * fopen("wb") creates 0666&~umask, so copied binaries would
+     * otherwise lose +x and fail to execute on POSIX hosts. */
+    if (ok) {
+        struct stat st;
+        if (stat(src, &st) == 0) {
+            chmod(dst, st.st_mode & 07777);
+        }
+    }
+#endif
     return ok;
 }
 
